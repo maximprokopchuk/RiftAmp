@@ -129,7 +129,7 @@ struct LeadInput {
         // Keep sensitivity tied to quiet, pitched input. A little post-amp
         // gain maintains the effect when the preamp is already saturated.
         const float touch=(controls[sensitivity]-5.f)*finger;
-        drive+=smooth*((1.f+.77f*softNote)*(1.f-.78f*noise)*(1.f+.14f*touch)-drive);
+        drive+=smooth*((1.f+.77f*softNote)*(1.f+.14f*touch)*(1.f-.78f*noise)-drive);
         texture+=smooth*((1.f-.82f*noise)*(1.f-.13f*softNote+.66f*finger+.12f*touch)-texture);
         boost+=smooth*(attack-boost);
         // Reduce bass entering the clipping stages without thinning the
