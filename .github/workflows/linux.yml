@@ -1,21 +1,52 @@
-name: Build and verify Linux VST3 packages
-on: [workflow_dispatch]
+name: Build and verify RIFT suite on Linux x86_64
+on:
+  workflow_dispatch:
+    inputs:
+      core:
+        description: Trusted successful suite-core run ID from main
+        required: true
+        type: string
 permissions:
   contents: read
+  actions: read
 jobs:
-  package:
+  native:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require matching framework from main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.core }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          data="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")"
+          jq -e '.path == ".github/workflows/suite-core.yml" and .head_branch == "main" and .conclusion == "success" and .event == "workflow_dispatch"' <<<"$data"
+          git diff --exit-code "$(jq -r .head_sha <<<"$data")" HEAD -- Build/Config.h Build/fetch-juce.sh Build/debian-packages.txt
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.core }}
+          name: core-${{ runner.os }}
+          path: build-out/app-core
       - run: bash Build/fetch-juce.sh
+        shell: bash
       - run: bash Build/linux-deps.sh
       - name: Build and pack
         run: |
           export PATH="$PWD/../cross/bin:/usr/lib/llvm-18/bin:$PATH"
           clang++ --version
           ld.lld --version
-          bash Build/linux-release.sh
+          c++ -O2 -std=c++17 Tests/drums.cpp -o build-out/drums
+          build-out/drums
+          c++ -O2 -std=c++17 Tests/engine.cpp -o build-out/engine
+          build-out/engine
+          bash Build/app-unix.sh suite
           bash Build/linux-installer.sh
       - uses: actions/setup-python@v5
         with:
@@ -25,15 +56,19 @@ jobs:
           RIFT_TEST_PLUGIN: /usr/lib/vst3/RIFT.vst3
         run: |
           sudo dpkg -i build-out/installers/*.deb
+          xvfb-run -a /usr/bin/rift --self-test
+          test -f /usr/share/applications/rift.desktop
           python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
           python Tests/host_vst3.py
           sudo dpkg -r rift-vst3
+          test ! -f /usr/bin/rift
           test ! -e /usr/lib/vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so
       - name: Test per-user installation
         run: |
           mkdir -p build-out/verify/home
           tar xzf build-out/installers/*.tar.gz -C build-out/verify
           HOME="$PWD/build-out/verify/home" bash build-out/verify/RIFT/install.sh
+          cmp build-out/verify/home/.local/bin/rift build-out/app/RIFT
           cmp build-out/verify/home/.vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so build-out/linux-release/RIFT.vst3/Contents/x86_64-linux/RIFT.so
       - uses: actions/upload-artifact@v4
         with:

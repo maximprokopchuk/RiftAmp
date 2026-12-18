@@ -5,6 +5,10 @@ info=dict(CFBundleName='RIFT',CFBundleDisplayName='RIFT',CFBundlePackageType='BN
           CFBundleExecutable='RIFT',CFBundleIdentifier='audio.rift.RIFT.'+fmt,CFBundleDevelopmentRegion='en',
           CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.10.0',CFBundleVersion='0.10.0',
           LSMinimumSystemVersion='11.0',NSHighResolutionCapable=True,NSHumanReadableCopyright='RIFT Audio')
+if fmt=='app':
+    info.update(CFBundlePackageType='APPL',CFBundleIdentifier='audio.rift.RIFT.desktop',
+                NSMicrophoneUsageDescription='RIFT uses your selected audio input for real-time guitar monitoring.',
+                NSPrincipalClass='NSApplication',LSApplicationCategoryType='public.app-category.music')
 if au:
     info['AudioComponents']=[dict(name='Rift Audio: RIFT',description='Guitar amplifier and stereo effects',type='aufx',
         subtype='Rft1',manufacturer='RftA',factoryFunction='RIFTAUFactory',version=0xa00,sandboxSafe=True,

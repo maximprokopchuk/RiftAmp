@@ -1,0 +1,368 @@
+#include <juce_audio_devices/juce_audio_devices.h>
+#include "Rift.cpp"
+#if JUCE_MAC
+ #import <AVFoundation/AVFoundation.h>
+#endif
+
+namespace rift {
+// Keep hardware management in the app. A plug-in always uses the host's buses.
+struct LiveIO final : AudioIODeviceCallback {
+    Processor proc;
+    AudioBuffer<float> block;
+    MidiBuffer midi;
+    std::atomic<bool> monitor{false};
+    std::atomic<float> inputPeak{0};
+    float inputFade=0;
+    void start(double rate,int size){
+        monitor=false;inputFade=0;inputPeak=0;
+        proc.setPlayConfigDetails(1,2,rate,size);
+        proc.prepareToPlay(rate,size);
+        block.setSize(2,jmax(64,size));
+    }
+    void audioDeviceAboutToStart(AudioIODevice* d) override {start(d->getCurrentSampleRate(),d->getCurrentBufferSizeSamples());}
+    void audioDeviceStopped() override {monitor=false;proc.releaseResources();}
+    void render(const float* in,float* const* outputs,int channels,int frames){
+        ScopedNoDenormals noDenormals;
+        if(!channels||block.getNumSamples()<=0)return;
+        float peak=0;
+        const float target=(in&&monitor.load())?1.f:0.f;
+        for(int pos=0;pos<frames;){
+            int n=jmin(block.getNumSamples(),frames-pos);
+            AudioBuffer<float> audio(block.getArrayOfWritePointers(),2,n);
+            for(int i=0;i<n;++i){
+                float x=in?in[pos+i]:0.f;
+                peak=jmax(peak,std::abs(x));
+                inputFade+=std::clamp(target-inputFade,-.005f,.005f);
+                audio.setSample(0,i,x*inputFade);
+            }
+            audio.clear(1,0,n);
+            proc.processBlock(audio,midi);
+            for(int ch=0;ch<channels;++ch){
+                if(!outputs[ch])continue;
+                auto* out=outputs[ch]+pos;
+                if(ch>=2)FloatVectorOperations::clear(out,n);
+                else if(channels==1){
+                    for(int i=0;i<n;++i)out[i]=.5f*(audio.getSample(0,i)+audio.getSample(1,i));
+                }else FloatVectorOperations::copy(out,audio.getReadPointer(ch),n);
+            }
+            pos+=n;
+        }
+        inputPeak.store(peak);
+    }
+    void audioDeviceIOCallbackWithContext(const float* const* in,int ni,float* const* out,int no,int n,
+                                          const AudioIODeviceCallbackContext&) override {
+        render(ni>0?in[0]:nullptr,out,no,n);
+    }
+};
+
+static const Colour ivory{0xfff9ead4},lava{0xffffa448},dark{0xff141313};
+static void styleButton(TextButton& b){
+    b.setColour(TextButton::buttonColourId,Colour(0xff302924));
+    b.setColour(TextButton::buttonOnColourId,lava);
+    b.setColour(TextButton::textColourOffId,ivory);
+    b.setColour(TextButton::textColourOnId,Colours::black);
+}
+class Settings final : public Component {
+    AudioDeviceManager& manager;
+    LiveIO& live;
+    ComboBox driver,inName,outName,inChan,outChan,rate,buffer;
+    std::array<ComboBox*,7> menus{&driver,&inName,&inChan,&outName,&outChan,&rate,&buffer};
+    const char* names[7]={"Driver","Input device","Guitar input","Output device","Speakers / headphones","Sample rate","Buffer size"};
+    TextButton rescan{"Rescan"},test{"Test output"},done{"Done"};
+    String error;
+    bool inputPermitted=true;
+    void apply(AudioDeviceManager::AudioDeviceSetup s){
+        live.monitor=false;
+        auto prev=manager.getAudioDeviceSetup();
+        error=manager.setAudioDeviceSetup(s,true);
+        if(error.isNotEmpty())manager.setAudioDeviceSetup(prev,true);
+        refresh();
+    }
+    void deviceChange(bool inputChanged){
+        auto s=manager.getAudioDeviceSetup();
+        auto* type=manager.getCurrentDeviceTypeObject();
+        if(!type)return;
+        const bool shared=!type->hasSeparateInputsAndOutputs();
+        if(inputChanged||shared){
+            s.inputDeviceName=shared?outName.getText():(inName.getSelectedId()==1?String():inName.getText());
+            if(!inputPermitted)s.inputDeviceName.clear();
+            s.inputChannels.clear();s.useDefaultInputChannels=false;
+            if(s.inputDeviceName.isNotEmpty())s.inputChannels.setBit(0);
+        }
+        if(!inputChanged||shared){
+            s.outputDeviceName=outName.getText();s.outputChannels.clear();s.useDefaultOutputChannels=true;
+        }
+        s.sampleRate=0;s.bufferSize=0;apply(s);
+    }
+    void updateChannels(bool inputChanged){
+        auto* d=manager.getCurrentAudioDevice();
+        if(!d)return;
+        auto s=manager.getAudioDeviceSetup();
+        if(inputChanged){
+            int i=inChan.getSelectedItemIndex();if(i<0)return;
+            s.inputChannels.clear();s.inputChannels.setBit(i);s.useDefaultInputChannels=false;
+        }else{
+            int i=2*outChan.getSelectedItemIndex();if(i<0)return;
+            s.outputChannels.clear();s.outputChannels.setBit(i);
+            if(i+1<d->getOutputChannelNames().size())s.outputChannels.setBit(i+1);
+            s.useDefaultOutputChannels=false;
+        }
+        apply(s);
+    }
+    void select(ComboBox& b,const StringArray& entries,String current){
+        b.clear(dontSendNotification);
+        for(int i=0;i<entries.size();i++)b.addItem(entries[i],i+1);
+        b.setSelectedId(entries.indexOf(current)+1,dontSendNotification);
+    }
+public:
+    explicit Settings(AudioDeviceManager& m,LiveIO& l):manager(m),live(l){
+        for(auto* cb:menus){
+            cb->setColour(ComboBox::backgroundColourId,Colour(0xff100f0e));
+            cb->setColour(ComboBox::outlineColourId,Colour(0xff514740));
+            cb->setColour(ComboBox::textColourId,ivory);cb->setColour(ComboBox::arrowColourId,lava);
+            cb->setTextWhenNothingSelected("Unavailable");
+            addAndMakeVisible(cb);
+        }
+        for(int i=0;i<7;++i)menus[i]->setTitle(names[i]);
+        for(auto* b:{&rescan,&test,&done}){styleButton(*b);addAndMakeVisible(b);}
+        done.setColour(TextButton::buttonColourId,lava);done.setColour(TextButton::textColourOffId,Colours::black);
+        driver.onChange=[this]{live.monitor=false;manager.setCurrentAudioDeviceType(driver.getText(),true);refresh();};
+        inName.onChange=[this]{deviceChange(true);};outName.onChange=[this]{deviceChange(false);};
+        inChan.onChange=[this]{updateChannels(true);};outChan.onChange=[this]{updateChannels(false);};
+        rate.onChange=[this]{auto s=manager.getAudioDeviceSetup();s.sampleRate=rate.getSelectedId();apply(s);};
+        buffer.onChange=[this]{auto s=manager.getAudioDeviceSetup();s.bufferSize=buffer.getSelectedId();apply(s);};
+        test.onClick=[this]{live.monitor=false;manager.playTestSound();};
+        done.onClick=[this]{setVisible(false);};
+        rescan.onClick=[this]{
+            live.monitor=false;
+            for(auto* type:manager.getAvailableDeviceTypes())type->scanForDevices();
+            if(!manager.getCurrentAudioDevice())error=manager.initialise(inputPermitted?1:0,2,nullptr,true);
+            refresh();
+        };
+    }
+    void setPermission(bool allowed,const String& message){
+        inputPermitted=allowed;error=message;refresh();
+    }
+    void refresh(){
+        StringArray drivers;
+        for(auto* t:manager.getAvailableDeviceTypes())drivers.add(t->getTypeName());
+        auto* type=manager.getCurrentDeviceTypeObject();
+        select(driver,drivers,type?type->getTypeName():String());
+        auto s=manager.getAudioDeviceSetup();
+        if(type){
+            StringArray inputs=type->getDeviceNames(true);
+            inputs.insert(0,"No input");
+            select(inName,inputs,s.inputDeviceName.isEmpty()?inputs[0]:s.inputDeviceName);
+            select(outName,type->getDeviceNames(false),s.outputDeviceName);
+            inName.setEnabled(inputPermitted&&type->hasSeparateInputsAndOutputs());
+        }
+        for(auto* c:{&inChan,&outChan,&rate,&buffer})c->clear(dontSendNotification);
+        auto* d=manager.getCurrentAudioDevice();
+        test.setEnabled(d!=nullptr);
+        if(d){
+            auto inputs=d->getInputChannelNames();
+            auto outputs=d->getOutputChannelNames();
+            for(int i=0;i<inputs.size();++i)inChan.addItem(String(i+1)+"   "+inputs[i],i+1);
+            inChan.setSelectedId(d->getActiveInputChannels().findNextSetBit(0)+1,dontSendNotification);
+            for(int i=0;i<outputs.size();i+=2)
+                outChan.addItem(String(i+1)+(i+1<outputs.size()?" + "+String(i+2):String())+"   "+outputs[i],i/2+1);
+            outChan.setSelectedId(1+d->getActiveOutputChannels().findNextSetBit(0)/2,dontSendNotification);
+            for(double f:d->getAvailableSampleRates())if(f>=32000&&f<=192000)rate.addItem(String(int(f))+" Hz",int(f));
+            for(int b:d->getAvailableBufferSizes())if(b>0)buffer.addItem(String(b)+" samples",b);
+            rate.setSelectedId(roundToInt(s.sampleRate),dontSendNotification);
+            buffer.setSelectedId(s.bufferSize,dontSendNotification);
+        }
+        inChan.setEnabled(inputPermitted&&s.inputDeviceName.isNotEmpty()&&inChan.getNumItems()>0);
+        repaint();
+    }
+    Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(588,470);}
+    void resized()override{
+        auto r=card();
+        for(int i=0;i<7;++i)menus[i]->setBounds(r.getX()+216,r.getY()+60+i*42,344,32);
+        rescan.setBounds(r.getX()+28,r.getBottom()-58,106,33);
+        test.setBounds(r.getX()+144,r.getBottom()-58,130,33);
+        done.setBounds(r.getRight()-134,r.getBottom()-58,106,33);
+    }
+    void paint(Graphics& g)override{
+        g.fillAll(Colour(0xc5090808));auto r=card();
+        g.setColour(Colour(0xff201d1b));g.fillRoundedRectangle(r.toFloat(),14);
+        g.setColour(Colour(0xff6d5440));g.drawRoundedRectangle(r.toFloat(),14,1);
+        g.setColour(lava);g.setFont(FontOptions(19,Font::bold).withKerningFactor(.06f));
+        g.drawText("AUDIO SETTINGS",r.getX()+28,r.getY()+16,300,30,Justification::centredLeft);
+        g.setColour(ivory);g.setFont(FontOptions(15));
+        for(int i=0;i<7;++i)g.drawText(names[i],r.getX()+28,menus[i]->getY(),180,32,Justification::centredLeft);
+        String msg="Settings apply immediately. Enable monitoring after choosing devices.";
+        if(!manager.getCurrentAudioDevice())msg="No audio device. Connect an interface and choose Rescan.";
+        if(!inputPermitted)msg="Input access denied. Allow RIFT to use the microphone in System Settings.";
+        if(error.isNotEmpty())msg=error;
+        g.setColour(error.isEmpty()?Colour(0xffd0bcaa):lava);
+        g.setFont(FontOptions(14));g.drawFittedText(msg,r.getX()+28,r.getY()+349,534,51,Justification::centredLeft,3);
+    }
+};
+
+class DesktopAmp final : public Component,private Timer,private ChangeListener {
+    AudioDeviceManager manager;
+    LiveIO live;
+    Panel panel{live.proc};
+    Settings settings{manager,live};
+    TextButton devices{"AUDIO SETTINGS"},monitor{"MONITOR OFF"};
+    File file;
+    bool opened=false;
+    float level=0;
+    void changeListenerCallback(ChangeBroadcaster*)override{
+        settings.refresh();repaint(0,0,getWidth(),48);
+    }
+    void timerCallback()override{
+        auto* d=manager.getCurrentAudioDevice();
+        const bool available=d&&!d->getActiveInputChannels().isZero();
+        monitor.setEnabled(available);
+        if(!available)live.monitor=false;
+        monitor.setToggleState(live.monitor.load(),dontSendNotification);
+        monitor.setButtonText(live.monitor?"MONITOR ON":"MONITOR OFF");
+        level=jmax(.82f*level,live.inputPeak.exchange(0));
+        repaint(0,0,getWidth(),46);
+    }
+public:
+    DesktopAmp(){
+        addAndMakeVisible(panel);
+        for(auto* b:{&devices,&monitor}){styleButton(*b);addAndMakeVisible(b);}
+        monitor.setEnabled(false);
+        addChildComponent(settings);
+        devices.onClick=[this]{settings.refresh();settings.setVisible(true);};
+        monitor.onClick=[this]{live.monitor=!live.monitor.load();timerCallback();};
+        setSize(990,768);setOpaque(true);
+    }
+    void open(bool allowed){
+        if(opened)return;
+        opened=true;
+        file=File::getSpecialLocation(File::userApplicationDataDirectory)
+#if JUCE_MAC
+            .getChildFile("Application Support")
+#endif
+            .getChildFile("Rift Audio").getChildFile("RIFT").getChildFile("settings.xml");
+        std::unique_ptr<XmlElement> state;
+        if(file.existsAsFile())state=parseXML(file);
+        if(state){
+            MemoryBlock data;
+            if(data.fromBase64Encoding(state->getStringAttribute("amp")))
+                live.proc.setStateInformation(data.getData(),int(data.getSize()));
+        }
+        auto* config=(allowed&&state)?state->getChildByName("DEVICESETUP"):nullptr;
+        auto err=manager.initialise(allowed?1:0,2,config,true);
+        if(err.isNotEmpty()||!manager.getCurrentAudioDevice()){
+            auto fallback=manager.initialise(0,2,nullptr,true);
+            if(fallback.isEmpty())err="Choose your input device for guitar monitoring.";
+        }
+        manager.addAudioCallback(&live);manager.addChangeListener(this);
+        settings.setPermission(allowed,err);
+        settings.setVisible(!state||err.isNotEmpty()||!allowed||!manager.getCurrentAudioDevice());
+        startTimerHz(18);
+    }
+    ~DesktopAmp()override{
+        stopTimer();if(!opened)return;
+        manager.removeChangeListener(this);
+        manager.removeAudioCallback(&live);
+        XmlElement state("RIFT");
+        MemoryBlock data;live.proc.getStateInformation(data);
+        state.setAttribute("amp",data.toBase64Encoding());
+        if(auto dev=manager.createStateXml())state.addChildElement(dev.release());
+        file.getParentDirectory().createDirectory();state.writeTo(file);
+        manager.closeAudioDevice();
+    }
+    void resized()override{
+        int w=getWidth();devices.setBounds(12,7,153,32);
+        monitor.setBounds(w-151,7,139,32);
+        panel.setBounds(0,46,w,getHeight()-46);
+        settings.setBounds(getLocalBounds());
+    }
+    void paint(Graphics& g)override{
+        g.fillAll(dark);auto* d=manager.getCurrentAudioDevice();
+        String status="Choose an input and output in Audio Settings";
+        if(d){
+            auto s=manager.getAudioDeviceSetup();
+            String in=s.inputDeviceName.isEmpty()?String("No input"):s.inputDeviceName+"   #"+String(1+d->getActiveInputChannels().findNextSetBit(0));
+            status=in+String::fromUTF8("   →   ")+s.outputDeviceName+"    /    "+String(int(s.sampleRate))+" Hz    /    "+String(s.bufferSize)+" smp";
+        }
+        g.setColour(ivory);g.setFont(FontOptions(14));
+        g.drawFittedText(status,178,0,getWidth()-439,46,Justification::centredLeft,1,.75f);
+        float db=Decibels::gainToDecibels(level,-54.f);
+        for(int i=0;i<12;i++){
+            g.setColour(db>i*4.5f-54.f?(i>10?Colours::orangered:lava):Colour(0xff463d35));
+            g.fillRoundedRectangle(float(getWidth()-247+7*i),18,5,10,1);
+        }
+    }
+    void capture(const String& name,bool showSettings){
+        if(showSettings)settings.refresh();
+        settings.setVisible(showSettings);
+        auto snap=createComponentSnapshot(getLocalBounds());
+        FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile(name));
+        out.setPosition(0);out.truncate();PNGImageFormat().writeImageToStream(snap,out);
+    }
+};
+class MainWindow final : public DocumentWindow {
+public:
+    MainWindow():DocumentWindow("RIFT",dark,DocumentWindow::allButtons){
+        setUsingNativeTitleBar(true);
+        auto* content=new DesktopAmp();
+        int cap=990;
+        if(auto* screen=Desktop::getInstance().getDisplays().getPrimaryDisplay()){
+            auto area=screen->userArea;
+            cap=jlimit(720,990,jmin(area.getWidth()-28,int((area.getHeight()-110)*1536./1120.)));
+        }
+        content->setSize(cap,roundToInt(cap*1120./1536.)+46);
+        setContentOwned(content,true);
+        centreWithSize(getWidth(),getHeight());setVisible(true);
+#if JUCE_MAC
+        Component::SafePointer<DesktopAmp> target(content);
+        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted){
+            MessageManager::callAsync([target,granted]{if(target!=nullptr)target->open(granted!=NO);});
+        }];
+#else
+        content->open(true);
+#endif
+    }
+    void closeButtonPressed()override{JUCEApplication::getInstance()->systemRequestedQuit();}
+};
+static bool checkAudio(){
+    LiveIO test;
+    float in[1024],l[1024]{},r[1024]{};
+    for(int i=0;i<1024;++i)in[i]=.06f*std::sin(.1f*i);
+    float* out[2]={l,r};
+    test.start(48000,128);
+    test.render(in,out,2,1024);
+    if(FloatVectorOperations::findMaximum(l,1024)!=0)return false;
+    test.monitor=true;test.render(in,out,2,1024);
+    if(!(FloatVectorOperations::findMaximum(l,1024)>.001f&&FloatVectorOperations::findMaximum(r,1024)>.001f))return false;
+    test.start(44100,256);
+    *test.proc.drumPlay=true;test.render(nullptr,out,1,1024);
+    if(FloatVectorOperations::findMaximum(l,1024)<.005f)return false;
+    *test.proc.beat=4;*test.proc.bpm=175;*test.proc.kitVolume=66;
+    MemoryBlock data;test.proc.getStateInformation(data);
+    *test.proc.beat=1;
+    test.proc.setStateInformation(data.getData(),int(data.getSize()));
+    if(test.proc.drumPlay->get()||test.proc.beat->getIndex()!=4||test.proc.bpm->get()!=175||test.proc.kitVolume->get()!=66)return false;
+    test.proc.setStateInformation(data.getData(),int(data.getSize())-12);
+    return test.proc.beat->getIndex()==0&&test.proc.bpm->get()==120;
+}
+class Application final : public JUCEApplication {
+    std::unique_ptr<MainWindow> window;
+public:
+    const String getApplicationName()override{return "RIFT";}
+    const String getApplicationVersion()override{return "0.10.0";}
+    bool moreThanOneInstanceAllowed()override{return false;}
+    void initialise(const String& args)override{
+        if(args.contains("--self-test")){
+            if(!checkAudio())setApplicationReturnValue(2);
+            else {DesktopAmp preview;auto im=preview.createComponentSnapshot(preview.getLocalBounds());if(!im.isValid())setApplicationReturnValue(3);}
+            quit();return;
+        }
+        if(args.contains("--screens")){
+            DesktopAmp app;app.capture("standalone.png",false);app.capture("devices.png",true);
+            quit();return;
+        }
+        window=std::make_unique<MainWindow>();
+    }
+    void shutdown()override{window.reset();}
+};
+}
+START_JUCE_APPLICATION(rift::Application)

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RIFT
+Comment=Guitar amp and drums
+Exec=rift
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;Music;

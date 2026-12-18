@@ -1,5 +1,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
+#include "Drums.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -7,6 +8,11 @@ using namespace juce;
 class Processor final: public AudioProcessor {
 public:
     Engine engine;
+    Drums drums;
+    AudioParameterChoice* beat;
+    AudioParameterInt *bpm,*kitVolume;
+    AudioParameterBool* drumPlay;
+    std::atomic<int> drumStep{-1};
     std::array<RangedAudioParameter*,rift::count> pars{};
     std::atomic<int> program{0};
     std::atomic<float> peaks[2]{};
@@ -25,6 +31,12 @@ public:
                        AudioParameterFloatAttributes().withLabel(s.unit));
             addParameter(pars[i]);
         }
+        StringArray patterns;
+        for(auto& g:grooves)patterns.add(g.name);
+        addParameter(beat=new AudioParameterChoice(ParameterID("drumPattern",2),"Drum pattern",patterns,0));
+        addParameter(bpm=new AudioParameterInt(ParameterID("drumTempo",2),"Drum tempo",40,300,120));
+        addParameter(kitVolume=new AudioParameterInt(ParameterID("drumVolume",2),"Drum volume",0,100,38));
+        addParameter(drumPlay=new AudioParameterBool(ParameterID("drumPlay",2),"Drum play",false));
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -53,7 +65,7 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);peaks[0]=peaks[1]=0.f;}
+    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
     void releaseResources()override{}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
@@ -67,6 +79,9 @@ public:
         for(int i=0;i<rift::count;++i)v[i]=read(i);
         engine.process(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
                        audio.getNumSamples(),v,getTotalNumInputChannels()==1);
+        drums.mixInto(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
+                      audio.getNumSamples(),drumPlay->get()&&v[power]>.5f,beat->getIndex(),bpm->get(),kitVolume->get());
+        drumStep.store(drums.position(),std::memory_order_relaxed);
         for(int ch=0;ch<2;ch++){
             float peak=audio.getMagnitude(jmin(ch,audio.getNumChannels()-1),0,audio.getNumSamples());
             float last=peaks[ch].load(std::memory_order_relaxed);
@@ -76,6 +91,7 @@ public:
     void getStateInformation(MemoryBlock& out)override{
         MemoryOutputStream stream(out,false);stream.writeInt(0x52465431);stream.writeInt(program.load());
         for(auto* par:pars)stream.writeFloat(par->getValue());
+        stream.writeInt(beat->getIndex());stream.writeInt(bpm->get());stream.writeInt(kitVolume->get());
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*rift::count)return;
@@ -85,6 +101,12 @@ public:
         if(!isPositiveAndBelow(idx,numPresets))return;
         Values v;
         for(auto& val:v){val=stream.readFloat();if(!std::isfinite(val)||val<0||val>1)return;}
+        // Original 0.9 sessions end after the amp parameters. Never autoplay on restore.
+        *drumPlay=false;
+        if(stream.getNumBytesRemaining()>=12){
+            *beat=jlimit(0,numGrooves-1,stream.readInt());
+            *bpm=jlimit(40,300,stream.readInt());*kitVolume=jlimit(0,100,stream.readInt());
+        }else{*beat=0;*bpm=120;*kitVolume=38;}
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

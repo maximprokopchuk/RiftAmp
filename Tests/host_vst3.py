@@ -24,3 +24,18 @@ x.raw_state=state
 print('Restored gain',x.gain)
 assert abs(x.gain-4.75)<.011
 print('VST3 host tests passed')
+assert not x.drum_play
+x.drum_pattern='Djent'
+x.drum_tempo=174
+x.drum_volume=60
+x.drum_play=True
+silence=np.zeros((2,48000),dtype='float32')
+drums=x(silence,48000,buffer_size=137)
+assert np.isfinite(drums).all() and np.max(np.abs(drums))>.06
+state=x.raw_state
+x.drum_play=False
+x.drum_tempo=90
+x.raw_state=state
+assert not x.drum_play and x.drum_tempo==174 and x.drum_pattern=='Djent'
+assert x.drum_volume==60
+print('Drums, tempo, volume and state restore passed')

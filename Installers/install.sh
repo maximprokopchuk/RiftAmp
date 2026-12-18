@@ -17,6 +17,14 @@ if [ -e /usr/lib/vst3/RIFT.vst3 ]; then
   exit 1
 fi
 test -s "RIFT.vst3/$lib"
+test -s rift
+if [ -e "$HOME/.local/bin/rift" ] || [ -e "$HOME/.local/share/applications/rift.desktop" ]; then
+  echo 'RIFT already exists in your local applications.' >&2
+  exit 1
+fi
+install -D -m 755 rift "$HOME/.local/bin/rift"
+mkdir -p "$HOME/.local/share/applications"
+awk -v path="$HOME/.local/bin/rift" '/^Exec=/ {print "Exec=\"" path "\"";next} {print}' rift.desktop > "$HOME/.local/share/applications/rift.desktop"
 mkdir -p "$HOME/.vst3"
 mkdir "$path"
 install -D -m 755 "RIFT.vst3/$lib" "$path/$lib"

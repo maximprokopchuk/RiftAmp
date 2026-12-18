@@ -1,7 +1,7 @@
 name: rift-vst3
 arch: amd64
 platform: linux
-version: 0.9.0
+version: 0.10.0
 release: 1
 maintainer: "Rift Audio"
 description: "RIFT guitar amplifier, speaker cabinets and stereo effects for VST3 hosts"
@@ -19,6 +19,7 @@ overrides:
       - libfreetype6
       - libx11-6
       - libxext6
+      - libasound2
   rpm:
     depends:
       - glibc >= 2.31
@@ -28,7 +29,14 @@ overrides:
       - freetype
       - libX11
       - libXext
+      - alsa-lib
 contents:
+  - src: build-out/app/RIFT
+    dst: /usr/bin/rift
+    file_info:
+      mode: 0755
+  - src: Installers/rift.desktop
+    dst: /usr/share/applications/rift.desktop
   - src: build-out/linux-release/RIFT.vst3/Contents/x86_64-linux/RIFT.so
     dst: /usr/lib/vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so
     file_info:

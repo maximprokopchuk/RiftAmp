@@ -1,9 +1,11 @@
 #pragma once
+#include "Practice.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
+    PracticeBar bar;
     Image face;
     int tab=1,hot=-1,drag=-1;
     float startNorm=0,displayLevel[2]{};
@@ -204,6 +206,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         }
     }
     void timerCallback()override{
+        bar.animate();
         bool refresh=false,moved=false;
         for(int i=0;i<rift::count;i++)if(shown[i]!=val(i)){shown[i]=val(i);refresh=true;}
         if(proc.getCurrentProgram()!=previousProgram){refresh=true;previousProgram=proc.getCurrentProgram();}
@@ -233,14 +236,16 @@ class Panel final: public AudioProcessorEditor,private Timer {
                             .withMinimumWidth(roundToInt(508*scale())),[safe](int i){if(safe&&i)safe->load(i-1);});
     }
 public:
-    explicit Panel(Processor& p):AudioProcessorEditor(p),proc(p){
+    explicit Panel(Processor& p):AudioProcessorEditor(p),proc(p),bar(p){
+        addAndMakeVisible(bar);
         face=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
         layoutControls();
-        setOpaque(true);setResizable(true,false);setResizeLimits(720,480,1536,1024);
-        if(auto* con=getConstrainer())con->setFixedAspectRatio(1.5);
-        setSize(990,660);displayLevel[0]=displayLevel[1]=-70;
+        setOpaque(true);setResizable(true,false);setResizeLimits(720,525,1536,1120);
+        if(auto* con=getConstrainer())con->setFixedAspectRatio(1536./1120.);
+        setSize(990,722);displayLevel[0]=displayLevel[1]=-70;
         startTimerHz(30);
     }
+    void resized()override{int top=roundToInt(getWidth()*2./3.);bar.setBounds(0,top,getWidth(),jmax(0,getHeight()-top));}
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));

@@ -1,43 +1,59 @@
-name: Build and verify Windows x64 installer
+name: Build and verify RIFT suite on Windows x64
 on:
   workflow_dispatch:
     inputs:
-      existing_run:
-        description: Optional Windows run ID with an existing compiled MSVC binary to repackage
+      core:
+        description: Trusted successful suite-core run ID from main
+        required: true
         type: string
-        required: false
 permissions:
   contents: read
   actions: read
 jobs:
   native:
-    if: inputs.existing_run == ''
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require matching framework from main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.core }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          data="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")"
+          jq -e '.path == ".github/workflows/suite-core.yml" and .head_branch == "main" and .conclusion == "success" and .event == "workflow_dispatch"' <<<"$data"
+          git diff --exit-code "$(jq -r .head_sha <<<"$data")" HEAD -- Build/Config.h Build/fetch-juce.sh Build/debian-packages.txt
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.core }}
+          name: core-${{ runner.os }}
+          path: build-out/app-core
       - run: bash Build/fetch-juce.sh
         shell: bash
-      - run: Build\native-windows.cmd
+      - run: Build\app-windows.cmd suite
         shell: cmd
       - uses: actions/upload-artifact@v4
         with:
-          name: RIFT-win-plugin
-          path: build-out/windows/RIFT.vst3
+          name: binaries
+          path: |
+            build-out/app/RIFT.exe
+            build-out/windows/RIFT.vst3
           if-no-files-found: error
   package:
     runs-on: ubuntu-24.04
     needs: native
-    if: always() && !cancelled() && (needs.native.result == 'success' || inputs.existing_run != '')
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: RIFT-win-plugin
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.existing_run || github.run_id }}
-          path: build-out/windows
+          name: binaries
+          path: build-out
       - run: bash Build/windows-installer.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -67,6 +83,13 @@ jobs:
           $bundle = "$env:CommonProgramFiles\VST3\RIFT.vst3"
           if (!(Test-Path "$bundle" -PathType Leaf)) { throw "Missing plugin" }
           "RIFT_TEST_PLUGIN=$bundle" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Launch installed app and test standalone audio routing
+        shell: pwsh
+        run: |
+          $app = "$env:ProgramFiles\Rift Audio\RIFT\RIFT.exe"
+          $check = Start-Process -FilePath $app -ArgumentList '--self-test' -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw "Standalone test failed" }
+          if (!(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\RIFT.lnk")) { throw "No app shortcut" }
       - name: Load installed plugin and process audio
         shell: pwsh
         run: |
@@ -80,3 +103,4 @@ jobs:
           $un = "$env:ProgramFiles\Rift Audio\RIFT\Uninstall.exe"
           $proc = Start-Process -FilePath $un -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or (Test-Path "$env:CommonProgramFiles\VST3\RIFT.vst3")) { throw "Failed to uninstall" }
+          if (Test-Path "$env:ProgramFiles\Rift Audio\RIFT\RIFT.exe") { throw "App not removed" }

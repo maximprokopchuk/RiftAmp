@@ -40,6 +40,12 @@ elif [[ "$1" == unit ]]; then
   exit
 fi
 clang "${arch[@]}" -c Build/Artwork.S -o build-out/app/Art.o
+if [[ "$1" == host ]]; then
+  clang++ "${common[@]}" "${flags[@]}" -O2 -c Tests/host.cpp -o build-out/app/host.o
+  clang++ "${arch[@]}" -fuse-ld=lld -Wl,--gc-sections "$out"/juce_*.o build-out/app/{Art,host}.o -o build-out/app/host -l:libpthread.so.0 -l:libdl.so.2 -l:librt.so.1 -l:libfontconfig.so.1 -l:libfreetype.so.6 -l:libX11.so.6 -l:libXext.so.6 -l:libasound.so.2
+  XDG_CACHE_HOME="$PWD/build-out/cache" build-out/app/host
+  exit
+fi
 extra=()
 if [[ "$ext" == mm ]]; then
   for f in Cocoa Foundation IOKit Security QuartzCore Metal MetalKit Accelerate CoreAudio CoreMIDI AudioToolbox AudioUnit CoreVideo CoreGraphics CoreText CoreFoundation SystemConfiguration ImageIO Carbon AVFoundation; do extra+=(-framework "$f"); done
@@ -50,3 +56,26 @@ else
   clang++ "${common[@]}" "${flags[@]}" -O3 -c Source/App.cpp -o build-out/app/App.o
 fi
 clang++ "${arch[@]}" "$out"/juce_*.o build-out/app/{Art,App}.o "${extra[@]}" -o build-out/app/RIFT
+if [[ "$1" == suite ]]; then
+  clang++ "${common[@]}" "${flags[@]}" -O3 -c Source/Rift.cpp -o build-out/app/Rift.o
+  base=("$out"/juce_*.o build-out/app/{Art,Rift}.o)
+  if [[ "$ext" == mm ]]; then
+    for fmt in component vst3 app; do
+      path="build-out/app/RIFT.$fmt/Contents"
+      mkdir -p "$path"/{MacOS,Resources}
+      case "$fmt" in
+        app) cp build-out/app/RIFT "$path/MacOS/RIFT" ;;
+        component) clang++ "${arch[@]}" -bundle "${base[@]}" "$out"/AU_*.o "${extra[@]}" -o "$path/MacOS/RIFT" ;;
+        vst3) clang++ "${arch[@]}" -bundle "${base[@]}" "$out/VST3.o" "${extra[@]}" -o "$path/MacOS/RIFT" ;;
+      esac
+      python3 Build/metadata.py "$fmt" "$path/Info.plist"
+      codesign --force --sign - "build-out/app/RIFT.$fmt"
+      codesign --verify --strict "build-out/app/RIFT.$fmt"
+      lipo "$path/MacOS/RIFT" -verify_arch arm64 x86_64
+    done
+  else
+    dir=build-out/linux-release/RIFT.vst3/Contents/x86_64-linux
+    mkdir -p "$dir"
+    clang++ "${arch[@]}" -shared -Wl,--no-undefined "${base[@]}" "$out/VST3.o" "${extra[@]}" -o "$dir/RIFT.so"
+  fi
+fi
