@@ -19,3 +19,4 @@ riftArtEnd:
 .section .note.GNU-stack,"",@progbits
 #endif
 #include "MetalKit.S"
+#include "ToneLogo.S"

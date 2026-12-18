@@ -6,3 +6,4 @@ riftArtBegin:
 .globl riftArtEnd
 riftArtEnd:
 #include "MetalKit.S"
+#include "ToneLogo.S"

@@ -45,7 +45,9 @@ class Panel final: public AudioProcessorEditor,private Timer {
             statusRevision=proc.rig.revision.load();
             const auto s=proc.rig.setup();
             const bool failed=proc.rig.status().error.isNotEmpty();
-            model.setButtonText(s.nam?(failed?"Check NAM":"NAM active"):"Amp / NAM");
+            chain.originMark=s.nam&&s.files[2].online?toneLogo(true):Image{};
+            chain.repaint();
+            model.setButtonText(s.nam&&s.files[2].online?"TONE3000":s.nam?(failed?"Check NAM":"NAM active"):"Amp / NAM");
             cabsButton.setButtonText(s.dual?(failed?"Check IR":"Dual cab / IR"):"Cab / IR");
         }
         settings.refresh();

@@ -64,7 +64,7 @@ jobs:
             c++ -O3 -std=c++17 "Tests/$test.cpp" -o "build-out/$test"
             "build-out/$test"
           done
-          for test in nam chain_view host; do
+          for test in nam chain_view tone host; do
             xvfb-run -a bash Build/app-unix.sh "$test"
           done
           bash Build/app-unix.sh suite

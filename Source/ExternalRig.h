@@ -12,6 +12,7 @@ namespace rift {
 struct RigFile {
     juce::String name;
     juce::MemoryBlock bytes;
+    bool online=false;
 };
 struct RigSetup {
     bool dual=false,nam=false,align=false,invert=false;
@@ -141,10 +142,13 @@ public:
     void write(juce::MemoryOutputStream& out)const{
         juce::ScopedLock guard(lock);
         out.writeInt(settings.a);out.writeInt(settings.b);
-        out.writeBool(settings.dual);out.writeBool(settings.nam);
+        out.writeBool(settings.dual);out.writeBool(settings.nam&&!settings.files[2].online);
         out.writeBool(settings.align);out.writeBool(settings.invert);
         out.writeDouble(settings.offsetMs);
         for(auto& f:settings.files){
+            // Online previews belong to the authenticated user. Never include
+            // captures or their metadata in a transferable project.
+            if(f.online){out.writeString({});out.writeInt(0);continue;}
             out.writeString(f.name.substring(0,240));
             out.writeInt(int(f.bytes.getSize()));
             if(f.bytes.getSize())out.write(f.bytes.getData(),f.bytes.getSize());

@@ -1,9 +1,14 @@
 #pragma once
+#include "ToneView.h"
 namespace rift {
 // All file and kernel work happens outside processBlock. Import validates a
 // complete replacement before switching either slot away from its old sound.
 class RigView final:public Component {
     Processor& proc;
+    ToneView catalog{proc};
+    TextButton browse{"Browse tones"};
+    Image brand=toneLogo();
+    bool online=false;
     TextButton close{"Done"},loadModel{"Load .nam"},enableModel{"Use NAM"},clearModel{"Remove"};
     TextButton openIR[2],removeIR[2],flip{"Invert B"},autoAlign{"Auto align"},reset{"Reset phase"};
     TextButton enablePair{"Dual cab"},switchCab{"Cabinet on"},tuning{"Low Tune"};
@@ -44,7 +49,7 @@ class RigView final:public Component {
         const auto data=proc.rig.setup();
         info=proc.rig.status();
         if(info.error.isNotEmpty())message=info.error;
-        dual=data.dual;nam=data.nam;
+        dual=data.dual;nam=data.nam;online=data.files[2].online;
         for(int i=0;i<3;i++)names[i]=data.files[i].name;
         for(int i=0;i<2;++i){
             auto& box=source[i];
@@ -100,6 +105,9 @@ public:
                 change([=](RigSetup& s){(i?s.b:s.a)=id;s.dual=true;});
             };
         }
+        addAndMakeVisible(browse);browse.setComponentID("browseTones");
+        browse.onClick=[this]{catalog.open(accent);};
+        addChildComponent(catalog);
         close.onClick=[this]{setVisible(false);};
         loadModel.onClick=[this]{pick(2);};
         enableModel.onClick=[this]{change([](RigSetup& s){s.nam=!s.nam;});};
@@ -174,6 +182,7 @@ public:
         return message.isEmpty();
     }
     void open(int index){
+        catalog.setVisible(false);
         page=jlimit(0,2,index);message.clear();sync();
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
     }
@@ -182,6 +191,7 @@ public:
     }
     bool keyPressed(const KeyPress& k)override{
         if(k!=KeyPress::escapeKey)return false;
+        if(catalog.isVisible()){catalog.setVisible(false);return true;}
         setVisible(false);return true;
     }
     void resized()override{
@@ -192,6 +202,7 @@ public:
         };
         for(int i=0;i<3;++i)put(tabs[i],-1,24+i*173,20,167,40);
         put(close,-1,569,20,96,40);
+        catalog.setBounds(getLocalBounds());put(browse,0,229,364,151,39);
         put(loadModel,0,29,181,190,43);put(enableModel,0,230,181,153,43);put(clearModel,0,394,181,130,43);
         put(switchCab,page==0?0:1,page==0?29:527,page==0?306:78,137,36);
         put(enablePair,1,374,78,143,36);
@@ -220,8 +231,9 @@ public:
                        "The RIFT amp is active. Load a capture to replace the native amp.",29,242);
             title("If your capture includes a speaker, turn the cabinet off.",29,269);
             title(nam?String(int(info.modelRate))+" Hz     /     Rate conversion delay: "+String(info.latency)+" samples":"RIFT    /    Native amp",182,309,469,16,true);
-            title("Supported captures include standard WaveNet, LSTM and Linear models.",29,379);
-            title("Loaded files are embedded in the project. Only share files you may distribute.",29,406);
+            g.drawImageWithin(brand,b.getX()+29,b.getY()+367,181,31,RectanglePlacement::centred);
+            title(online?"TONE3000 preview. Saving this session restores the native amp on reopen.":
+                         "Only local files are embedded in projects. Check licenses before sharing.",29,406);
         }else if(page==1){
             title("CABINET MIXER",29,81,300,21,true);
             for(int i=0;i<2;i++)title(i?"B":"A",35,129+i*45,34,21,true);
