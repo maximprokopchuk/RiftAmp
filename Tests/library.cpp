@@ -1,0 +1,47 @@
+#include "../Source/Rift.cpp"
+#include <iostream>
+using namespace juce;
+#define REQUIRE(x) do{if(!(x)){std::cerr<<"Library failed at line "<<__LINE__<<std::endl;return 2;}}while(false)
+int main(){
+    ScopedJuceInitialiser_GUI gui;
+    auto owner=std::make_unique<rift::Processor>();
+    auto& p=*owner;
+    auto root=File::getCurrentWorkingDirectory().getChildFile("build-out/test-presets").getChildFile(Uuid().toString());
+    auto file=root.getChildFile("example.rift");
+    REQUIRE(p.getNumPrograms()==34);
+    for(int i=0;i<34;i++){
+        p.applyPreset(i,true);
+        REQUIRE(p.ampModel->getIndex()==rift::presetHead(i));
+        auto data=p.patch("Take "+String(i));
+        REQUIRE(rift::Library::save(file,data));
+        p.setCurrentProgram(1);
+        auto loaded=rift::Library::parse(file);
+        REQUIRE(p.recall(loaded));
+        REQUIRE(p.ampModel->getIndex()==rift::presetHead(i)&&p.patchName()=="Take "+String(i));
+        for(int k=0;k<rift::count;++k)REQUIRE(std::abs(p.read(k)-rift::preset(i)[k])<.006f);
+    }
+    auto corrupt=p.patch("Corrupt");corrupt["values"].getDynamicObject()->setProperty("gain",4.0);
+    REQUIRE(!p.recall(corrupt)&&!p.recall(var()));
+    REQUIRE(file.replaceWithText("{broken")&&rift::Library::parse(file).isVoid());
+    p.setCurrentProgram(8);p.compare();
+    p.setCurrentProgram(26);p.write(rift::gain,1.1f,true);p.compare();
+    REQUIRE(p.getCurrentProgram()==8&&std::abs(p.read(rift::gain)-6.8f)<.01f);
+    p.compare();REQUIRE(p.getCurrentProgram()==26&&std::abs(p.read(rift::gain)-1.1f)<.01f);
+    Component container;rift::LibraryView lib(p,root);container.addAndMakeVisible(lib);
+    auto* list=dynamic_cast<ListBox*>(lib.findChildWithID("tones"));
+    auto* search=dynamic_cast<TextEditor*>(lib.findChildWithID("search"));
+    REQUIRE(list&&search);
+    for(int width:{720,990,1536}){
+        lib.setSize(width,roundToInt(width*1192./1536.));lib.open();
+        REQUIRE(list->getModel()->getNumRows()==34);
+        auto shot=lib.createComponentSnapshot(lib.getLocalBounds());
+        auto out=File::getCurrentWorkingDirectory().getChildFile("build-out/library"+String(width)+".png");
+        FileOutputStream stream(out);stream.setPosition(0);stream.truncate();
+        REQUIRE(PNGImageFormat().writeImageToStream(shot,stream));
+    }
+    search->setText("Thrash",false);search->onTextChange();
+    REQUIRE(list->getModel()->getNumRows()>=3);
+    auto* save=dynamic_cast<TextButton*>(lib.findChildWithID("Save new"));
+    REQUIRE(save);save->onClick();REQUIRE(list->getModel()->getNumRows()==1);
+    std::cout<<"34 patches across five heads, safe import, user bank, A/B, filters, three layouts OK\n";
+}

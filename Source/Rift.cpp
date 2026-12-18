@@ -5,6 +5,7 @@
 #include "Tuner.h"
 #include "Theme.h"
 #include "ExternalRig.h"
+#include "Library.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -13,6 +14,47 @@ class Processor final: public AudioProcessor {
 public:
     static constexpr int legacyCount=power+1;
     Engine engine;
+    Library library;
+    String patchName(){
+        if(library.custom.load())return library.userName;
+        return presets[getCurrentProgram()];
+    }
+    // Called on the message thread by the library and A/B button only.
+    var patch(String name){
+        var result(new DynamicObject),values(new DynamicObject);
+        result.getDynamicObject()->setProperty("name",name.trim().substring(0,48));
+        result.getDynamicObject()->setProperty("format","RIFT-1");
+        result.getDynamicObject()->setProperty("program",getCurrentProgram());
+        result.getDynamicObject()->setProperty("custom",library.custom.load());
+        for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p))
+            if(Library::sound(par->getParameterID()))values.getDynamicObject()->setProperty(par->getParameterID(),double(par->getValue()));
+        result.getDynamicObject()->setProperty("values",values);
+        result.getDynamicObject()->setProperty("order",String::toHexString((int64)route().pack()));
+        return result;
+    }
+    bool recall(const var& data,bool user=true){
+        if(!Library::valid(data))return false;
+        auto* values=data["values"].getDynamicObject();
+        program=int(data["program"]);
+        for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p)){
+            auto key=par->getParameterID();
+            if(!Library::sound(key)||!values->hasProperty(key))continue;
+            par->beginChangeGesture();
+            par->setValueNotifyingHost(float(values->getProperty(key)));
+            par->endChangeGesture();
+        }
+        library.userName=data["name"].toString();
+        library.custom=user||bool(data["custom"]);
+        if(data["order"].isString())flow=Route::unpack(std::uint64_t(data["order"].toString().getHexValue64())).pack();
+        dirty();
+        return true;
+    }
+    void compare(){
+        auto current=patch(patchName());
+        if(!library.other.isVoid())recall(library.other,false);
+        library.other=std::move(current);
+        library.sideB=!library.sideB;
+    }
     ExternalRig rig;
     AudioParameterFloat* cabBlend=nullptr;
     AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
@@ -132,13 +174,14 @@ public:
     }
     void applyPreset(int p,bool send){
         if(!isPositiveAndBelow(p,numPresets))return;
-        program=p;
+        library.custom=false;program=p;
         auto settings=preset(p);
+        const float modelIndex=ampModel->convertTo0to1(float(presetHead(p)));
         if(send){
             ampModel->beginChangeGesture();
-            ampModel->setValueNotifyingHost(0.f);
+            ampModel->setValueNotifyingHost(modelIndex);
             ampModel->endChangeGesture();
-        }else static_cast<RangedAudioParameter*>(ampModel)->setValue(0.f);
+        }else static_cast<RangedAudioParameter*>(ampModel)->setValue(modelIndex);
         for(int i=0;i<rift::count;i++){
             if(i==power)continue;
             if(send)pars[i]->beginChangeGesture();
@@ -240,7 +283,7 @@ public:
         const bool hasHead=extraRig&&stream.getNumBytesRemaining()==8&&stream.readInt()==0x48454144;
         const int index=hasHead?stream.readInt():0;
         *ampModel=isPositiveAndBelow(index,headCount)?index:0;
-        program=idx;
+        library.custom=false;program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
     bool hasEditor()const override{return true;}
