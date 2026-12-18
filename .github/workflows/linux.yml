@@ -64,7 +64,13 @@ jobs:
             c++ -O3 -std=c++17 "Tests/$test.cpp" -o "build-out/$test"
             "build-out/$test"
           done
-          for test in nam chain_view tone host; do
+          c++ -std=c++17 -O3 -pthread Tests/drum_phrase.cpp Build/MetalKit.S -o build-out/drum_phrase
+          build-out/drum_phrase
+          for test in pedals power practice parallel onsets; do
+            c++ -std=c++17 -O3 -pthread "Tests/$test.cpp" -o "build-out/$test"
+            "build-out/$test"
+          done
+          for test in nam chain_view tone host library foot faces power_view parallel_view drum_view pedal_view next; do
             xvfb-run -a bash Build/app-unix.sh "$test"
           done
           bash Build/app-unix.sh suite
@@ -72,6 +78,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check offline training, model import and update fixtures
+        run: |
+          export PATH="$PWD/../cross/bin:/usr/lib/llvm-18/bin:$PATH"
+          python -m pip install --only-binary=:all: numpy scipy
+          python Tools/train.py --demo --output build-out/trained.nam --force
+          xvfb-run -a bash Build/app-unix.sh trained
+          python Tests/update.py
       - name: Install DEB and run the installed VST3
         env:
           RIFT_TEST_PLUGIN: /usr/lib/vst3/RIFT.vst3

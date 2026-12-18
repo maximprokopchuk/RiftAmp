@@ -390,12 +390,17 @@ public:
         stream.writeInt(magic);
         for(int v:w)stream.writeInt(v);
     }
-    template<class Stream>bool restore(Stream* stream){
-        Words w{};Board next;
+    template<class Stream>static bool readPatch(Stream* stream,Board& next){
+        Words w{};
         if(stream&&stream->getNumBytesRemaining()>=int(4+4*w.size())&&stream->readInt()==magic){
             for(int& v:w)v=stream->readInt();
-            if(decode(w,next))return set(next,true);
+            return decode(w,next);
         }
+        return false;
+    }
+    template<class Stream>bool restore(Stream* stream){
+        Board next;
+        if(readPatch(stream,next))return set(next,true);
         set({});return false;
     }
     void prepare(double rate){

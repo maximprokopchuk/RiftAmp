@@ -199,8 +199,7 @@ public:
         out.writeInt(rift::count);
         for(float x:s.values)out.writeFloat(x);
     }
-    template<class Reader> void restore(Reader* stream){
-        ParallelState s;
+    template<class Reader> static bool decode(Reader* stream,ParallelState& s){
         const auto parse=[&]{
             if(!stream||stream->getNumBytesRemaining()<8)return false;
             auto& in=*stream;
@@ -220,7 +219,11 @@ public:
             for(int i=0;i<items;i++)s.values[i]=in.readFloat();
             return s.route.pack()==bits&&s.valid();
         };
-        bool ok=parse();
+        return parse();
+    }
+    template<class Reader> void restore(Reader* stream){
+        ParallelState s;
+        bool ok=decode(stream,s);
         configure(ok?s:ParallelState{});
     }
 };

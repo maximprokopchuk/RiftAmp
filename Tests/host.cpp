@@ -3,6 +3,11 @@
 #define CHECK(v) do{if(!(v)){std::cerr<<"Check failed, line "<<__LINE__<<std::endl;return 1;}}while(false)
 int main(){
     juce::ScopedJuceInitialiser_GUI gui;
+    auto headOffset=[](const juce::MemoryBlock& b){
+        for(int i=int(b.getSize())-8;i>=0;--i)
+            if(juce::ByteOrder::littleEndianInt(static_cast<const char*>(b.getData())+i)==0x48454144)return i;
+        return -1;
+    };
     auto qualityRender=[](bool offline,int live,int bounce){
         auto instance=std::make_unique<rift::Processor>();
         instance->setNonRealtime(offline);
@@ -295,7 +300,7 @@ int main(){
     }
     view.setSize(990,768);view.setStyle(0);
     // A real 0.14 session ends after the IR and NAM payloads.
-    p.setStateInformation(initial.getData(),int(initial.getSize())-8);
+    p.setStateInformation(initial.getData(),headOffset(initial));
     rack->refresh();
     CHECK(p.ampModel->getIndex()==0&&headButton(0)->getToggleState());
     *p.ampModel=3;
@@ -407,7 +412,7 @@ int main(){
     {
         // A 0.13 state has three Lead controls before the appearance and rig.
         auto old=custom;
-        old.setSize(old.getSize()-8);
+        CHECK(headOffset(old)>0);old.setSize(size_t(headOffset(old)));
         old.removeSection(skinOffset-4,4);
         auto* raw=static_cast<unsigned char*>(old.getData());
         raw[skinOffset-20]=3;
@@ -447,9 +452,9 @@ int main(){
     CHECK(restored.liveQuality->getIndex()==1&&!restored.lowTune->get());
     // Losing the trailer must not throw away a complete rig. Truncating
     // the actual capture must still invalidate the rig.
-    restored.setStateInformation(custom.getData(),int(custom.getSize()-1));
+    restored.setStateInformation(custom.getData(),headOffset(custom)+7);
     CHECK(restored.ampModel->getIndex()==0&&restored.rig.setup().nam&&restored.rig.setup().dual);
-    restored.setStateInformation(custom.getData(),int(custom.getSize()-9));
+    restored.setStateInformation(custom.getData(),headOffset(custom)-1);
     CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual);
     p.setStateInformation(initial.getData(),int(initial.getSize()));
     rack->setVisible(false);

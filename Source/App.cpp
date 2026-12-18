@@ -2,6 +2,7 @@
 #include "Rift.cpp"
 #include "Monitoring.h"
 #include "PracticeView.h"
+#include "FootControl.h"
 #if JUCE_MAC
  #import <AVFoundation/AVFoundation.h>
 #endif
@@ -153,6 +154,7 @@ class Settings final : public juce::Component {
         b.setSelectedId(entries.indexOf(current)+1,dontSendNotification);
     }
 public:
+    TextButton midiSelect{"MIDI"};
     explicit Settings(AudioDeviceManager& m,LiveIO& l):manager(m),live(l){
         for(auto* cb:menus){
             cb->setColour(ComboBox::backgroundColourId,Colour(0xff100f0e));
@@ -162,7 +164,7 @@ public:
             addAndMakeVisible(cb);
         }
         for(int i=0;i<7;++i)menus[i]->setTitle(names[i]);
-        for(auto* b:{&rescan,&test,&done,&quick}){styleButton(*b);addAndMakeVisible(b);}
+        for(auto* b:{&rescan,&test,&done,&quick,&midiSelect}){styleButton(*b);addAndMakeVisible(b);}
         quick.setColour(TextButton::buttonColourId,Colour(0xff462d1e));
         quick.setColour(TextButton::textColourOffId,lava);
         quick.onClick=[this]{chooseBuffer(quickSize);};
@@ -240,6 +242,7 @@ public:
         for(int i=0;i<7;++i)menus[i]->setBounds(r.getX()+216,r.getY()+60+i*42,344,32);
         quick.setBounds(r.getRight()-195,r.getY()+357,167,32);
         rescan.setBounds(r.getX()+28,r.getBottom()-58,106,33);
+        midiSelect.setBounds(r.getX()+290,r.getBottom()-58,106,33);
         test.setBounds(r.getX()+144,r.getBottom()-58,130,33);
         done.setBounds(r.getRight()-134,r.getBottom()-58,106,33);
     }
@@ -273,6 +276,7 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
     LiveIO live;
     Panel panel{live.proc,&live.monitor};
     Settings settings{manager,live};
+    FootControl foot;
     PracticeView tools{live.practice,live.monitor};
     TextButton practiceButton{"PRACTICE"};
     TextButton devices{"AUDIO SETTINGS"},monitor{"MONITOR OFF"};
@@ -308,7 +312,21 @@ public:
             if(tools.isVisible()){tools.applyTheme(live.proc.palette());tools.grabKeyboardFocus();}
             timerCallback();
         };
-        addChildComponent(settings);
+        addChildComponent(settings);addChildComponent(foot);
+        settings.midiSelect.onClick=[this]{foot.open();};
+        foot.action=[this](int cc,int value){
+            auto& p=live.proc;
+            if(cc==-1){if(isPositiveAndBelow(value,numPresets))p.applyPreset(value,true);return;}
+            if(cc==11){p.pedalExpression->setValueNotifyingHost(value/127.f);return;}
+            if(cc>=20&&cc<=23){
+                constexpr int ids[]={Route::Drive,Route::Delay,Route::Reverb,Route::Chorus};
+                p.toggleBlock(ids[cc-20]);return;
+            }
+            if(cc==24)*p.drumPlay=!p.drumPlay->get();
+            if(cc==25)panel.compareFromController();
+            if(cc==26||cc==27)p.applyPreset((p.getCurrentProgram()+numPresets+(cc==26?-1:1))%numPresets,true);
+            if(cc>=28&&cc<=30)live.practice.loop.request(cc==28?practice::Action::pedal:cc==29?practice::Action::stop:practice::Action::play);
+        };
         devices.onClick=[this]{settings.refresh();settings.setVisible(true);};
         monitor.onClick=[this]{live.monitor=!live.monitor.load();timerCallback();};
         setSize(990,814);setOpaque(true);
@@ -356,7 +374,7 @@ public:
         practiceButton.setBounds(w-362,7,105,32);
         panel.setBounds(0,46,w,getHeight()-46);
         tools.setBounds(panel.getBounds());
-        settings.setBounds(getLocalBounds());
+        settings.setBounds(getLocalBounds());foot.setBounds(getLocalBounds());
     }
     void paint(Graphics& g)override{
         g.fillAll(dark);auto* d=manager.getCurrentAudioDevice();

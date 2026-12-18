@@ -7,6 +7,10 @@
 #include "ChainView.h"
 #include "RigView.h"
 #include "LibraryView.h"
+#include "PedalView.h"
+#include "PowerView.h"
+#include "ParallelView.h"
+#include "DrumView.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
@@ -33,6 +37,37 @@ class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
     LibraryView library{proc};
+    PedalView pedalView{proc.pedals};
+    PowerView powerView{proc,proc.powerStage};
+    ParallelView parallelView{proc};
+    DrumView drumEditor{proc};
+    TextButton toolsButton{"Tools"};
+    void openTool(int which){
+        switch(which){
+            case 1: pedalView.open();break;
+            case 2: powerView.open();break;
+            case 3: powerView.open(1);break;
+            case 4: if(proc.route().advanced)parallelView.open();break;
+            case 5: drumEditor.open();break;
+            case 6: library.open();break;
+            case 7: URL("https://github.com/maximprokopchuk/RiftAmp/releases").launchInDefaultBrowser();break;
+        }
+    }
+    void toolsMenu(){
+        PopupMenu m;
+        m.addItem(1,"Pedalboard");
+        m.addItem(2,"Power stage");
+        m.addItem(3,"Virtual microphones");
+        const auto advancedMode=proc.route().advanced;
+        m.addItem(4,advancedMode?"Parallel amps":"Parallel amps (Advanced only)",advancedMode);
+        m.addSeparator();
+        m.addItem(5,"Drum editor");
+        m.addItem(6,"Preset library");
+        m.addSeparator();
+        m.addItem(7,"Check for updates on GitHub...");
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&toolsButton),
+            [self=Component::SafePointer<Panel>(this)](int id){if(self)self->openTool(id);});
+    }
     TextButton compareButton{"A / B"};
     void compareTone(){
         proc.compare();
@@ -64,9 +99,14 @@ class Panel final: public AudioProcessorEditor,private Timer {
         settings.refresh();
     }
     void installRig(){
-        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton}){
+        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton,&toolsButton}){
             b->setComponentID(b->getButtonText());addAndMakeVisible(b);
         }
+        addChildComponent(pedalView);addChildComponent(powerView);
+        addChildComponent(parallelView);addChildComponent(drumEditor);
+        pedalView.changed=[this]{proc.dirty();};
+        toolsButton.onClick=[this]{toolsMenu();};
+        toolsButton.setTooltip("Pedals, power stage, mics, parallel amps, drums and presets");
         addChildComponent(chain);addChildComponent(settings);
         chain.setComponentID("chain");
         compareButton.setTooltip("A/B comparison. First press copies A to B. Edit B, then switch back.");
@@ -163,8 +203,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
         skinButton.setTitle("Layout and colour, "+String(Console::names[style])+" / "+String(t.name));
         skinButton.setTooltip(skinButton.getTitle());
         bar.applyTheme(t);
-        chain.applyTheme(t);settings.applyTheme(t);
-        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton}){
+        chain.applyTheme(t);settings.applyTheme(t);powerView.applyTheme(t);parallelView.applyTheme(t);
+        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton,&toolsButton}){
             b->setColour(TextButton::buttonColourId,t.tint(0xff262423));
             b->setColour(TextButton::buttonOnColourId,t.accent);
             b->setColour(TextButton::textColourOffId,t.text);
@@ -436,12 +476,14 @@ public:
         int split=roundToInt(1120*scale());
         bar.setBounds(0,top,getWidth(),jmax(0,split-top));
         int left=13;
-        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton}){
-            int width=b==&simple?145:b==&advanced?198:b==&routing?200:b==&quality?258:b==&compareButton?144:239;
+        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton,&toolsButton}){
+            int width=b==&simple?128:b==&advanced?188:b==&routing?184:b==&quality?235:b==&compareButton?136:b==&toolsButton?150:b==&model?215:204;
             b->setBounds((Rect(float(left),1130,float(width),51)*scale()).toNearestInt());
             left+=width+10;
         }
         library.setBounds(getLocalBounds());
+        pedalView.setBounds(getLocalBounds());powerView.setBounds(getLocalBounds());
+        parallelView.setBounds(getLocalBounds());drumEditor.setBounds(getLocalBounds());
         chain.setBounds(getLocalBounds());settings.setBounds(getLocalBounds());
         calibrate.setBounds((Rect(330,23,55,48)*scale()).toNearestInt());
         calibration.setBounds(getLocalBounds());
@@ -451,6 +493,7 @@ public:
         tunerView.setBounds(getLocalBounds());
         skinButton.setBounds((Rect(1074,20,65,52)*scale()).toNearestInt());
     }
+    void compareFromController(){compareTone();}
     void setStyle(int index){proc.chooseStyle(index);refreshTheme();}
     void setSkin(int index){proc.chooseSkin(index);refreshTheme();}
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}

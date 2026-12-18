@@ -253,7 +253,7 @@ public:
         patch.onChange=[this]{
             if(patch.getSelectedId()){
                 const int index=patch.getSelectedId()-1;
-                state.values=preset(index);state.head=index<9?0:(index-9)/5;
+                state.values=preset(index);state.head=presetHead(index);
                 state.route={Route::standard,0,true};submit();
             }
         };

@@ -8,7 +8,7 @@ int main(){
     using Bank=rift::PowerParameters;
     ScopedJuceInitialiser_GUI gui;
     rift::Processor p;
-    Bank bank;bank.attach(p,"Test");
+    auto& bank=p.powerStage;
     rift::PowerView view(p,bank);
     auto click=[&](String id){
         auto* button=dynamic_cast<TextButton*>(view.findChildWithID(id));

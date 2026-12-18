@@ -39,6 +39,18 @@ int main(){
         FileOutputStream stream(out);stream.setPosition(0);stream.truncate();
         REQUIRE(PNGImageFormat().writeImageToStream(shot,stream));
     }
+    auto* favourites=dynamic_cast<TextButton*>(lib.findChildWithID("Favourites"));
+    auto* factory=dynamic_cast<TextButton*>(lib.findChildWithID("Factory"));
+    auto now=Time::getCurrentTime();
+    auto pt=Point<float>(15,10);
+    auto star=MouseEvent(Desktop::getInstance().getMainMouseSource(),pt,ModifierKeys::leftButtonModifier,
+                         1,0,0,0,0,list,list,now,pt,now,1,false);
+    REQUIRE(favourites&&factory);
+    list->getModel()->listBoxItemClicked(8,star);
+    lib.open();favourites->onClick();REQUIRE(list->getModel()->getNumRows()==1);
+    list->getModel()->returnKeyPressed(0);REQUIRE(p.getCurrentProgram()==8);
+    list->getModel()->listBoxItemClicked(0,star);REQUIRE(list->getModel()->getNumRows()==0);
+    factory->onClick();
     search->setText("Thrash",false);search->onTextChange();
     REQUIRE(list->getModel()->getNumRows()>=3);
     auto* save=dynamic_cast<TextButton*>(lib.findChildWithID("Save new"));
