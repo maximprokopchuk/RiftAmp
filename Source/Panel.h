@@ -1,11 +1,14 @@
 #pragma once
 #include "Practice.h"
+#include "CalibrationView.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
+    TextButton calibrate{"CAL"};
+    CalibrationView calibration;
     Image face;
     int tab=1,hot=-1,drag=-1;
     float startNorm=0,displayLevel[2]{};
@@ -236,8 +239,15 @@ class Panel final: public AudioProcessorEditor,private Timer {
                             .withMinimumWidth(roundToInt(508*scale())),[safe](int i){if(safe&&i)safe->load(i-1);});
     }
 public:
-    explicit Panel(Processor& p):AudioProcessorEditor(p),proc(p),bar(p){
+    explicit Panel(Processor& p,const std::atomic<bool>* monitor=nullptr):AudioProcessorEditor(p),proc(p),bar(p),calibration(p,monitor){
         addAndMakeVisible(bar);
+        calibrate.setComponentID("cal");
+        calibrate.setTitle("Calibrate guitar input");
+        calibrate.setColour(TextButton::buttonColourId,coal);
+        calibrate.setColour(TextButton::textColourOffId,amber);
+        calibrate.onClick=[this]{calibration.open();};
+        addAndMakeVisible(calibrate);
+        addChildComponent(calibration);
         face=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
         layoutControls();
         setOpaque(true);setResizable(true,false);setResizeLimits(720,525,1536,1120);
@@ -245,7 +255,12 @@ public:
         setSize(990,722);displayLevel[0]=displayLevel[1]=-70;
         startTimerHz(30);
     }
-    void resized()override{int top=roundToInt(getWidth()*2./3.);bar.setBounds(0,top,getWidth(),jmax(0,getHeight()-top));}
+    void resized()override{
+        int top=roundToInt(getWidth()*2./3.);
+        bar.setBounds(0,top,getWidth(),jmax(0,getHeight()-top));
+        calibrate.setBounds((Rect(330,23,55,48)*scale()).toNearestInt());
+        calibration.setBounds(getLocalBounds());
+    }
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));

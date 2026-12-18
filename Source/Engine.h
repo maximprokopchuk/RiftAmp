@@ -161,9 +161,9 @@ class Engine {
     Verb hall;
     std::vector<float> speakers[6],kernel;
     int length=0,lastCab=-1;
-    float lastMic=-1,ratio=1,preGain=0,outputGain=0,sens=0,stage=0,volume=0;
+    float calibrated=0,lastMic=-1,ratio=1,preGain=0,outputGain=0,sens=0,stage=0,volume=0;
     float coeff(float hz){return 1-std::exp(-2*pi*hz/sr);}
-    void update(const Values& p,int n){
+    void update(const Values& p,int n,float trimDb){
         const float k=cold?1:1-std::exp(-float(n)/(.009f*sr));
         for(int i=0;i<count;i++){
             const float target=std::isfinite(p[i])?std::clamp(p[i],spec[i].lo,spec[i].hi):spec[i].def;
@@ -172,7 +172,10 @@ class Engine {
         if(cold)echoSamples=sr*v[timeMs]*.001f;
         cold=false;
         ratio=std::exp2(v[transpose]/12);
-        preGain=lin(v[input]);outputGain=lin(v[output]);
+        // Calibration is independent of the preset and the manual Input knob.
+        // Match the existing control smoothing. Bypass retains the original DI.
+        calibrated=std::abs(trimDb-calibrated)<.0001f?trimDb:mix(calibrated,trimDb,k);
+        preGain=lin(v[input]+calibrated);outputGain=lin(v[output]);
         sens=v[gate]<=-89.99f?0:lin(v[gate]);
         const int model=int(v[channel]);
         stage=lin((model==0?-5.f:model==1?4.f:15.4f)+v[gain]*(model==0?2.45f:2.9f));
@@ -272,11 +275,11 @@ public:
         slow=coeff(4);rel=std::exp(-1.f/(.026f*sr));attack=coeff(480);gateClose=coeff(8);
         kDC=coeff(13);kBite=coeff(4100);kRoll=coeff(5800);kBright=coeff(315);kSag=coeff(1.7f);kHP=coeff(125);kLP=coeff(5400);
     }
-    void process(float* left,float* right,int frames,const Values& target,bool monoIn=false){
+    void process(float* left,float* right,int frames,const Values& target,bool monoIn=false,float trimDb=0){
         if(!left || length==0)return;
         for(int start=0;start<frames;start+=64){
             const int n=std::min(64,frames-start);
-            update(target,n);
+            update(target,n,trimDb);
             for(int i=start;i<start+n;++i){
                 const float l=std::isfinite(left[i])?std::clamp(left[i],-16.f,16.f):0.f;
                 const float r=right&&!monoIn?(std::isfinite(right[i])?std::clamp(right[i],-16.f,16.f):0.f):l;

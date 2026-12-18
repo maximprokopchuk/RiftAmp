@@ -29,5 +29,48 @@ int main(){
         juce::FileOutputStream stream(save);stream.setPosition(0);stream.truncate();
         CHECK(juce::PNGImageFormat().writeImageToStream(im,stream));
     }
+    auto* cal=dynamic_cast<rift::CalibrationView*>(view.findChildWithID("calibration"));
+    CHECK(cal!=nullptr);
+    auto press=[&](const char* id){
+        auto* button=dynamic_cast<juce::TextButton*>(cal->findChildWithID(id));
+        if(!button||!button->isEnabled()||!button->isVisible())return false;
+        button->onClick();return true;
+    };
+    auto capture=[&](const char* name){
+        auto im=view.createComponentSnapshot(view.getLocalBounds());
+        juce::FileOutputStream stream(juce::File::getCurrentWorkingDirectory().getChildFile("build-out/"+juce::String(name)+".png"));
+        stream.setPosition(0);stream.truncate();
+        return juce::PNGImageFormat().writeImageToStream(im,stream);
+    };
+    view.setTab(1);
+    p.setCurrentProgram(0);
+    cal->open();CHECK(press("primary"));
+    // The dry channel reads -30 dBFS even while the drums play and the amp is bypassed.
+    *p.drumPlay=true;
+    p.write(rift::power,0,true);
+    for(int j=0;j<940;j++){
+        data.clear();
+        for(int i=0;i<512;i++)data.setSample(1,i,(i%2?1.f:-1.f)*rift::lin(-30.f));
+        p.processBlock(data,midi);
+        if(j==380){cal->refresh();CHECK(capture("cal-listening"));}
+    }
+    cal->refresh();CHECK(capture("cal-result"));
+    CHECK(press("compare"));
+    CHECK(p.calibration.gainDb(p.inputTrim->get())==6.f && p.inputTrim->get()==0.f);
+    CHECK(press("compare"));CHECK(p.calibration.gainDb(0.f)==0.f);
+    CHECK(press("primary"));CHECK(!cal->isVisible());
+    CHECK(std::abs(p.inputTrim->get()-6.f)<.01f);
+    p.write(rift::power,1,true);*p.drumPlay=false;
+    p.setCurrentProgram(1);
+    CHECK(std::abs(p.inputTrim->get()-6.f)<.01f);
+    juce::MemoryBlock state;p.getStateInformation(state);
+    cal->open();CHECK(press("compare"));CHECK(p.inputTrim->get()==0.f);
+    p.setStateInformation(state.getData(),int(state.getSize()));
+    CHECK(std::abs(p.inputTrim->get()-6.f)<.01f);
+    p.setStateInformation(state.getData(),8+4*(rift::power+1)+12);
+    CHECK(p.inputTrim->get()==0.f);
+    CHECK(press("primary"));CHECK(press("primary"));CHECK(press("close"));
+    CHECK(p.getLatencySamples()==0);
+    std::cout<<"Dry input, A/B preview, apply, reset, presets and legacy recall OK\n";
     std::cout<<"Program changes, audio, project restore and all five renders OK\n";
 }
