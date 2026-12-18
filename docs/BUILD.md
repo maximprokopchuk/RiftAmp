@@ -1,4 +1,4 @@
-# Сборка и тестирование RIFT 0.9.0
+# Сборка и тестирование RIFT 0.10.0
 
 [Вернуться к руководству музыканта](../README.md) · [Запуски GitHub Actions](https://github.com/maximprokopchuk/RiftAmp/actions)
 
@@ -8,6 +8,9 @@
 
 | Файл | Назначение |
 |---|---|
+| [App.cpp](../Source/App.cpp) | Приложение JUCE, маршрутизация входа и выхода, сохранение настроек |
+| [Drums.h](../Source/Drums.h) | Синтез ударных и планировщик двухтактовых ритмов |
+| [Practice.h](../Source/Practice.h) | Общая панель барабанов в приложении и плагине |
 | [Rift.cpp](../Source/Rift.cpp) | Обёртка JUCE, шины аудио, параметры хоста и сохранение состояния |
 | [Engine.h](../Source/Engine.h) | Обработка звука на C++17 |
 | [Parameters.h](../Source/Parameters.h) | Имена и диапазоны параметров, заводские пресеты |
@@ -32,37 +35,46 @@ curl -fL https://codeload.github.com/juce-framework/JUCE/tar.gz/refs/tags/8.0.10
 echo 'a84149d99dbb7ac04c0fc9a87ef0e61155416d6e13e09ae34bc7e829e1f650fd  juce-8.0.10.tar.gz' | shasum -a 256 -c - && tar xzf juce-8.0.10.tar.gz -C ..
 ```
 
+## GitHub Actions
+
+1. В ветке main запусти [suite-core.yml](../.github/workflows/suite-core.yml). Этот сценарий компилирует общие модули JUCE и обёртки плагинов для трёх платформ. Успешные артефакты хранятся пять дней.
+2. Передай числовой ID успешного запуска в поле `core` при запуске [mac.yml](../.github/workflows/mac.yml), [windows.yml](../.github/workflows/windows.yml) и [linux.yml](../.github/workflows/linux.yml). Используй свой проверенный запуск с той же версией JUCE и совместимыми настройками компиляции.
+3. После изменений в коде RIFT достаточно повторить второй шаг. Если изменились версия, настройки модулей, зависимости или компилятор, начни с первого шага. Каждый установщик проверяется на отдельной виртуальной машине.
+
 ## macOS · Universal 2
 
-Нужны Xcode Command Line Tools, системные инструменты macOS и Python 3. Сценарий [mac.yml](../.github/workflows/mac.yml) использует macOS 15. Для полной пересборки оставь поле `existing_run` пустым. Чтобы повторить установку уже собранного пакета, укажи числовой ID своего запуска с артефактом `RIFT-mac`.
+Нужны Xcode Command Line Tools и Python 3. Из корня проекта после распаковки JUCE выполни команды по порядку.
 
 ```bash
-bash Build/native-mac.sh
+bash Build/app-unix.sh core
+bash Build/app-unix.sh suite
 bash Build/pkg-mac.sh
 ```
 
-В `build-native` появятся `RIFT.component`, `RIFT.vst3` и `RIFT-0.9.0-macOS.pkg`. Каждый плагин содержит arm64 и x86_64. Целевая версия macOS начинается с 11.0. Плагины подписаны ad hoc. Для распространения с проверкой Apple требуются отдельная подпись Developer ID и нотариализация.
+В `build-out/app` появятся `RIFT.app`, `RIFT.component`, `RIFT.vst3` и общий PKG. Все три компонента содержат arm64 и x86_64 с минимальной версией macOS 11.0. Для подписи Developer ID см. [инструкцию](SIGNING.md). Автоматическая сборка использует подпись ad hoc.
 
-Установи пакет на тестовом Mac и выполни `bash Tests/validate-mac.sh`. Скрипт проверяет архитектуры, подписи, экспорт фабрики и результат `auval -v aufx Rft1 RftA`. Системе может понадобиться время на регистрацию нового AU.
+После установки запусти `/Applications/RIFT.app/Contents/MacOS/RIFT --self-test`. Создай папку `build-native` для логов и выполни `bash Tests/validate-mac.sh`. Первая команда тестирует приложение, вторая проверяет установленные плагины и запускает Apple auval.
 
 ## Windows · x64
 
-Для [windows.yml](../.github/workflows/windows.yml) нужны Visual Studio 2022 с компонентами C++ для x64, Windows SDK и LLVM с `clang` в PATH. В командной строке Windows выполни `Build\native-windows.cmd`. Сценарий сам находит Visual Studio через vswhere. Результат — файл `build-out\windows\RIFT.vst3`.
+Нужны Visual Studio 2022 с инструментами C++ x64, Windows SDK и LLVM с clang в PATH. В командной строке выполни `Build\app-windows.cmd core`, затем `Build\app-windows.cmd suite`. Результат — `build-out\app\RIFT.exe` и `build-out\windows\RIFT.vst3`. Приложение использует WASAPI и DirectSound. Внешний SDK ASIO не требуется.
 
-Для упаковки перенеси этот файл в тот же относительный каталог на Ubuntu 24.04 x86_64 с исходниками проекта и выполни `bash Build/windows-installer.sh`. Сценарий скачает NSIS 3.11, проверит SHA-256 и соберёт EXE в `build-out/installers`. В Actions перенос автоматический. Последнее задание устанавливает EXE на чистой Windows, загружает VST3 и запускает удаление. Ключ `/S` включает тихий режим установщика и деинсталлятора.
+Для упаковки перенеси эти два файла в те же относительные каталоги на Ubuntu 24.04 x86_64 с исходниками проекта и выполни `bash Build/windows-installer.sh`. Сценарий скачает NSIS 3.11, проверит SHA-256 и соберёт EXE в `build-out/installers`. В Actions перенос автоматический. Последнее задание проверяет тихую установку, наличие ярлыка, запуск приложения с `--self-test`, обработку аудио в VST3 и удаление.
 
 ## Linux · x86_64
 
-В [linux.yml](../.github/workflows/linux.yml) используется Ubuntu 24.04 с Bash, curl, dpkg-deb, Clang и LLD 18. Скрипт зависимостей разворачивает библиотеки Debian в локальный каталог и проверяет хеши из [debian-packages.txt](../Build/debian-packages.txt). Для упаковки используется nFPM 2.49.2.
+Нужна Ubuntu 24.04 с Bash, curl, dpkg-deb, Clang и LLD 18. Скрипт зависимостей разворачивает библиотеки Debian в локальный каталог и проверяет хеши из [debian-packages.txt](../Build/debian-packages.txt). Для упаковки используется nFPM 2.49.2.
 
 ```bash
 bash Build/linux-deps.sh
 export PATH="$PWD/../cross/bin:/usr/lib/llvm-18/bin:$PATH"
-bash Build/linux-release.sh
+bash Build/app-unix.sh core
+bash Build/app-unix.sh suite
 bash Build/linux-installer.sh
+build-out/app/RIFT --self-test
 ```
 
-Плагин появится в `build-out/linux-release/RIFT.vst3`, пакеты — в `build-out/installers`. В Actions проверяется установка DEB и пользовательского архива. Для проверки RPM запусти [check-rpm.yml](../.github/workflows/check-rpm.yml) и передай ID запуска Linux в поле `linux_run`.
+Результат — `build-out/app/RIFT`, `build-out/linux-release/RIFT.vst3` и пакеты в `build-out/installers`. Для проверки RPM запусти [check-rpm.yml](../.github/workflows/check-rpm.yml) и передай ID запуска Linux в поле `linux_run`.
 
 ## Тесты звукового движка и плагина
 
@@ -72,9 +84,11 @@ bash Build/linux-installer.sh
 mkdir -p build-out
 c++ -std=c++17 -O3 Tests/engine.cpp -o build-out/test-engine
 ./build-out/test-engine
+c++ -std=c++17 -O2 Tests/drums.cpp -o build-out/test-drums
+./build-out/test-drums
 ```
 
-Тест охватывает восемь пресетов, частоты от 32 до 192 кГц, переменный размер блока, тишину и обход обработки. Для проверки готового VST3 используй Python 3.12 в отдельном виртуальном окружении. Пример для локальной сборки Linux приведён ниже.
+Тест охватывает восемь пресетов, частоты от 32 до 192 кГц, переменный размер блока, тишину и обход обработки. Тест ударных сравнивает 13 вариантов, проверяет темп на меняющихся блоках и остановку ритма. Для проверки готового VST3 используй Python 3.12 в отдельном виртуальном окружении. Пример для локальной сборки Linux приведён ниже.
 
 ```bash
 python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
@@ -85,6 +99,6 @@ RIFT_TEST_PLUGIN="$PWD/build-out/linux-release/RIFT.vst3" python Tests/host_vst3
 
 ## Подготовка бета-релиза
 
-Сначала запусти сборки для трёх платформ из `main`. Проверь результаты тестов в Actions. Создай черновик релиза с тегом `v0.9.0-beta.1`. В [release.yml](../.github/workflows/release.yml) передай ID трёх успешных запусков из URL вида `actions/runs/123456`. Используй только доверенные сборки из своего репозитория.
+Сначала запусти сборки для трёх платформ из `main`. Проверь результаты тестов в Actions. Создай черновик релиза с тегом `v0.10.0-beta.1`. В [release.yml](../.github/workflows/release.yml) передай ID трёх успешных запусков из URL вида `actions/runs/123456`. Используй только доверенные сборки из своего репозитория.
 
 Сценарий проверяет ветку, исходный код плагина и результат тестов, переносит пакеты в черновик, добавляет инструкцию, полные исходники и файл SHA-256. Перед публикацией сверь список файлов и убедись, что целевой коммит релиза совпадает с коммитом упаковки. Для следующего релиза обнови версию, тег и имена файлов в конфигурации, сценариях и документации.
