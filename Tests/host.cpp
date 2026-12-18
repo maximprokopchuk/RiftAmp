@@ -412,7 +412,18 @@ int main(){
     CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual);
     p.setStateInformation(initial.getData(),int(initial.getSize()));
     rack->setVisible(false);
-    p.setCurrentProgram(8);response->open();CHECK(capture("ironclad"));response->setVisible(false);
+    p.setCurrentProgram(8);response->open();
+    auto responseMatches=[&](int program){
+        auto v=rift::preset(program);
+        for(int k=rift::power+1;k<rift::count;k++){
+            auto* slider=dynamic_cast<juce::Slider*>(response->findChildWithID(rift::spec[k].key));
+            if(!slider||std::abs(slider->getValue()-v[k])>.01f)return false;
+        }
+        return true;
+    };
+    CHECK(responseMatches(8)&&capture("ironclad"));
+    p.setCurrentProgram(0);response->refresh();CHECK(responseMatches(0));
+    response->setVisible(false);
     open->onClick();
     std::cout<<"Embedded IRs and capture, alignment, delayed model, advanced order and legacy recall OK\n";
     editor.reset();CHECK(!p.tuner.enabled());

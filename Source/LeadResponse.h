@@ -56,7 +56,13 @@ public:
     void refresh(){
         bool active=proc.read(channel)==2;
         lead.setVisible(!active);
-        for(auto& c:controls)c.setEnabled(active);
+        for(int i=0;i<rows;++i){
+            auto& c=controls[i];c.setEnabled(active);
+            // Host program changes can update parameters without notifying
+            // slider attachments. Refresh the display without writing automation.
+            if(!c.isMouseButtonDown()&&std::abs(c.getValue()-proc.read(first+i))>.001)
+                links[i]->sendInitialUpdate();
+        }
         repaint();
     }
     bool keyPressed(const KeyPress& k)override{
