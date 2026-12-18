@@ -13,7 +13,7 @@ jobs:
       - name: Check README download links and verify release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v0.15.0-beta.1
+          TAG: v0.16.0-beta.1
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
@@ -25,5 +25,5 @@ jobs:
           cd downloads
           sha256sum --strict -c SHA256SUMS.txt
           test "$(wc -l < SHA256SUMS.txt)" = 8
-          test "$(head -c 4 RIFT-0.15.0-macOS.pkg)" = xar!
-          test "$(head -c 2 RIFT-0.15.0-Windows-x64.exe)" = MZ
+          test "$(head -c 4 RIFT-0.16.0-macOS.pkg)" = xar!
+          test "$(head -c 2 RIFT-0.16.0-Windows-x64.exe)" = MZ
