@@ -9,19 +9,18 @@ class PracticeBar final : public Component {
     SliderParameterAttachment tempoLink,volumeLink;
     ButtonParameterAttachment playLink;
     int lit=-1;
-    const Colour text{0xfff7e9d4}, orange{0xffffa24f};
+    Colour text,orange;
     void tag(Graphics& g,String s,int x,int w){
         g.setColour(text);g.setFont(FontOptions(13,Font::bold).withKerningFactor(.06f));
         g.drawText(s,x,0,w,getHeight(),Justification::centred);
     }
-    void style(Slider& s){
+    void style(Slider& s,const Theme& theme){
         s.setColour(Slider::textBoxTextColourId,text);
-        s.setColour(Slider::textBoxBackgroundColourId,Colour(0xff100f0e));
-        s.setColour(Slider::textBoxOutlineColourId,Colour(0xff554b40));
+        s.setColour(Slider::textBoxBackgroundColourId,theme.tint(0xff100f0e));
+        s.setColour(Slider::textBoxOutlineColourId,theme.tint(0xff554b40));
         s.setColour(Slider::trackColourId,orange);
         s.setColour(Slider::thumbColourId,text);
-        s.setColour(Slider::backgroundColourId,Colour(0xff4a413b));
-        addAndMakeVisible(s);
+        s.setColour(Slider::backgroundColourId,theme.tint(0xff4a413b));
     }
     ComboBox& populate(){
         for(int i=0;i<numGrooves;++i)pattern.addItem(grooves[i].name,i+1);
@@ -32,16 +31,8 @@ public:
         tempoLink(*p.bpm,tempo),volumeLink(*p.kitVolume,volume),playLink(*p.drumPlay,transport){
         setOpaque(true);
         transport.setClickingTogglesState(true);
-        transport.setColour(TextButton::buttonColourId,Colour(0xff342a21));
-        transport.setColour(TextButton::buttonOnColourId,orange);
-        transport.setColour(TextButton::textColourOffId,orange);
-        transport.setColour(TextButton::textColourOnId,Colours::black);
         transport.onStateChange=[this]{transport.setButtonText(transport.getToggleState()?"STOP":"PLAY");};
         transport.onStateChange();
-        pattern.setColour(ComboBox::backgroundColourId,Colour(0xff100f0e));
-        pattern.setColour(ComboBox::textColourId,text);
-        pattern.setColour(ComboBox::arrowColourId,orange);
-        pattern.setColour(ComboBox::outlineColourId,Colour(0xff544b42));
         pattern.setJustificationType(Justification::centred);
         addAndMakeVisible(transport);addAndMakeVisible(pattern);
         tempo.setSliderStyle(Slider::IncDecButtons);
@@ -51,8 +42,25 @@ public:
         volume.setSliderStyle(Slider::LinearHorizontal);
         volume.setTextBoxStyle(Slider::TextBoxRight,false,50,30);
         volume.setTextValueSuffix(" %");volume.setDoubleClickReturnValue(true,38);
-        style(tempo);style(volume);
+        addAndMakeVisible(tempo);addAndMakeVisible(volume);
         tempo.setTitle("Tempo in BPM");pattern.setTitle("Beat");volume.setTitle("Drum level");
+    }
+    void applyTheme(const Theme& theme){
+        text=theme.text;orange=theme.accent;
+        transport.setColour(TextButton::buttonColourId,theme.tint(0xff342a21));
+        transport.setColour(TextButton::buttonOnColourId,orange);
+        transport.setColour(TextButton::textColourOffId,orange);
+        transport.setColour(TextButton::textColourOnId,Colours::black);
+        pattern.setColour(ComboBox::backgroundColourId,theme.tint(0xff100f0e));
+        pattern.setColour(ComboBox::textColourId,text);
+        pattern.setColour(ComboBox::arrowColourId,orange);
+        pattern.setColour(ComboBox::outlineColourId,theme.tint(0xff544b42));
+        style(tempo,theme);style(volume,theme);
+        for(auto* child:tempo.getChildren())if(auto* button=dynamic_cast<TextButton*>(child)){
+            button->setColour(TextButton::buttonColourId,theme.tint(0xff342a21));
+            button->setColour(TextButton::textColourOffId,text);
+        }
+        repaint();
     }
     void resized()override{
         const int w=getWidth(),y=(getHeight()-32)/2;
@@ -66,11 +74,12 @@ public:
         if(now!=lit){lit=now;repaint(getWidth()-80,0,80,getHeight());}
     }
     void paint(Graphics& g)override{
-        g.setGradientFill(ColourGradient(Colour(0xff292521),0,0,Colour(0xff100f0e),0,float(getHeight()),false));
-        g.fillAll();g.setColour(Colour(0xff51443a));g.drawHorizontalLine(0,0,float(getWidth()));
+        const auto& theme=p.palette();
+        g.setGradientFill(ColourGradient(theme.tint(0xff292521),0,0,theme.tint(0xff100f0e),0,float(getHeight()),false));
+        g.fillAll();g.setColour(theme.tint(0xff51443a));g.drawHorizontalLine(0,0,float(getWidth()));
         tag(g,"DRUMS",4,74);tag(g,"BPM",pattern.getRight(),52);tag(g,"VOL",tempo.getRight(),51);
         for(int i=0;i<4;i++){
-            g.setColour(lit>=0&&i==lit/4%4?orange:Colour(0xff564A40));
+            g.setColour(lit>=0&&i==lit/4%4?orange:theme.tint(0xff564A40));
             g.fillRoundedRectangle(float(getWidth()-73+15*i),getHeight()*.5f-4,9,8,2);
         }
     }

@@ -1,6 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
 #include "Drums.h"
+#include "Theme.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -13,6 +14,13 @@ public:
     AudioParameterInt *bpm,*kitVolume;
     AudioParameterBool* drumPlay;
     std::atomic<int> drumStep{-1};
+    std::atomic<int> skin{0};
+    const Theme& palette() const {return Theme::get(skin.load());}
+    void chooseSkin(int index){
+        if(!isPositiveAndBelow(index,Theme::count))return;
+        if(skin.exchange(index)!=index)
+            updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    }
     std::array<RangedAudioParameter*,rift::count> pars{};
     std::atomic<int> program{0};
     std::atomic<float> peaks[2]{};
@@ -92,6 +100,7 @@ public:
         MemoryOutputStream stream(out,false);stream.writeInt(0x52465431);stream.writeInt(program.load());
         for(auto* par:pars)stream.writeFloat(par->getValue());
         stream.writeInt(beat->getIndex());stream.writeInt(bpm->get());stream.writeInt(kitVolume->get());
+        stream.writeInt(skin.load());
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*rift::count)return;
@@ -103,10 +112,13 @@ public:
         for(auto& val:v){val=stream.readFloat();if(!std::isfinite(val)||val<0||val>1)return;}
         // Original 0.9 sessions end after the amp parameters. Never autoplay on restore.
         *drumPlay=false;
-        if(stream.getNumBytesRemaining()>=12){
+        const bool hasDrums=stream.getNumBytesRemaining()>=12;
+        if(hasDrums){
             *beat=jlimit(0,numGrooves-1,stream.readInt());
             *bpm=jlimit(40,300,stream.readInt());*kitVolume=jlimit(0,100,stream.readInt());
         }else{*beat=0;*bpm=120;*kitVolume=38;}
+        const int savedSkin=hasDrums&&stream.getNumBytesRemaining()>=4?stream.readInt():0;
+        skin=isPositiveAndBelow(savedSkin,Theme::count)?savedSkin:0;
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
