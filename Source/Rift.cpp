@@ -1,10 +1,14 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
 #include "Drums.h"
+#include "PowerParameters.h"
+#include "PedalRack.h"
+#include "ParallelRig.h"
 #include "Calibration.h"
 #include "Tuner.h"
 #include "Theme.h"
 #include "ExternalRig.h"
+#include "Library.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -13,7 +17,69 @@ class Processor final: public AudioProcessor {
 public:
     static constexpr int legacyCount=power+1;
     Engine engine;
+    PowerParameters powerStage;
+    PedalRack pedals;
+    ParallelRig parallel;
+    AudioParameterFloat* pedalExpression=nullptr;
+    Library library;
+    String patchName(){
+        if(library.custom.load())return library.userName;
+        return presets[getCurrentProgram()];
+    }
+    // Called on the message thread by the library and A/B button only.
+    var patch(String name){
+        var result(new DynamicObject),values(new DynamicObject);
+        result.getDynamicObject()->setProperty("name",name.trim().substring(0,48));
+        result.getDynamicObject()->setProperty("format","RIFT-1");
+        result.getDynamicObject()->setProperty("program",getCurrentProgram());
+        result.getDynamicObject()->setProperty("custom",library.custom.load());
+        for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p))
+            if(Library::sound(par->getParameterID()))values.getDynamicObject()->setProperty(par->getParameterID(),double(par->getValue()));
+        result.getDynamicObject()->setProperty("values",values);
+        result.getDynamicObject()->setProperty("order",String::toHexString((int64)route().pack()));
+        MemoryOutputStream extra;
+        pedals.write(extra);parallel.write(extra);
+        result.getDynamicObject()->setProperty("rack",extra.getMemoryBlock().toBase64Encoding());
+        return result;
+    }
+    bool recall(const var& data,bool user=true){
+        if(!Library::valid(data))return false;
+        PedalBoard board;
+        ParallelState lane;
+        if(data.hasProperty("rack")){
+            MemoryBlock bytes;
+            const auto code=data["rack"].toString();
+            if(code.length()>4096||!code.startsWith(String(348+8+ParallelRig::bytes)+".")||
+               !bytes.fromBase64Encoding(code))return false;
+            MemoryInputStream input(bytes,false);
+            if(!PedalRack::readPatch(&input,board)||!ParallelRig::decode(&input,lane)||!input.isExhausted())return false;
+        }
+        pedals.set(board,true);parallel.configure(lane);
+        auto* values=data["values"].getDynamicObject();
+        program=int(data["program"]);
+        for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p)){
+            auto key=par->getParameterID();
+            if(!Library::sound(key)||!values->hasProperty(key))continue;
+            par->beginChangeGesture();
+            par->setValueNotifyingHost(float(values->getProperty(key)));
+            par->endChangeGesture();
+        }
+        library.userName=data["name"].toString();
+        library.custom=user||bool(data["custom"]);
+        if(data["order"].isString())flow=Route::unpack(std::uint64_t(data["order"].toString().getHexValue64())).pack();
+        dirty();
+        return true;
+    }
+    void compare(){
+        auto current=patch(patchName());
+        if(!library.other.isVoid())recall(library.other,false);
+        library.other=std::move(current);
+        library.sideB=!library.sideB;
+    }
     ExternalRig rig;
+    // Explicit, per-project bookmark. The signed URL, file, name and
+    // credentials never enter the bookmark. No network request on load.
+    std::atomic<int64> toneBookmark{0};
     AudioParameterFloat* cabBlend=nullptr;
     AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
     AudioParameterBool* lowTune=nullptr;
@@ -114,6 +180,9 @@ public:
         addParameter(pars[impact]);
         addParameter(ampModel=new AudioParameterChoice(ParameterID("ampModel",7),"Amp model",
             StringArray(headNames,headCount),0));
+        powerStage.attach(*this);
+        addParameter(pedalExpression=new AudioParameterFloat(ParameterID("pedalExpression",8),"Pedal expression",
+            NormalisableRange<float>(0,100,.1f),100.f));
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -132,13 +201,15 @@ public:
     }
     void applyPreset(int p,bool send){
         if(!isPositiveAndBelow(p,numPresets))return;
-        program=p;
+        library.custom=false;program=p;
+        powerStage.reset(send);
         auto settings=preset(p);
+        const float modelIndex=ampModel->convertTo0to1(float(presetHead(p)));
         if(send){
             ampModel->beginChangeGesture();
-            ampModel->setValueNotifyingHost(0.f);
+            ampModel->setValueNotifyingHost(modelIndex);
             ampModel->endChangeGesture();
-        }else static_cast<RangedAudioParameter*>(ampModel)->setValue(0.f);
+        }else static_cast<RangedAudioParameter*>(ampModel)->setValue(modelIndex);
         for(int i=0;i<rift::count;i++){
             if(i==power)continue;
             if(send)pars[i]->beginChangeGesture();
@@ -147,7 +218,7 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);rig.prepare(sr);syncLatency();drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
+    void prepareToPlay(double sr,int)override{engine.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
     void releaseResources()override{calibration.cancel();}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
@@ -155,6 +226,10 @@ public:
                (in==AudioChannelSet::stereo()&&out==in);
     }
     void processBlock(AudioBuffer<float>& audio,MidiBuffer&) override{
+        processGuitar(audio);
+        mixDrums(audio);
+    }
+    void processGuitar(AudioBuffer<float>& audio){
         ScopedNoDenormals noDenormals;
         if(!audio.getNumChannels() || !audio.getNumSamples())return;
         const bool mono=getTotalNumInputChannels()==1||audio.getNumChannels()==1;
@@ -163,14 +238,28 @@ public:
         Values v;
         for(int i=0;i<rift::count;++i)v[i]=read(i);
         engine.setHead(ampModel->getIndex());
-        engine.setQuality(1<<(isNonRealtime()?bounceQuality:liveQuality)->getIndex());
-        engine.setLowTune(lowTune->get());
-        engine.setRoute(route(),rig.acquire(),cabBlend->get()*.01f);
-        engine.process(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
-                       audio.getNumSamples(),v,mono,calibration.gainDb(inputTrim->get()));
+        const int quality=1<<(isNonRealtime()?bounceQuality:liveQuality)->getIndex();
+        const bool low=lowTune->get();
+        auto* left=audio.getWritePointer(0);
+        auto* right=audio.getNumChannels()>1?audio.getWritePointer(1):nullptr;
+        const int n=audio.getNumSamples();
+        pedals.setExpression(pedalExpression->get()*.01f);
+        pedals.pre(left,mono?nullptr:right,n,v[power]>.5f);
+        engine.setPower(powerStage.snapshot());
+        engine.setQuality(quality);
+        engine.setLowTune(low);
+        const auto routing=route();
+        engine.setRoute(routing,rig.acquire(),cabBlend->get()*.01f);
+        parallel.process(engine,left,right,n,v,mono,calibration.gainDb(inputTrim->get()),quality,low,
+                         getLatencySamples(),routing.advanced);
         rig.release();
+        pedals.post(left,right,n);
+    }
+    void mixDrums(AudioBuffer<float>& audio){
+        ScopedNoDenormals noDenormals;
+        if(!audio.getNumChannels()||!audio.getNumSamples())return;
         drums.mixInto(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
-                      audio.getNumSamples(),drumPlay->get()&&v[power]>.5f,beat->getIndex(),bpm->get(),kitVolume->get());
+                      audio.getNumSamples(),drumPlay->get()&&read(power)>.5f,beat->getIndex(),bpm->get(),kitVolume->get());
         drumStep.store(drums.position(),std::memory_order_relaxed);
         for(int ch=0;ch<2;ch++){
             float peak=audio.getMagnitude(jmin(ch,audio.getNumChannels()-1),0,audio.getNumSamples());
@@ -195,6 +284,10 @@ public:
         // Keep all 0.14 offsets intact, including the variable-size rig.
         stream.writeInt(0x48454144);
         stream.writeInt(ampModel->getIndex());
+        stream.writeInt(0x54334b31);stream.writeInt64(toneBookmark.load());
+        stream.writeInt(0x584e5431);
+        stream.writeFloat(pedalExpression->get());
+        powerStage.write(stream);pedals.write(stream);parallel.write(stream);drums.write(stream);
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -237,10 +330,19 @@ public:
         }
         *lowTune=extraRig&&stream.readBool();
         rig.restore(extraRig?&stream:nullptr);syncLatency();
-        const bool hasHead=extraRig&&stream.getNumBytesRemaining()==8&&stream.readInt()==0x48454144;
+        const bool hasHead=extraRig&&stream.getNumBytesRemaining()>=8&&stream.readInt()==0x48454144;
         const int index=hasHead?stream.readInt():0;
         *ampModel=isPositiveAndBelow(index,headCount)?index:0;
-        program=idx;
+        library.custom=false;program=idx;
+        toneBookmark=0;
+        if(hasHead&&stream.getNumBytesRemaining()>=12&&stream.readInt()==0x54334b31){
+            const auto pin=stream.readInt64();
+            if(pin>0&&(pin>>2)>0&&(pin>>2)<=0x7fffffff&&((pin&3)==1||(pin&3)==2))toneBookmark=pin;
+        }
+        auto* ext=hasHead&&stream.getNumBytesRemaining()>=8&&stream.readInt()==0x584e5431?&stream:nullptr;
+        const auto expression=ext?stream.readFloat():100.f;
+        *pedalExpression=expression>=0.f&&expression<=100.f?expression:100.f;
+        powerStage.restore(ext);pedals.restore(ext);parallel.restore(ext);drums.restore(ext);
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
     bool hasEditor()const override{return true;}

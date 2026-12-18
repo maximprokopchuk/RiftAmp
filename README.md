@@ -6,6 +6,50 @@
 
 **[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.15.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
+## RIFT Next · branch preview
+
+The installers linked above contain **0.15.0 Beta 1**. This branch adds the features below. Make a separate project copy before testing. The guide after this section covers the published build.
+
+![Forge 51 front panel in Original with the new A/B and Tools controls](docs/screens/next/forge.png)
+
+### Try two sounds on the same guitar part
+
+1. Select **09 Ironclad**, open **Amp / NAM** and pick **Forge 51**. This is sound A.
+2. Click **A > B** once. B starts as a copy. Switch the model to **Caldera** and adjust Output until the perceived loudness matches.
+3. Click **B > A** to hear the first sound again. Switch back and forth during the same passage. Use **Save new** in the [preset library](docs/TONES.md) for each sound you want to keep. Only the active tone is stored in the project.
+
+Open the preset name to search **34 factory tones**, including five new sounds for each amp. Try **26 Piston** for tight rhythm guitar or **29 Velocity** for tapping. The original nine program numbers stay in place.
+
+![Preset browser with search, amp filter, favourites and local tones](docs/screens/next/library.png)
+
+### What's in Tools
+
+| Menu | What to try |
+|---|---|
+| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 13 available effects. |
+| [Power stage](docs/POWER.md) | Compare the stock output stage with EL34, 6L6 and KT88. Adjust sag, bias, resonance and response. |
+| [Virtual microphones](docs/POWER.md#cabinet) | Try the three new cabinets. Drag the dynamic and ribbon microphones and listen to how distance changes the blend. |
+| [Parallel amps](docs/PARALLEL.md) | In Advanced mode, mix two rigs at once. Set the second amp to 25% and listen in mono before panning. |
+| [Drum editor](docs/DRUMS.md) | Edit 11 lanes across 32 steps, change hit strength and adjust cymbals. Try Double kick, Fill and Live kit. |
+| [Preset library](docs/TONES.md) | Search by genre, star favourites, save variations and exchange local `.rift` files. |
+| [Check for updates on GitHub](docs/UPDATES.md) | Open the releases page in your browser. The app makes no automatic update requests. |
+
+| Pedalboard | Virtual microphones |
+|---|---|
+| ![Pre and post pedal slots](docs/screens/next/pedals.png) | ![Two movable mics](docs/screens/next/mics.png) |
+| **Parallel amps** | **Drum editor** |
+| ![Parallel rig mixer](docs/screens/rig/parallel.png) | ![Drum step editor](docs/screens/drums.png) |
+
+### Standalone practice
+
+Open [Practice](docs/PRACTICE.md) for WAV backing tracks with separate speed and pitch, a 60-second looper with overdubs and a two-file recorder. A take saves dry mono DI and processed stereo guitar together. Backing tracks, loop playback and drums stay out of both recordings. Connect a foot controller under [Audio Settings → MIDI](docs/FOOT.md). The plug-in uses DAW automation.
+
+![Practice player, looper and DI and processed recording controls](docs/screens/next/practice.png)
+
+**Model tools** · [Pin a TONE3000 pack](docs/TONE3000.md) to reopen after sign-in. The [offline NAM training prototype](docs/TRAINING.md) is a command-line tool that fits the output layer of a small model. Run its synthetic demo before recording your own reference pair.
+
+---
+
 RIFT 0.15.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have five amp models, three channels per model, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)

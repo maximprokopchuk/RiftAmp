@@ -97,3 +97,15 @@ for name in models:
         assert np.max(np.abs(first-other))>.001
     rendered.append(first.copy())
 print('Five amp models, distinct renders and VST3 recall passed')
+
+# These were added after all pre-existing parameter IDs.
+x.power_tube='KT88'
+x.cabinet_voice='Aurora 2x12'
+x.sag=6.7
+x.dynamic_distance_cm=15.3
+x.pedal_expression=29.8
+y.raw_state=x.raw_state
+assert y.power_tube=='KT88' and y.cabinet_voice=='Aurora 2x12'
+np.testing.assert_allclose([y.sag,y.dynamic_distance_cm,y.pedal_expression],[6.7,15.3,29.8],atol=.06)
+np.testing.assert_allclose(x(inputs,48000,buffer_size=64),y(inputs,48000,buffer_size=64),atol=2.e-6)
+print('Power stage, virtual mics and pedal expression restored')

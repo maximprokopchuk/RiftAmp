@@ -49,7 +49,7 @@ if [[ "$ext" == cpp ]]; then
   flags+=(-Ibuild-out/includes)
 fi
 clang "${arch[@]}" -c Build/Artwork.S -o build-out/app/Art.o
-if [[ "$1" == host || "$1" == tone || "$1" == chain_view || "$1" == nam ]]; then
+if [[ "$1" =~ ^(library|host|tone|chain_view|nam|foot|faces|power_view|parallel_view|drum_view|pedal_view|trained|next)$ ]]; then
   clang++ "${common[@]}" "${flags[@]}" -O2 -c "Tests/$1.cpp" -o "build-out/app/$1.o"
   clang++ "${arch[@]}" -fuse-ld=lld -Wl,--gc-sections "$out"/juce_*.o build-out/app/Art.o "build-out/app/$1.o" -o "build-out/app/$1" -l:libpthread.so.0 -l:libdl.so.2 -l:librt.so.1 -l:libfontconfig.so.1 -l:libfreetype.so.6 -l:libX11.so.6 -l:libXext.so.6 -l:libasound.so.2
   XDG_CACHE_HOME="$PWD/build-out/cache" "build-out/app/$1"

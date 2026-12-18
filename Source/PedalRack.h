@@ -1,0 +1,437 @@
+#pragma once
+#include "Engine.h"
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+
+namespace rift {
+
+struct PedalDial { const char *label,*unit; float lo,hi,init,step=1; };
+struct Pedal {
+    enum Type { Moss, Amber, Razor, Gate, Compressor, Limiter, Whammy, Harmony,
+                Octave, Shimmer, Hall, Plate, Tape, types };
+    using Dial=PedalDial;
+    struct Model { const char *name,*family; unsigned colour; Dial controls[4]; };
+    inline static constexpr Model models[]={
+        {"Moss","Mid drive",0x71db96,{{"Drive","%",0,100,23},{"Tone","%",0,100,48},{"Level","dB",-18,18,4,.1f},{"Blend","%",0,100,100}}},
+        {"Amber","Asymmetric drive",0xffc448,{{"Drive","%",0,100,35},{"Tone","%",0,100,57},{"Level","dB",-18,18,1,.1f},{"Blend","%",0,100,100}}},
+        {"Razor","Tight drive",0xff7959,{{"Drive","%",0,100,18},{"Attack","%",0,100,62},{"Level","dB",-18,18,4,.1f},{"Blend","%",0,100,100}}},
+        {"Latch","Noise gate",0x8ed4e4,{{"Threshold","dB",-90,-18,-56},{"Hold","ms",0,250,27},{"Release","ms",4,600,75},{"Range","dB",0,90,78}}},
+        {"Press","Compressor",0xe99dca,{{"Threshold","dB",-48,0,-24},{"Ratio",":1",1,16,4,.1f},{"Attack","ms",.5f,80,12,.5f},{"Makeup","dB",0,24,4,.1f}}},
+        {"Vault","Peak limiter",0xe2e1d4,{{"Input","dB",-12,24,3,.1f},{"Ceiling","dB",-18,0,-1,.1f},{"Release","ms",8,500,95},{"Warmth","%",0,100,10}}},
+        {"Lift","Whammy",0xff667c,{{"Interval","st",-12,12,12},{"Sweep","%",0,100,100},{"Glide","ms",1,250,24},{"Blend","%",0,100,100}}},
+        {"Twin","Harmonizer",0x9ca5fc,{{"Voice A","st",-12,12,7},{"Voice B","st",-12,12,-5},{"Balance","%",0,100,35},{"Blend","%",0,100,39}}},
+        {"Atlas","Octaver",0x9dc66b,{{"Sub","%",0,100,68},{"Upper","%",0,100,14},{"Tone","%",0,100,52},{"Dry","%",0,100,80}}},
+        {"Halo","Shimmer",0xd898ff,{{"Decay","s",.5f,12,5,.1f},{"Glow","%",0,100,45},{"Tone","%",0,100,62},{"Mix","%",0,100,28}}},
+        {"Canyon","Hall reverb",0x76adff,{{"Decay","s",.5f,12,3,.1f},{"Pre-delay","ms",0,160,29},{"Tone","%",0,100,50},{"Mix","%",0,100,24}}},
+        {"Alloy","Plate reverb",0x7de0ce,{{"Decay","s",.3f,8,2,.1f},{"Pre-delay","ms",0,160,12},{"Tone","%",0,100,70},{"Mix","%",0,100,22}}},
+        {"Spool","Tape delay",0xe6a16c,{{"Time","ms",35,800,375},{"Feedback","%",0,90,37},{"Age","%",0,100,45},{"Mix","%",0,100,30}}}
+    };
+    Type type=Moss;
+    int id=0;
+    bool enabled=true;
+    std::array<float,4> value{};
+    static Pedal make(Type t){
+        Pedal p;p.type=t;
+        for(int i=0;i<4;i++)p.value[i]=models[t].controls[i].init;
+        return p;
+    }
+    const Model& model()const{return models[type];}
+    void adjust(int i,float v){
+        auto d=model().controls[i];
+        value[i]=std::clamp(std::round(v/d.step)*d.step,d.lo,d.hi);
+    }
+};
+struct PedalBoard {
+    static constexpr int capacity=12;
+    std::array<Pedal,capacity> slots{};
+    int count=0,split=0;
+    bool valid()const{
+        if(count<0||count>capacity||split<0||split>count)return false;
+        int taken=0;
+        for(int i=0;i<count;++i){
+            auto& p=slots[i];
+            if(p.type<0||p.type>=Pedal::types||p.id<0||p.id>=capacity||(taken&(1<<p.id)))return false;
+            taken|=1<<p.id;
+            for(int j=0;j<4;j++){
+                auto d=p.model().controls[j];
+                if(!(p.value[j]>=d.lo&&p.value[j]<=d.hi))return false;
+                const float steps=p.value[j]/d.step;
+                if(std::abs(steps-std::round(steps))>.001f)return false;
+            }
+        }
+        return true;
+    }
+    bool erase(int i){
+        if(i<0||i>=count)return false;
+        if(i<split)--split;
+        for(int j=i;j<count-1;++j)slots[j]=slots[j+1];
+        --count;return true;
+    }
+    // Position is the destination index in the final board.
+    bool insert(Pedal p,int i,bool post){
+        if(i<0||i>count||count>=capacity||(post?i<split:i>split))return false;
+        int taken=0;
+        for(int j=0;j<count;++j)taken|=1<<slots[j].id;
+        p.id=0;while(taken&(1<<p.id))++p.id;
+        for(int j=count;j>i;--j)slots[j]=slots[j-1];
+        slots[i]=p;++count;if(!post)++split;
+        return true;
+    }
+    bool add(Pedal::Type type,bool post){
+        return type>=0&&type<Pedal::types&&insert(Pedal::make(type),post?count:split,post);
+    }
+    bool move(int from,int to,bool post){
+        if(from<0||from>=count)return false;
+        auto temp=*this;
+        auto p=slots[from];temp.erase(from);
+        if(!temp.insert(p,to,post))return false;
+        temp.slots[to].id=p.id;*this=temp;return true;
+    }
+};
+
+namespace pedals {
+// A logical clear invalidates old taps immediately, independent of sample rate.
+struct Ring {
+    float* raw=nullptr;
+    int size=0,at=0,filled=0;
+    void bind(float*& ptr,int n){raw=ptr;ptr+=n;size=n;at=filled=0;}
+    void push(float x){
+        raw[at]=x;if(++at==size)at=0;
+        if(filled<size)++filled;
+    }
+    float tap(float delay)const{
+        const int d=int(delay);
+        if(d>filled||d<1)return 0;
+        const int a=at>=d?at-d:size+at-d,b=a?a-1:size-1;
+        return mix(raw[a],d<filled?raw[b]:0.f,delay-d);
+    }
+};
+struct Cell {
+    Ring lane[2],diffuse[4],tank[8];
+    float laps[8]{},loss[8]{},tail[8]{};
+    One dark[8],hp[2],lp[2],dc[2];
+    HalfbandPair os[2];
+    float envelope=0,gain=1,wow=0,flutter=0,ratio[2]{1,1};
+    int hold=0;
+    bool open=false;
+    std::array<float,4> knob{};
+    float threshold=0,release=0,attack=0,floor=0,amount=0,cut=0,depth=0,level=0,blend=0;
+};
+class Unit {
+    float sr=48000,speed=0,dcCut=0;
+    std::vector<float> memory;
+    Cell s;
+    Pitch voice[2][2];
+    int kind=-1,update=0;
+    float coeff(float hz)const{return 1-std::exp(-2*pi*hz/sr);}
+    float smooth(float ms)const{return 1-std::exp(-1000/(sr*ms));}
+    void start(const Pedal& p){
+        kind=p.type;s=Cell{};update=0;s.knob=p.value;
+        auto* ptr=memory.data();
+        if(kind==Pedal::Tape){
+            for(auto& line:s.lane)line.bind(ptr,int(sr*.81f)+4);
+        }else if(kind>=Pedal::Shimmer){
+            for(auto& line:s.lane)line.bind(ptr,int(sr*.16f)+4);
+            for(int i=0;i<4;i++)s.diffuse[i].bind(ptr,int(sr*(.0027f+i*.0017f))|1);
+            constexpr float ms[]{.0297f,.0341f,.0397f,.0437f,.0481f,.0513f,.0587f,.0631f};
+            for(int i=0;i<8;i++){
+                s.laps[i]=float(int(ms[i]*sr*(kind==Pedal::Plate?.47f:1.f))|1);
+                s.tank[i].bind(ptr,int(s.laps[i]+.001f*sr)+4);
+            }
+        }
+        if(kind>=Pedal::Whammy&&kind<=Pedal::Shimmer){
+            const int voices=kind==Pedal::Whammy||kind==Pedal::Shimmer?1:2;
+            for(int i=0;i<voices;i++)for(auto& v:voice[i]){
+                v.phase=0;v.lowTune=kind!=Pedal::Shimmer;
+                std::fill(v.ring.data.begin(),v.ring.data.end(),0.f);
+                v.tick(0,1);
+            }
+        }
+        if(kind==Pedal::Gate)s.gain=lin(-p.value[3]);
+    }
+    void configure(float expression){
+        auto [a,b,c,d]=s.knob;
+        s.blend=d*.01f;
+        if(kind<=Pedal::Razor){
+            // Filters inside the shaper run at twice the host rate.
+            s.threshold=coeff(.5f*(kind==Pedal::Moss?620.f:kind==Pedal::Amber?170.f:95.f+3.1f*b));
+            s.amount=std::exp2(1.7f+a*.054f);
+            s.cut=coeff(.5f*(kind==Pedal::Razor?7400.f:1200.f+70.f*b));
+            s.level=lin(c);
+        }else if(kind==Pedal::Gate){
+            s.threshold=lin(a);s.release=smooth(c);s.attack=smooth(.6f);s.floor=lin(-d);
+        }else if(kind==Pedal::Compressor){
+            s.threshold=lin(a);s.amount=1/b-1;s.attack=smooth(c);s.release=smooth(110);s.level=lin(d);
+        }else if(kind==Pedal::Limiter){
+            s.level=lin(a);s.threshold=lin(b);s.release=smooth(c);
+        }else if(kind==Pedal::Whammy){
+            s.amount=std::exp2(a*b*expression/1200.f);s.attack=smooth(c);
+        }else if(kind==Pedal::Harmony){
+            s.ratio[0]=std::exp2(std::round(a)/12);s.ratio[1]=std::exp2(std::round(b)/12);
+        }else if(kind==Pedal::Octave){
+            s.ratio[0]=.5f;s.ratio[1]=2;s.cut=coeff(450+78*c);
+        }else if(kind==Pedal::Tape){
+            s.cut=coeff(11800-99*c);s.amount=b*.01f;
+        }else{
+            for(int i=0;i<8;i++)s.loss[i]=lin(-60*s.laps[i]/(sr*a));
+            s.cut=coeff(1100+125*c);
+            s.depth=kind==Pedal::Shimmer?.018f*sr:b*.001f*sr;
+        }
+    }
+    float drive(int ch,float x){
+        const float wet=s.os[ch].tick(x,[&](float v){
+            const float edge=s.hp[ch].hp(v,s.threshold);
+            float out=0;
+            if(kind==Pedal::Moss)
+                out=.23f*sat((edge+.10f*v)*s.amount)+.50f*v;
+            if(kind==Pedal::Amber){
+                const float f=(edge+.44f*v)*s.amount;
+                out=.29f*(f>0?sat(f):.52f*sat(f/.52f))+.38f*v;
+            }
+            if(kind==Pedal::Razor)
+                out=.17f*sat(edge*s.amount*1.6f)+.67f*edge;
+            return s.lp[ch].lp(out,s.cut);
+        });
+        return mix(x,s.dc[ch].hp(wet,dcCut)*s.level,s.blend);
+    }
+    void dynamics(float& l,float& r){
+        const float peak=std::max(std::abs(l),std::abs(r));
+        if(kind==Pedal::Gate){
+            if(peak>s.threshold*(s.open?.56f:1.f)){
+                s.open=true;s.hold=int(s.knob[1]*.001f*sr);
+            }else if(s.hold)--s.hold;
+            else s.open=false;
+            s.gain=mix(s.gain,s.open?1.f:s.floor,s.open?s.attack:s.release);
+            l*=s.gain;r*=s.gain;
+        }else if(kind==Pedal::Compressor){
+            s.envelope=mix(s.envelope,peak,peak>s.envelope?s.attack:s.release);
+            const float g=s.level*std::pow(std::max(1.f,s.envelope/s.threshold),s.amount);
+            l*=g;r*=g;
+        }else{
+            const float desired=s.threshold/std::max(s.threshold,peak*s.level);
+            s.gain=std::min(desired,mix(s.gain,1.f,s.release));
+            auto limit=[&](float x){
+                float v=std::clamp(x*s.level*s.gain/s.threshold,-1.f,1.f);
+                return s.threshold*mix(v,sat(v*1.5f),s.blend);
+            };
+            l=limit(l);r=limit(r);
+        }
+    }
+    float pitch(int ch,float x){
+        const float a=voice[0][ch].tick(x,s.ratio[0]);
+        if(kind==Pedal::Whammy){
+            // Fade to true dry as the treadle returns to unison.
+            const float wet=std::min(1.f,100.f*std::abs(s.ratio[0]-1));
+            return wet>0?mix(x,a,wet*s.blend):x;
+        }
+        const float b=voice[1][ch].tick(x,s.ratio[1]);
+        if(kind==Pedal::Harmony)return mix(x,mix(a,b,.01f*s.knob[2]),s.blend);
+        return x*s.blend+s.lp[ch].lp((a*s.knob[0]+b*s.knob[1])*.01f,s.cut);
+    }
+    void tape(float& l,float& r){
+        const float age=s.knob[2]*.01f;
+        const float t=sr*.001f*(s.knob[0]+age*(1.9f*std::sin(s.wow)+.15f*std::sin(s.flutter)));
+        const float a=s.lp[0].lp(s.lane[0].tap(t),s.cut),b=s.lp[1].lp(s.lane[1].tap(t),s.cut);
+        s.wow+=2*pi*.61f/sr;s.flutter+=2*pi*6.37f/sr;
+        if(s.wow>=2*pi)s.wow-=2*pi;
+        if(s.flutter>=2*pi)s.flutter-=2*pi;
+        const float grit=1+3*age;
+        s.lane[0].push(sat(grit*(l+s.amount*mix(a,b,.23f)))/grit);
+        s.lane[1].push(sat(grit*(r+s.amount*mix(b,a,.23f)))/grit);
+        l=mix(l,a,s.blend);r=mix(r,b,s.blend);
+    }
+    void room(float& l,float& r){
+        float send[2]{l,r};
+        for(int j=0;j<2;++j){
+            if(s.depth>=1)send[j]=s.lane[j].tap(s.depth);
+            s.lane[j].push(j?r:l);
+            for(int i=j;i<4;i+=2){
+                auto& line=s.diffuse[i];
+                const float tap=line.tap(float(line.size));
+                const float v=send[j]-(kind==Pedal::Plate?.72f:.54f)*tap;
+                line.push(v);send[j]=tap+(kind==Pedal::Plate?.72f:.54f)*v;
+            }
+        }
+        // Orthogonal eight-line feedback matrix with independent damping,
+        // gently modulated reads and two decorrelated output projections.
+        const float wobble=sr*(kind==Pedal::Plate?.00012f:.00032f)*std::sin(s.wow);
+        s.wow+=2*pi*.37f/sr;if(s.wow>=2*pi)s.wow-=2*pi;
+        float sum=0,a=0,b=0;
+        for(int i=0;i<8;i++){
+            const float v=s.dark[i].lp(s.tank[i].tap(s.laps[i]+wobble*(i-3.5f)*.25f),s.cut);
+            sum+=v;s.tail[i]=v;
+            a+=(i&2)?v:-v;b+=(i&1)?v:-v;
+        }
+        for(int i=0;i<8;i++){
+            float v=(s.tail[i]-.25f*sum)*s.loss[i];
+            if(kind==Pedal::Shimmer&&i<2){
+                const float upper=voice[0][i].tick(v+send[i]*.32f,2);
+                v=mix(v,.90f*upper,.007f*s.knob[1]);
+            }
+            s.tank[i].push(std::clamp(v+((i&4)?.32f:-.32f)*send[i&1],-4.f,4.f));
+        }
+        l=mix(l,.48f*a,s.blend);r=mix(r,.48f*b,s.blend);
+    }
+public:
+    void prepare(float rate){
+        sr=rate;speed=smooth(6);dcCut=coeff(16);kind=-1;
+        memory.resize(int(sr*1.64f)+32);
+        for(auto& pair:voice)for(auto& v:pair)v.prepare(sr);
+    }
+    void reset(){kind=-1;}
+    void run(const Pedal& p,float* left,float* right,int n,float expression) noexcept{
+        if(!p.enabled){reset();return;}
+        if(kind!=p.type){
+            start(p);
+            if(kind==Pedal::Whammy)s.ratio[0]=std::exp2(s.knob[0]*s.knob[1]*expression/1200.f);
+        }
+        for(int i=0;i<n;++i){
+            for(int j=0;j<4;++j)s.knob[j]=mix(s.knob[j],p.value[j],speed);
+            if(!update){configure(expression);update=16;}--update;
+            auto safe=[](float x){return std::isfinite(x)?std::clamp(x,-16.f,16.f):0.f;};
+            float l=safe(left[i]),r=right?safe(right[i]):l;
+            if(kind<=Pedal::Razor){l=drive(0,l);r=right?drive(1,r):l;}
+            else if(kind<=Pedal::Limiter)dynamics(l,r);
+            else if(kind<=Pedal::Octave){
+                if(kind==Pedal::Whammy){
+                    s.ratio[0]=mix(s.ratio[0],s.amount,s.attack);
+                    if(std::abs(s.ratio[0]-s.amount)<.00015f)s.ratio[0]=s.amount;
+                    if(s.amount==1&&std::abs(s.ratio[0]-1)<.001f)s.ratio[0]=1;
+                }
+                l=pitch(0,l);r=right?pitch(1,r):l;
+            }else if(kind==Pedal::Tape)tape(l,r);
+            else room(l,r);
+            if(right){left[i]=safe(l);right[i]=safe(r);}
+            else left[i]=safe(.5f*(l+r));
+        }
+    }
+};
+}
+
+// Control writers serialize off the audio thread. The callback reads a bounded,
+// all-atomic snapshot once per block. It never waits for a concurrent editor and
+// uses the previous board for *both* stages if a publication is in progress.
+class PedalRack {
+    static_assert(std::atomic<int>::is_always_lock_free);
+    using Board=PedalBoard;
+    using Words=std::array<int,2+7*Board::capacity>;
+    static constexpr int magic=0x46583130;
+    std::array<std::atomic<int>,2+7*Board::capacity> wire{};
+    std::atomic<int> serial{0},session{0};
+    mutable std::mutex guard;
+    Board saved,live;
+    int seen=-1,previousSession=-1;
+    bool prepared=false,active=false;
+    float expression=1;
+    std::array<pedals::Unit,Board::capacity> effects;
+    static Words encode(const Board& b){
+        Words w{};w[0]=b.count;w[1]=b.split;
+        for(int i=0,k=2;i<b.count;++i){
+            const auto& p=b.slots[i];
+            w[k++]=p.type;w[k++]=p.id;w[k++]=int(p.enabled);
+            for(float v:p.value)w[k++]=int(std::round(v*10));
+        }
+        return w;
+    }
+    static bool decode(const Words& w,Board& b){
+        if(w[0]<0||w[0]>Board::capacity)return false;
+        b.count=w[0];b.split=w[1];
+        for(int i=0,k=2;i<b.count;++i){
+            if(w[k]<0||w[k]>=Pedal::types||(w[k+2]&~1))return false;
+            auto& p=b.slots[i];
+            p.type=Pedal::Type(w[k++]);p.id=w[k++];p.enabled=w[k++]!=0;
+            for(float& v:p.value)v=float(w[k++])/10;
+        }
+        for(int k=2+7*b.count;k<int(w.size());++k)if(w[k])return false;
+        return b.valid();
+    }
+    void readBoard(){
+        const int version=serial.load();
+        if(version==seen||(version&1))return;
+        Words words{};
+        for(size_t i=0;i<words.size();++i)words[i]=wire[i].load();
+        Board next;
+        const int generation=session.load();
+        if(serial.load()!=version||!decode(words,next))return;
+        int reused=0;
+        for(int i=0;i<next.count;i++)
+            for(int j=0;j<live.count;j++)
+                if(next.slots[i].id==live.slots[j].id&&(i<next.split)==(j<live.split))
+                    reused|=1<<next.slots[i].id;
+        if(generation!=previousSession)reused=0;
+        previousSession=generation;
+        for(int i=0;i<Board::capacity;++i)if(!(reused&(1<<i)))effects[i].reset();
+        live=next;seen=version;
+    }
+    void run(int start,int end,float* l,float* r,int n) noexcept{
+        if(!active||!l)return;
+        for(int i=start;i<end;i++){
+            const auto& p=live.slots[i];
+            effects[p.id].run(p,l,r,n,expression);
+        }
+    }
+public:
+    PedalRack(){set({});}
+    // Off-callback API. IDs preserve the state of unaffected units on reorder.
+    int revision()const{return serial.load();}
+    Board board()const{std::lock_guard<std::mutex> lock(guard);return saved;}
+    bool set(const Board& b,bool fresh=false){
+        if(!b.valid())return false;
+        const auto w=encode(b);
+        std::lock_guard<std::mutex> lock(guard);
+        serial.fetch_add(1);saved=b;
+        if(fresh)session.fetch_add(1);
+        for(size_t i=0;i<w.size();++i)wire[i]=w[i];
+        serial.fetch_add(1);return true;
+    }
+    template<class Stream>void write(Stream& stream)const{
+        auto w=encode(board());
+        stream.writeInt(magic);
+        for(int v:w)stream.writeInt(v);
+    }
+    template<class Stream>static bool readPatch(Stream* stream,Board& next){
+        Words w{};
+        if(stream&&stream->getNumBytesRemaining()>=int(4+4*w.size())&&stream->readInt()==magic){
+            for(int& v:w)v=stream->readInt();
+            return decode(w,next);
+        }
+        return false;
+    }
+    template<class Stream>bool restore(Stream* stream){
+        Board next;
+        if(readPatch(stream,next))return set(next,true);
+        set({});return false;
+    }
+    void prepare(double rate){
+        float sr=std::clamp(float(rate),8000.f,384000.f);
+        for(auto& effect:effects)effect.prepare(sr);
+        prepared=true;active=false;seen=-1;
+    }
+    // Audio thread only, call pre() and post() around the complete existing rig.
+    void setExpression(float amount) noexcept{
+        expression=std::isfinite(amount)?std::clamp(amount,0.f,1.f):1.f;
+    }
+    void pre(float* l,float* r,int n,bool power=true) noexcept{
+        if(!prepared)return;
+        readBoard();
+        if(active&&!power)for(auto& u:effects)u.reset();
+        active=power;
+        run(0,live.split,l,r,n);
+    }
+    void post(float* l,float* r,int n) noexcept{
+        if(!active||!l)return;
+        run(live.split,live.count,l,r,n);
+        // POST can add gain after the main rig's output guard. Leave normal
+        // samples and every sample of an empty or bypassed post chain untouched.
+        bool hot=false;
+        for(int i=live.split;i<live.count;i++)hot|=live.slots[i].enabled;
+        if(!hot)return;
+        auto protect=[](float x){
+            const float a=std::abs(x);
+            return a<=.94f?x:std::copysign(.94f+.055f*sat((a-.94f)/.055f),x);
+        };
+        for(int i=0;i<n;++i){l[i]=protect(l[i]);if(r)r[i]=protect(r[i]);}
+    }
+};
+}

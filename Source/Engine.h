@@ -2,6 +2,7 @@
 #include "AmpHeads.h"
 #include "Route.h"
 #include "CabinetData.h"
+#include "PowerCabData.h"
 #include <vector>
 #include <numeric>
 namespace rift {
@@ -246,6 +247,7 @@ struct ValveState {
 struct ValvePath {
     LeadInput lead;
     Filter stack[5];
+    OutputVoice outputVoice;
     ValveState valves;
     HalfbandPair outer,inner;
 };
@@ -280,9 +282,12 @@ class Engine {
     ValveRate solo;
     Amp amp[2];
     Verb hall;
-    std::vector<float> speakers[6],kernel;
-    int length=0,lastCab=-1;
-    float calibrated=0,lastMic=-1,ratio=1,preGain=0,outputGain=0,sens=0,stage=0,volume=0;
+    std::vector<float> speakers[12],kernel;
+    MicPair mics;
+    PowerSettings requestedPower;
+    PowerCurve powerCurve;
+    int length=0;
+    float calibrated=0,ratio=1,preGain=0,outputGain=0,sens=0,stage=0,volume=0;
     float coeff(float hz){return 1-std::exp(-2*pi*hz/sr);}
     void configureRate(int multiplier){
         // Original voicing assumes two valve ticks per host sample.
@@ -295,6 +300,7 @@ class Engine {
     }
     void updateTone(ValveRate& k,int model){
         k.head.update(v,model);
+        k.head.power=powerCurve;
         const float scale=1.f/k.multiplier;
         k.pre=coeff(scale*(model==2?138:model==1?76:40));
         k.trim=coeff(scale*(820+v[tone]*610));
@@ -339,15 +345,14 @@ class Engine {
         const int model=int(v[channel]);
         stage=lin((model==0?-5.f:model==1?4.f:15.4f)+v[gain]*(model==0?2.45f:2.9f));
         volume=.34f*std::pow(v[master]*.16f,1.35f)*(model==0?2.16f:1.f);
+        powerCurve.update(requestedPower,k);
         updateTone(rateNow,model);
         if(!bundle){solo.multiplier=1;solo.bright=coeff(630);updateTone(solo,model);}
         if(fadeLeft)updateTone(rateBefore,model);
-        const int cab=int(v[cabType]);
-        if(cab!=lastCab || v[mic]!=lastMic){
-            for(int i=0;i<length;i++)kernel[i]=mix(speakers[cab*2][i],speakers[cab*2+1][i],.1f*v[mic]);
-            lastCab=cab;lastMic=v[mic];
-        }
+        mics.update(requestedPower,int(v[cabType]),v[mic],sr,n,speakers,kernel);
         for(auto& a:amp){
+            a.active.outputVoice.configure(powerCurve,sr,int(rateNow.head.id));
+            if(fadeLeft)a.previous.outputVoice.configure(powerCurve,sr,int(rateBefore.head.id));
             voiceStack(a.active.stack,rateNow.head.id,sr,v,model);
             if(fadeLeft)voiceStack(a.previous.stack,rateBefore.head.id,sr,v,model);
             a.lo.design(sr,v[lowCut],.705f,0,-1);a.hi.design(sr,v[highCut],.705f,0,1);
@@ -372,6 +377,9 @@ class Engine {
         const float clip2=a.dc3.hp(sat(clip*2.35f+.16f)-sat(.16f),k.dc);
         u=model==0?u:(model==1?.88f*clip+.12f*u:.82f*clip2+.18f*clip);
         a.sag+=k.sag*(std::abs(u)-a.sag);
+        if(k.head.power.modified)
+            return a.roll.lp(a.stages.response.tick(u*(.85f+.11f*v[master]),std::abs(u),a.sag,
+                 .38f,k.head.power,k.head.quick,k.head.slow),k.roll);
         return a.roll.lp(sat(u*(.85f+.11f*v[master])/(1+.38f*a.sag)),k.roll);
     }
     float runValves(ValvePath& path,float x,const ValveRate& k){
@@ -386,7 +394,7 @@ class Engine {
         x=runValves(path,x,k);
         if(lead)x=path.lead.recover(x);
         for(auto& b:path.stack)x=b.tick(x);
-        return x;
+        return path.outputVoice.tick(x);
     }
     float cabinetBlock(Amp& a,float x,int c){
         float sum=0;
@@ -485,16 +493,17 @@ public:
         *this=Engine{};
         sr=std::clamp(float(rate),8000.f,384000.f);
         length=(int(std::ceil(384*sr/48000))+7)&~7;
-        kernel.resize(length);
+        kernel.resize(length);mics.prepare(length);
         // Band-limited resampling is confined to prepareToPlay.
         const double factor=48000./sr, scale=std::min(1.,1./factor);
-        for(int m=0;m<6;m++){
+        for(int m=0;m<12;m++){
+            const float* original=m<6?impulses[m]:powerImpulses[m-6];
             speakers[m].resize(length);
             for(int i=0;i<length;i++){
                 double acc=0,x=i*factor;
                 for(int j=std::max(0,int(x)-20);j<=std::min(383,int(x)+20);j++){
                     double t=x-j,u=pi*scale*t;
-                    acc+=impulses[m][j]*(std::abs(u)<1e-8?1:std::sin(u)/u)*(.5+.5*std::cos(pi*t/21));
+                    acc+=original[j]*(std::abs(u)<1e-8?1:std::sin(u)/u)*(.5+.5*std::cos(pi*t/21));
                 }
                 speakers[m][i]=float(acc*factor*scale);
             }
@@ -510,6 +519,9 @@ public:
         configureRate(2);
     }
     // Audio thread, before process(). Repeated calls at block boundaries are safe.
+    void setPower(PowerSettings settings) noexcept {
+        settings.validate();requestedPower=settings;
+    }
     void setHead(int index) noexcept {
         requestedHead=index>=0&&index<headCount?Head(index):Head::Rift;
     }
