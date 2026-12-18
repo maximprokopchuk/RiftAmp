@@ -26,6 +26,7 @@ Choose **Amp → Lead → Response**. Each control runs from 0 to 10. The midpoi
 
 - **Tight** — Reduce low end before distortion for tighter palm mutes.
 - **Sensitivity** — Lift quiet notes for tapping and legato without changing the gate.
+- **String Noise** — Reduce string rub. Set to 0 to turn suppression off.
 
 ## What changed in 0.11
 

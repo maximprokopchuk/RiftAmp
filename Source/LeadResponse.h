@@ -9,7 +9,8 @@ class LeadResponse final: public Component {
     Colour accent{0xffffa448};
     Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(508,174+rows*74);}
     const char* hints[rows]={"Reduce low end before distortion for tighter palm mutes.",
-        "Lift quiet notes for tapping and legato without changing the gate."};
+        "Lift quiet notes for tapping and legato without changing the gate.",
+        "Reduce string rub. Set to 0 to turn suppression off."};
     void setValue(int index,float value){
         auto* p=proc.pars[index];
         p->beginChangeGesture();proc.write(index,value,true);p->endChangeGesture();
