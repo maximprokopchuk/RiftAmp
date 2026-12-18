@@ -1,0 +1,34 @@
+name: Verify the packaged VST3 on Fedora
+on:
+  workflow_dispatch:
+    inputs:
+      linux_run:
+        description: Run ID of a successful Linux package build
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.linux_run }}
+          name: RIFT-linux
+          path: packages
+      - name: Install, compare plug-in payloads, resolve dependencies, load and uninstall
+        run: |
+          tar xzf packages/*.tar.gz -C packages
+          docker run --rm -v "$PWD/packages:/packages:ro" fedora:43 bash -euxc '
+            dnf -y install /packages/*.rpm python3 diffutils
+            rpm -V rift-vst3
+            so=/usr/lib/vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so
+            cmp "$so" /packages/RIFT/RIFT.vst3/Contents/x86_64-linux/RIFT.so
+            python3 -c "import ctypes, sys; print(ctypes.CDLL(sys.argv[1]).GetPluginFactory)" "$so"
+            rpm -e rift-vst3
+            test ! -f "$so"
+          '
