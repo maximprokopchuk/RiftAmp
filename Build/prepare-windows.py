@@ -7,8 +7,9 @@ if not dest.exists():
 def replace(path,a,b):
     f=dest/path
     src=f.read_bytes()
-    if b.encode() in src: return
-    assert a.encode() in src,path
+    if a.encode() not in src:
+        assert b.encode() in src,path
+        return
     f.write_bytes(src.replace(a.encode(),b.encode()))
 replace("juce_core/system/juce_TargetPlatform.h",'#error "MinGW is not supported. Please use an alternative compiler."','#define JUCE_64BIT 1')
 replace('juce_core/juce_core.cpp','<Dbghelp.h>','<dbghelp.h>')
@@ -16,4 +17,6 @@ replace('juce_core/juce_core.cpp','<Dbghelp.h>','<dbghelp.h>')
 replace('juce_audio_processors/processors/juce_AudioPluginInstance.h','AudioPluginInstance (const short channelLayoutList[numLayouts][2]) : AudioProcessor (channelLayoutList) {}','AudioPluginInstance (const short (&)[numLayouts][2]) = delete;')
 # These Windows SDK constants are missing from the cross-toolchain headers.
 replace('juce_graphics/native/juce_Direct2DImage_windows.cpp','effect->SetValue (D2D1_SATURATION_PROP_SATURATION, 0.0f);','effect->SetValue (static_cast<UINT32> (0), 0.0f);')
-replace('juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h','auto caretPos = [&]','enum { CaretPosition_Unknown=0, CaretPosition_EndOfLine=1, CaretPosition_BeginningOfLine=2 }; auto caretPos = [&]')
+replace('juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h','return CaretPosition_Unknown;','return 0;')
+replace('juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h','return CaretPosition_EndOfLine;','return 1;')
+replace('juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h','return CaretPosition_BeginningOfLine;','return 2;')
