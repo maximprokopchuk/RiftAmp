@@ -1,248 +1,244 @@
-# RIFT · гитарный усилитель и драм-машина
+# RIFT · Guitar amp and drum machine
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**English** · [Русский](README.ru.md)
 
-**RIFT 0.10.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-RIFT обрабатывает гитару в реальном времени и работает с уже записанной чистой дорожкой. Внутри три канала усилителя, три кабинета, четыре педали перед усилителем, девятиполосный эквалайзер и три стереоэффекта. Усилитель открывается с пресетом **01 Tectonic Rhythm**.
+RIFT 0.10.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
 
-![Окно RIFT на вкладке AMP. Чёрная голова усилителя с рисунком лавы, семь ручек и переключатель каналов.](docs/screens/amp.png)
+![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
-*Снимки в руководстве сделаны в приложении и в редакторе плагина на тестовой системе Linux. Рамка окна и меню самой DAW могут выглядеть иначе.*
+*The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
-## Установка
+## Installation
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1). All presets and cabinet responses are built in.
 
-| Система | Файл | Что установится |
+| System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.10.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.10.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-amd64.deb) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
-> **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
+> **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
-<summary>Как проверить установщик перед запуском</summary>
+<summary>Check the installer with SHA-256</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
-| Система | Команда |
+| Platform | Command |
 |---|---|
 | macOS | `shasum -a 256 RIFT-0.10.0-macOS.pkg` |
 | Windows PowerShell | `Get-FileHash .\RIFT-0.10.0-Windows-x64.exe -Algorithm SHA256` |
 | Linux | `sha256sum RIFT-0.10.0-Linux-*` |
 
-Сравни все 64 символа полученной суммы со строкой своего файла. Регистр букв не важен. Если суммы отличаются, не запускай установщик.
+Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
 </details>
 
-### macOS и Logic Pro
+### macOS and Logic Pro
 
-1. Дважды щёлкни по `.pkg`. Нажми «Продолжить» → «Установить» и подтверди установку в системном окне.
-2. Запусти Logic Pro и создай **аудиодорожку** для гитары.
-3. В слоте **Audio FX** выбери **Audio Units → Rift Audio → RIFT**. Для одного входа и пространственных эффектов выбери **Mono → Stereo**, если доступно.
-4. Для проверки сыграй несколько нот с пресетом 01 и посмотри на индикаторы L/R.
+1. Open the PKG and choose **Continue → Install**. Confirm in the system dialog.
+2. Start Logic Pro and create a guitar audio track.
+3. In an **Audio FX** slot, select **Audio Units → Rift Audio → RIFT**. Choose **Mono → Stereo** for one guitar input and stereo effects when available.
+4. Play a few notes using **01 Tectonic Rhythm** and check the L/R meters.
 
-Пакет устанавливает приложение в `/Applications/RIFT.app` и оба формата плагина. Выбирать папку вручную не нужно.
+The app goes to `/Applications/RIFT.app`. The two plug-ins go to the following locations.
 
-- AU находится в `/Library/Audio/Plug-Ins/Components/RIFT.component`.
-- VST3 находится в `/Library/Audio/Plug-Ins/VST3/RIFT.vst3`.
+- AU — `/Library/Audio/Plug-Ins/Components/RIFT.component`
+- VST3 — `/Library/Audio/Plug-Ins/VST3/RIFT.vst3`
 
-Если раньше устанавливал RIFT вручную, проверь одноимённые пользовательские папки в `~/Library/Audio/Plug-Ins/`. Вынеси старую копию RIFT за пределы папок сканирования, чтобы не было двух экземпляров одного формата. Архив macOS-bundles нужен для ручной установки или [подписи разработчиком](docs/SIGNING.md).
+If you previously copied RIFT into `~/Library/Audio/Plug-Ins/`, move the older duplicate outside your DAW's scan folders. The macOS-bundles archive is intended for manual installation and [Developer ID signing](docs/SIGNING.md).
 
-### Windows и REAPER
+### Windows and REAPER
 
-1. Запусти `.exe` и подтверди системный запрос прав администратора.
-2. Нажми **Установить** и дождись завершения. Приложение появится в меню «Пуск», а плагин в `C:\Program Files\Common Files\VST3\RIFT.vst3`.
-3. В REAPER создай дорожку, нажми **FX** и найди **RIFT** в списке **VST3**. Производитель — **Rift Audio**.
-4. Если он не появился, открой **Options → Preferences → Plug-ins → VST → Re-scan**.
+1. Run the EXE, approve the administrator prompt and choose **Install**.
+2. Find RIFT in the Start menu. The installer places the plug-in at `C:\Program Files\Common Files\VST3\RIFT.vst3`.
+3. Click **FX** on a REAPER track and search for **RIFT** under **VST3**. The manufacturer is **Rift Audio**.
+4. If needed, use **Options → Preferences → Plug-ins → VST → Re-scan**.
 
-### Где искать в других DAW
+### Other hosts
 
-| DAW | Где открыть RIFT |
+| Host | Where to look |
 |---|---|
-| REAPER на Mac | FX → VST3 или AU → поиск RIFT |
-| Ableton Live | Settings → Plug-ins → Use VST3 Plug-In System Folders, затем Browser → Plug-ins |
-| FL Studio | Options → Manage plugins → Find installed plugins, затем слот эффекта микшера |
-| Cubase | Studio → VST Plug-in Manager, затем Inserts на аудиодорожке |
-| Studio One | Browser → Effects → поиск RIFT |
-| GarageBand на Mac | Smart Controls → Plug-ins → Audio Units → Rift Audio |
+| REAPER on Mac | FX → VST3 or AU → search for RIFT |
+| Ableton Live | Settings → Plug-ins → Use VST3 Plug-In System Folders, then Browser → Plug-ins |
+| FL Studio | Options → Manage plugins → Find installed plugins, then choose a mixer effect slot |
+| Cubase | Studio → VST Plug-in Manager, then audio track inserts |
+| Studio One | Browser → Effects → search for RIFT |
+| GarageBand on Mac | Smart Controls → Plug-ins → Audio Units → Rift Audio |
 
-Это ориентиры для поиска в хостах, поддерживающих соответствующий формат. Для Pro Tools без сторонних обёрток требуется AAX. В этом выпуске нет AAX, VST2, 32-битных версий и мобильных форматов.
+These are navigation tips for compatible hosts. The release includes no AAX for native Pro Tools sessions, VST2, 32-bit or mobile builds.
 
 ### Linux
 
-Открой DEB или RPM в менеджере пакетов и нажми **Установить**. Приложение можно открыть из меню программ или командой `rift`. Плагин появится в `/usr/lib/vst3/RIFT.vst3`. Если DAW не сканирует этот каталог, добавь `/usr/lib/vst3` в настройки VST3. Для графического интерфейса нужны X11 или XWayland, Fontconfig и FreeType. Сборка рассчитана на x86_64 с glibc 2.31 или новее.
+Open the DEB or RPM with your package manager and choose **Install**. Start the app from the desktop menu or run `rift`. Add `/usr/lib/vst3` to your DAW's scan paths if needed. The GUI uses X11 or XWayland, Fontconfig and FreeType. The build targets x86_64 with glibc 2.31 or later.
 
-Для установки без прав администратора распакуй TAR.GZ, открой терминал в распакованной папке `RIFT` и выполни `sh install.sh`. Установщик разместит приложение в `~/.local/bin/rift`, ярлык в `~/.local/share/applications/rift.desktop` и плагин в `~/.vst3/RIFT.vst3`. Если в системе уже есть копия, скрипт остановится и сохранит её.
+For a per-user installation, extract the TAR.GZ and run `sh install.sh` inside the extracted RIFT folder. This creates `~/.local/bin/rift`, `~/.local/share/applications/rift.desktop` and `~/.vst3/RIFT.vst3`. The script stops if it finds an existing RIFT installation.
 
 <a id="standalone"></a>
-## Игра без DAW
+## Playing without a DAW
 
-![Приложение RIFT с настройками аудио и мониторингом сверху, барабанами снизу](docs/screens/standalone.png)
+![Standalone app with Audio Settings, input meter and monitoring switch](docs/screens/standalone.png)
 
-1. Подключи аудиокарту, гитару к инструментальному входу Hi-Z и наушники к выходу карты. Убавь громкость. Запусти **RIFT** из «Программ» на Mac, «Пуска» на Windows или меню приложений Linux.
-2. Разреши доступ к микрофону. На Mac это разрешение нужно и для внешнего интерфейса. Если отказал, открой «Системные настройки → Конфиденциальность и безопасность → Микрофон», разреши RIFT и перезапусти приложение.
-3. Открой **AUDIO SETTINGS**. Выбери **Input device** и канал **Guitar input**. Если гитара в гнезде № 2, укажи второй канал. Для одних барабанов можно выбрать **No input**, если драйвер поддерживает раздельные устройства.
-4. В **Output device** выбери звуковую карту, затем в **Speakers / headphones** укажи пару выходов для наушников. Начни с 48 кГц и 128 сэмплов. При щелчках увеличь буфер до 256. Кнопка **Test output** воспроизводит тестовый сигнал.
-5. Нажми **Done**, затем **MONITOR OFF**. Когда появится **MONITOR ON**, сыграй рифф. Если слышишь ещё и чистую гитару, отключи Direct Monitor на аудиокарте.
+1. Plug the guitar into the interface's Hi-Z instrument input. Connect headphones, turn the level down and launch RIFT.
+2. Allow microphone access. macOS also requires this for external interfaces. You can change it under **System Settings → Privacy & Security → Microphone** and restart the app.
+3. Open **AUDIO SETTINGS**. Select **Input device** and the **Guitar input** channel matching the physical socket. For drums alone, select **No input** if the driver supports it.
+4. Select **Output device** and the appropriate **Speakers / headphones** pair. Try 48 kHz and 128 samples. Increase the buffer to 256 samples if playback crackles. **Test output** plays a test tone.
+5. Press **Done**, then click **MONITOR OFF** to enable monitoring. If you also hear the dry guitar, switch off direct monitoring on the interface.
 
-![Окно выбора драйвера, входа, выхода, частоты и буфера без подключённой аудиокарты](docs/screens/devices.png)
+![Audio settings showing driver, devices, channels, sample rate and buffer size on a machine without an interface](docs/screens/devices.png)
 
-На снимке нет подключённого интерфейса. Если устройство появилось после запуска, нажми **Rescan**. Доступные пары каналов, частоты и буферы зависят от драйвера. На Mac используется Core Audio, в Windows доступны WASAPI и DirectSound, в Linux — ALSA. ASIO в самостоятельной версии не включён. Для минимальной задержки используй вход и выход одной аудиокарты. Некоторые драйверы связывают выбор обоих устройств.
+This screenshot was taken without an attached interface. Use **Rescan** if you connected one after startup. Available channels, sample rates and buffer sizes depend on the driver. RIFT uses Core Audio on Mac, WASAPI or DirectSound on Windows and ALSA on Linux. This standalone build does not include ASIO. For lower latency, try using the same interface for input and output. Some drivers couple the device choices.
 
-Приложение сохраняет выбранные настройки при штатном выходе. После запуска и переключения устройства мониторинг выключен для защиты от обратной связи. В плагине настройками аудиокарты и мониторингом управляет DAW.
+RIFT saves settings when you quit. Monitoring starts off and turns off when you switch devices to reduce feedback risk. In plug-in mode, use your DAW's audio and monitoring settings.
 
 <a id="drums"></a>
-## Драм-машина
+## Drum machine
 
-[Послушать шесть ритмов подряд](docs/audio/drums.mp3) · Groove Metal → Double Kick → Djent → Breakdown → Blast Beat → Metalcore.
+[Hear six grooves in sequence](docs/audio/drums.mp3) · Groove Metal → Double Kick → Djent → Breakdown → Blast Beat → Metalcore.
 
-На каждой вкладке внизу есть **DRUMS**. Выбери ритм, затем нажми **PLAY**. Для остановки нажми **STOP**. Темп регулируется в пределах **40–300 BPM**. Введи число в поле или используй кнопки плюс и минус. Регулятор **VOL** меняет только уровень ударных. Четыре лампы справа показывают доли такта.
+Use the **DRUMS** strip below any tab. Select a pattern, click **PLAY** and use **STOP** to end playback. Enter a tempo from 40 to 300 BPM or use the plus and minus buttons. **VOL** adjusts drum level independently. Four lights mark the beats in each bar.
 
-| Ритм | BPM для старта | Что отрабатывать |
+| Groove | Try this BPM | Practice focus |
 |---|---:|---|
-| Groove Metal | 124 | Синкопы и остановки риффа |
-| Double Kick | 166 | Ровные шестнадцатые под двойную бочку |
-| Thrash | 190 | Быстрый переменный штрих |
-| Djent | 126 | Смещённые акценты и паузы |
-| Breakdown | 100 | Тяжёлые акценты в половинном темпе |
-| Blast Beat | 182 | Чередование бочки и малого барабана |
-| Death Metal | 178 | Смена рисунка бочки на втором такте |
-| Metalcore | 150 | Переход от ровного грува к брейкдауну |
-| Doom | 76 | Длинные ноты и медленные риффы |
-| D-Beat | 165 | Панк-ритм на открытых тарелках |
-| Hard Rock | 120 | Аккорды и глушение |
-| Funk Rock | 110 | Динамика и ритмическая точность |
-| Click | 120 | Метроном с акцентом на первую долю |
+| Groove Metal | 124 | Syncopated riffs and stops |
+| Double Kick | 166 | Even sixteenths over a double kick |
+| Thrash | 190 | Fast alternate picking |
+| Djent | 126 | Displaced accents and rests |
+| Breakdown | 100 | Heavy half-time accents |
+| Blast Beat | 182 | Alternating kick and snare |
+| Death Metal | 178 | Kick variations in the second bar |
+| Metalcore | 150 | Switching into half time |
+| Doom | 76 | Long notes and slow riffs |
+| D-Beat | 165 | Punk grooves with open cymbals |
+| Hard Rock | 120 | Chords and palm muting |
+| Funk Rock | 110 | Dynamics and rhythmic precision |
+| Click | 120 | Metronome with a downbeat accent |
 
-Биты зациклены на двух тактах 4/4. Звук синтезируется внутри RIFT. При смене гитарного пресета сохраняются ритм, темп и громкость. Барабаны подмешиваются к общему выходу после обработки гитары. Регулятор **Output** меняет уровень гитары. Общая кнопка питания RIFT останавливает и обработку, и звук ударных.
+Patterns loop over two bars of 4/4. The 0.10.0 beta synthesizes the kit internally. Guitar preset changes keep the groove, tempo and drum level intact. Drums are mixed into the main output after the guitar effects. **Output** controls the guitar. The power switch bypasses the guitar chain and silences the drums.
 
-**В DAW** ритм запускается вручную и идёт в собственном темпе без привязки к транспорту проекта. Если хост при остановке приостанавливает обработку, включи мониторинг дорожки. Перед экспортом одной гитары нажми **STOP**. Плагин сохраняет настройки с проектом и открывается с остановленными барабанами.
+**In a DAW**, the sequencer runs at its own tempo and starts manually. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
 
 <a id="start"></a>
-## Первый звук и запись
+## Recording your first take
 
-1. Подключи гитару к инструментальному входу **Hi-Z**. Уменьши громкость в наушниках или мониторах.
-2. Выбери аудиоинтерфейс в DAW. В Windows используй его драйвер ASIO, если он доступен. Для старта попробуй 48 кГц и буфер 128 сэмплов.
-3. Выбери на дорожке тот же **монофонический вход**, к которому подключена гитара. Включи мониторинг. В Logic это кнопка **I**, в REAPER включи запись дорожки и **Record Monitoring**.
-4. Сыграй самую громкую часть риффа. До обработки выставь вход на интерфейсе так, чтобы пики были примерно от −12 до −6 dBFS.
-5. Поставь RIFT в слот эффекта и выбери **01 Tectonic Rhythm**. Регулятором **Output** выровняй громкость с остальными дорожками.
+- Set your DAW to use the interface. On Windows, try its ASIO driver in the DAW if available.
+- Select the correct mono input. Enable **I** in Logic or arm the track and enable **Record Monitoring** in REAPER.
+- Play the loudest part and adjust the interface gain for dry peaks around −12 to −6 dBFS.
+- Insert RIFT, select **01 Tectonic Rhythm** and balance **Output** against the rest of the session.
 
-**Для записи с возможностью поменять звук позже** записывай обычный вход дорожки, а RIFT оставь в эффектах. В REAPER выбери *Record: input*, в Logic используй стандартную запись аудио без предварительного рендера. Чтобы получить готовый звук, выполни Bounce или Render с включённым плагином.
+To keep a clean DI for reamping, record the track input with RIFT in an insert slot. In REAPER, choose *Record: input*. In Logic, record the input to an audio track and keep the plug-in on the channel strip. To print the amp sound, bounce or render with RIFT enabled.
 
 <a id="presets"></a>
-## Восемь заводских пресетов
+## Eight factory presets
 
-Нажми на название пресета сверху, чтобы открыть меню. Стрелки переключают варианты по порядку. Перед сменой пресета сохрани свои настройки средствами DAW.
+Click the preset name to open the list or use the arrows. Save any custom settings in your host before switching presets.
 
-| № | Название | Канал | Для чего попробовать |
+| # | Preset | Channel | Starting point |
 |---|---|---|---|
-| 01 | Tectonic Rhythm | Lead | Плотные риффы с глушением ладонью, овердрайв перед усилителем |
-| 02 | Tidal Force | Lead | Более глубокий низ и немного меньше середины, кабинет 4×12 Vintage |
-| 03 | Obsidian Lead | Lead | Соло с выраженной серединой, эхо и реверберацией |
-| 04 | Glass Shoals | Clean | Чистые переборы, открытый 2×12, хорус и реверберация |
-| 05 | Ash & Iron | Crunch | Аккорды и динамичная атака без педали Overdrive |
-| 06 | Low Tide | Lead | Понижение на два полутона для тяжёлых риффов |
-| 07 | Orbital Fuzz | Crunch | Фузз с нижней октавой и медленным фейзером |
-| 08 | Polar Lights | Clean | Длинные атмосферные партии с хорусом, задержкой и реверберацией |
+| 01 | Tectonic Rhythm | Lead | Palm-muted riffs with overdrive |
+| 02 | Tidal Force | Lead | More low end, scooped mids and a vintage 4×12 |
+| 03 | Obsidian Lead | Lead | Mid-forward solos with delay and reverb |
+| 04 | Glass Shoals | Clean | Arpeggios through an open 2×12 with chorus and reverb |
+| 05 | Ash & Iron | Crunch | Dynamic chords with overdrive off |
+| 06 | Low Tide | Lead | Heavy riffs transposed down two semitones |
+| 07 | Orbital Fuzz | Crunch | Fuzz, low octave and a slow phaser |
+| 08 | Polar Lights | Clean | Long ambient lines with chorus, delay and reverb |
 
-**Послушать одну партию** · [Сухой сигнал](docs/audio/dry.mp3) · [Tectonic Rhythm](docs/audio/rhythm.mp3) · [Obsidian Lead](docs/audio/lead.mp3) · [Glass Shoals](docs/audio/clean.mp3)
+**Compare the same phrase** · [Dry DI](docs/audio/dry.mp3) · [Tectonic Rhythm](docs/audio/rhythm.mp3) · [Obsidian Lead](docs/audio/lead.mp3) · [Glass Shoals](docs/audio/clean.mp3)
 
-В примерах использована синтезированная гитарная партия. Для сравнения выровнены пиковые уровни. При открытии MP3 на GitHub может потребоваться нажать **Download raw file**.
+These examples use a synthesized guitar phrase with peak levels matched for comparison. On GitHub, choose **Download raw file** if the MP3 does not play inline.
 
 <a id="controls"></a>
-## Управление
+## Controls and signal flow
 
-Тяни ручку вверх или вниз. Удерживай **Shift** для точной регулировки. Работает и колесо мыши. Двойной щелчок или правая кнопка возвращает значение из стартового пресета. Кнопка питания справа сверху включает обход всего эффекта.
+Drag vertically, hold **Shift** for fine adjustment or use the scroll wheel. Double-click or right-click a knob to restore its starting value. The power button at the top right bypasses the effect.
 
-| Регулятор | Диапазон | Что меняет |
+**Input → Gate → Transpose → Pedals → Amp → Cab → EQ → FX → Output**. The host stores parameters with your project.
+
+| Control | Range | Function |
 |---|---|---|
-| Input | −24…+24 дБ | Уровень до перегруза и гейта |
-| Gate | −90…−20 дБ | Порог подавления шума. Крайнее левое положение выключает гейт |
-| Transpose | −12…+12 полутонов | Высоту звучания. В позиции 0 сигнал идёт без транспонирования |
-| Output | −36…+12 дБ | Выходной уровень после всех эффектов |
+| Input | −24 to +24 dB | Level driving the gate and distortion |
+| Gate | −90 to −20 dB | Noise threshold. Fully left disables gating |
+| Transpose | −12 to +12 semitones | Pitch shift. Zero bypasses transposition |
+| Output | −36 to +12 dB | Final guitar level |
 
-Сигнал проходит от входа через гейт и транспонирование, затем **Pedals → Amp → Cab → EQ → FX** и выходит через **Output**. Состояние параметров сохраняется вместе с проектом.
+### 1. Pedals
 
-### 1. Pedals — педали перед усилителем
+![Octave, Fuzz, Overdrive and Phaser with Overdrive active](docs/screens/pedals.png)
 
-![Четыре педали RIFT. Включён Overdrive, под каждой педалью видна кнопка включения.](docs/screens/pedals.png)
+Click a footswitch to toggle the pedal. An orange light indicates an active effect.
 
-Нажми круглую кнопку под педалью. Оранжевый индикатор показывает, что эффект включён.
+- **Octave** adds a lower octave. Start with Blend at 2–3 on single notes.
+- **Fuzz** adds grain and sustain. Use Gain for saturation and Tone for brightness.
+- **Overdrive** shapes the attack. Try Drive 1.3, Tone 5 and Level 7.5. Lower Tone if the pick sounds harsh.
+- **Phaser** moves through the frequency range. Rate sets the speed and Mix blends the effect.
 
-- **Octave** добавляет нижнюю октаву. Blend задаёт её долю. Начни с 2–3 на одиночных нотах.
-- **Fuzz** даёт плотный шероховатый перегруз. Gain управляет насыщением, Tone — яркостью.
-- **Overdrive** помогает подчеркнуть атаку. Начни с Drive 1,3, Tone 5 и Level 7,5. Если атака слишком резкая, снизь Tone.
-- **Phaser** создаёт движение в тембре. Rate задаёт скорость, Mix — долю обработанного сигнала.
+### 2. Amp
 
-### 2. Amp — усилитель
+On the [amp panel](docs/screens/amp.png), select **Clean**, **Crunch** or **Lead**. Channel changes leave the knobs in place.
 
-На [главном экране](docs/screens/amp.png) переключай **Clean**, **Crunch** и **Lead** под усилителем. Смена канала сохраняет текущие положения ручек.
-
-| Ручка | Что слушать при настройке |
+| Knob | What to listen for |
 |---|---|
-| Gain | Плотность перегруза. Если ноты в аккорде сливаются, немного убавь |
-| Bass | Основной низ гитары |
-| Mid | Насколько хорошо гитара слышна на фоне баса и барабанов |
-| Treble | Яркость и щелчок медиатора |
-| Presence | Резкость верхней середины и читаемость атаки |
-| Depth | Глубину и резонанс нижних частот |
-| Master | Насыщение и уровень выходной ступени усилителя. После настройки выровняй Output |
+| Gain | Saturation and chord separation |
+| Bass | Weight of the low strings |
+| Mid | How the guitar sits against bass and drums |
+| Treble | Brightness and pick attack |
+| Presence | Upper-mid edge and definition |
+| Depth | Low-end resonance |
+| Master | Output-stage saturation and level. Rebalance Output after changes |
 
-### 3. Cab — кабинет и микрофоны
+### 3. Cab
 
-![Кабинет 4×12 Modern и настройки Ribbon Blend, Room, Low Cut и High Cut.](docs/screens/cab.png)
+![Modern 4×12 with Ribbon Blend, Room, Low Cut and High Cut](docs/screens/cab.png)
 
-Стрелки под кабинетом выбирают **4×12 Modern**, **4×12 Vintage** или **2×12 Open**. Положение Ribbon Blend ближе к нулю даёт более яркий звук, ближе к десяти — более мягкий. Room добавляет ранние отражения.
+Use the arrows to choose **4×12 Modern**, **4×12 Vintage** or **2×12 Open**. Turn Ribbon Blend down for a brighter tone and up for a softer sound. Room adds early reflections. Low Cut spans 30–220 Hz and High Cut spans 2.5–14 kHz. Start at 72 Hz and 8.5 kHz. For an external impulse loader, disable Cabinet and place the loader after RIFT.
 
-**Low Cut** срезает низ в диапазоне 30–220 Гц, **High Cut** ограничивает верх в диапазоне 2,5–14 кГц. Для первой пробы оставь 72 Гц и 8,5 кГц. Если используешь внешний загрузчик кабинетных импульсов, выключи **Cabinet** и поставь загрузчик после RIFT.
+### 4. EQ
 
-### 4. EQ — графический эквалайзер
+![Nine-band graphic EQ with the rhythm preset](docs/screens/eq.png)
 
-![Девятиполосный эквалайзер RIFT с настройками ритм-пресета.](docs/screens/eq.png)
+Each band adjusts by ±12 dB. Toggle **Graphic EQ** to compare your changes. Try 1–2 dB at a time.
 
-Каждая полоса регулируется на ±12 дБ. Нажатие **Graphic EQ** включает или отключает секцию целиком. Для сравнения начни с изменений на 1–2 дБ.
+- **65 / 125 Hz** control low-end weight and palm-mute impact.
+- **250 / 500 Hz** help clear up a boomy or boxy tone.
+- **1 / 2 kHz** bring notes forward in a dense mix.
+- **4 / 8 / 12 kHz** shape attack and fizz. A low High Cut setting reduces their effect.
 
-- **65 / 125 Гц** отвечают за низ и удар при глушении струн.
-- **250 / 500 Гц** полезны, если гитара гудит или звучит глухо.
-- **1 / 2 кГц** помогают выделить ноты в плотном миксе.
-- **4 / 8 / 12 кГц** меняют атаку и шипение. При низкой настройке High Cut верхние полосы будут менее заметны.
+### 5. FX
 
-### 5. FX — эффекты после кабинета и EQ
+![Stereo chorus, delay and reverb with independent switches](docs/screens/fx.png)
 
-![Стереоэффекты RIFT. Хорус, задержка и реверберация с независимыми кнопками включения.](docs/screens/fx.png)
+- **Chorus** adds width. Rate sets modulation speed and Mix sets the blend.
+- **Delay** ranges from 30 to 1,200 ms. Feedback sets the number of repeats. Try 250 ms for eighth notes at 120 BPM.
+- **Reverb** adds space. Decay spans 0.3–9 seconds. Higher Damp settings darken the tail.
 
-- **Chorus** расширяет чистые партии. Rate меняет скорость модуляции, Mix — глубину эффекта.
-- **Delay** задаёт время повторов от 30 до 1200 мс. Feedback регулирует количество повторов. Для восьмых при 120 BPM поставь 250 мс.
-- **Reverb** добавляет пространство. Decay регулирует длительность хвоста от 0,3 до 9 секунд. Чем выше Damp, тем темнее хвост.
-
-Для широкой стереокартины выбери стереовыход дорожки. В моно левая и правая стороны эффекта суммируются.
+Choose a stereo output for width. Mono output sums both sides of the effect.
 
 <a id="help"></a>
-## Если что-то пошло не так
+## Troubleshooting
 
-| Симптом | Что проверить |
+| Symptom | Try this |
 |---|---|
-| Logic не видит RIFT | Перезапусти Logic или Mac. В **Settings → Plug-in Manager** выдели RIFT и нажми **Reset & Rescan Selection**. Команда для проверки в Терминале — `auval -v aufx Rft1 RftA` |
-| macOS блокирует установщик | Проверь источник и контрольную сумму. Если система предлагает разрешение для RIFT, открой «Конфиденциальность и безопасность» и подтверди только этот пакет |
-| В Windows плагин не появился | Проверь 64-битную версию хоста и поддержку VST3. Просканируй общую папку VST3 заново |
-| Слышен чистый сигнал вместе с обработанным | Выключи Direct Monitor на интерфейсе, оставив мониторинг дорожки |
-| Ноты резко обрываются | Опусти Gate с −58 до −65 дБ или временно выключи гейт |
-| Гитара запаздывает | Поставь Transpose в 0 и отключи Octave. Попробуй буфер 64–128 сэмплов. При треске увеличь буфер |
-| На аккордах слышны призвуки | Проверь транспонирование и нижнюю октаву по отдельности. Алгоритм может давать артефакты на сложных аккордах |
-| Linux-хост не видит эффект | Проверь каталог VST3, архитектуру хоста и доступ к каталогу при запуске DAW через Flatpak |
+| Logic cannot find RIFT | Restart Logic or the Mac. Use **Settings → Plug-in Manager → Reset & Rescan Selection**. To validate the AU, run `auval -v aufx Rft1 RftA` in Terminal |
+| macOS blocks the installer | Check its origin and hash. If macOS offers an exception, review it in Privacy & Security for this package only |
+| RIFT is missing on Windows | Confirm the DAW supports 64-bit VST3 and rescan the system VST3 folder |
+| Dry and processed guitar overlap | Disable hardware direct monitoring and keep track monitoring on |
+| Notes cut off early | Try moving Gate from −58 to −65 dB or turn it off temporarily |
+| Playing feels delayed | Set Transpose to zero, disable Octave and try a 64–128 sample buffer. Raise the buffer if you hear dropouts |
+| Chords have pitch artifacts | Check Transpose and Octave separately. Complex chords may introduce artifacts |
+| Linux host cannot see RIFT | Check the VST3 path, host architecture and Flatpak filesystem access |
 
-**Удаление.** В Windows открой «Установленные приложения» → **RIFT + VST3 (x64)**. На Mac закрой DAW и перемести в Корзину приложение RIFT и два плагина из путей выше. В Linux удали пакет `rift-vst3` через менеджер пакетов или пользовательские копии `~/.vst3/RIFT.vst3`, `~/.local/bin/rift` и `~/.local/share/applications/rift.desktop`. Сохрани проекты и пресеты перед удалением.
+**Uninstalling** · Save projects and presets first. On Windows remove **RIFT + VST3 (x64)** from Installed Apps. On Mac quit your DAW and move RIFT.app and the two RIFT plug-ins listed above to Trash. On Linux remove the `rift-vst3` package or the three per-user paths listed in the installation section.
 
-## Разработка
+## Development
 
-- [Сертификаты, подпись и нотариализация](docs/SIGNING.md)
-- [Сборка, зависимости и тесты](docs/BUILD.md)
-- [Автоматические проверки](https://github.com/maximprokopchuk/RiftAmp/actions)
-- [Сообщить о проблеме](https://github.com/maximprokopchuk/RiftAmp/issues/new) — укажи ОС, модель процессора, DAW, версию RIFT, формат плагина и шаги для воспроизведения.
+- [Build instructions and tests](docs/BUILD.md) and [code signing](docs/SIGNING.md) are currently in Russian.
+- [Automated checks](https://github.com/maximprokopchuk/RiftAmp/actions)
+- [Report an issue](https://github.com/maximprokopchuk/RiftAmp/issues/new) with your OS, processor, host, RIFT version, plug-in format and reproduction steps.
 
-RIFT — самостоятельная разработка. Звуковая цепочка, кабинетные импульсы и пресеты созданы для этого проекта. Плагин не загружает модели, банки или пресеты Neural DSP. Лицензия проекта — [AGPL-3.0](LICENSE). Уведомления о сторонних компонентах находятся в [Licences](Licences).
+RIFT uses an original signal chain, cabinet responses and presets. It does not load Neural DSP models or banks. See [AGPL-3.0](LICENSE) and [third-party notices](Licences).
