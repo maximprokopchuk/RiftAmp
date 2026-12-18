@@ -1,0 +1,9 @@
+TONE3000 and T3K are trademarks of their respective owner. Assets/Tone3000.png
+and Assets/T3K.png are the original logo files supplied by TONE3000 for API
+integrations. They identify the service and remain subject to its branding
+requirements. No rights in the marks or in catalog content are granted by
+the license on RIFT source code.
+
+https://www.tone3000.com/api
+https://www.tone3000.com/api/terms
+https://www.tone3000.com/TONE3000%20Logos.zip
