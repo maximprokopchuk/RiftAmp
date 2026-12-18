@@ -17,18 +17,29 @@ jobs:
         run: clang++ -std=c++17 -O3 Tests/engine.cpp -o test && ./test
       - name: Build universal plug-ins
         run: bash Build/native-mac.sh
-      - name: Check AU in temporary runner account
+      - name: Create PKG
+        run: bash Build/pkg-mac.sh
+      - name: Install PKG on ephemeral macOS runner and validate
         run: |
-          dest="$HOME/Library/Audio/Plug-Ins/Components"
-          mkdir -p "$dest"
-          ditto build-native/RIFT.component "$dest/RIFT.component"
-          auval -v aufx Rft1 RftA
-      - name: Pack
+          sudo /usr/sbin/installer -pkg "$PWD/build-native/RIFT-0.9.0-macOS.pkg" -target /
+          for item in Components/RIFT.component VST3/RIFT.vst3; do
+            path="/Library/Audio/Plug-Ins/$item"
+            codesign --verify --strict --verbose=2 "$path"
+            lipo -verify_arch arm64 x86_64 "$path/Contents/MacOS/RIFT"
+          done
+          auval -v aufx Rft1 RftA | tee build-native/auval.txt
+          grep -q 'AU VALIDATION SUCCEEDED' build-native/auval.txt
+      - name: Archive Mac files
+        if: always()
         run: |
-          cp -R LICENSE Licences INSTALL-RU.txt build-native/
           cd build-native
-          zip -r ../RIFT-mac.zip RIFT.component RIFT.vst3 LICENSE Licences INSTALL-RU.txt
+          zip -r RIFT-0.9.0-AU-macOS.zip RIFT.component
+          zip -r RIFT-0.9.0-VST3-macOS.zip RIFT.vst3
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: RIFT-mac
-          path: RIFT-mac.zip
+          path: |
+            build-native/*.pkg
+            build-native/*.zip
+            build-native/auval.txt

@@ -8,20 +8,30 @@ out=build-native
 mkdir -p "$out/obj"
 flags=(-arch x86_64 -arch arm64 -mmacosx-version-min=11.0 -O2 -DNDEBUG=1 -include Build/Config.h -I"$mod" -fvisibility=hidden)
 cpp=(-I"$mod/juce_audio_plugin_client/AU" -I"$mod/juce_audio_processors/format_types/VST3_SDK" -std=c++17 -fvisibility-inlines-hidden -Wno-deprecated-declarations)
+pids=()
+compile() {
+  "$@" &
+  pids+=("$!")
+  if [[ ${#pids[@]} -ge 3 ]]; then
+    wait "${pids[0]}"
+    pids=("${pids[@]:1}")
+  fi
+}
 obj=()
 for u in core data_structures events graphics gui_basics gui_extra audio_basics audio_processors; do
   name=juce_$u
-  xcrun clang++ "${flags[@]}" "${cpp[@]}" -c "$mod/$name/$name.mm" -o "$out/obj/$u.o"
+  compile xcrun clang++ "${flags[@]}" "${cpp[@]}" -c "$mod/$name/$name.mm" -o "$out/obj/$u.o"
   obj+=("$out/obj/$u.o")
 done
 for file in "$mod/juce_graphics/juce_graphics_Harfbuzz.cpp" "$mod/juce_core/juce_core_CompilationTime.cpp" Source/Rift.cpp; do
   target="$out/obj/$(basename "$file").o"
-  xcrun clang++ "${flags[@]}" "${cpp[@]}" -c "$file" -o "$target"
+  compile xcrun clang++ "${flags[@]}" "${cpp[@]}" -c "$file" -o "$target"
   obj+=("$target")
 done
 xcrun clang "${flags[@]}" -c "$mod/juce_graphics/juce_graphics_Sheenbidi.c" -o "$out/obj/bidi.o"
 xcrun clang -arch x86_64 -arch arm64 -mmacosx-version-min=11.0 -c Build/Artwork.S -o "$out/obj/Art.o"
 obj+=("$out/obj/bidi.o" "$out/obj/Art.o")
+for pid in "${pids[@]}"; do wait "$pid"; done
 frameworks=()
 for f in Cocoa Foundation IOKit Security QuartzCore Metal MetalKit Accelerate CoreAudio CoreMIDI AudioToolbox AudioUnit CoreVideo CoreGraphics CoreText CoreFoundation SystemConfiguration ImageIO Carbon; do frameworks+=(-framework "$f"); done
 for fmt in component vst3; do
