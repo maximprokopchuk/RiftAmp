@@ -3,12 +3,30 @@ on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  package:
-    runs-on: ubuntu-24.04
+  native:
+    runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: bash Build/fetch-juce.sh
+        shell: bash
+      - run: Build\native-windows.cmd
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RIFT-win-plugin
+          path: build-out/windows/RIFT.vst3
+          if-no-files-found: error
+  package:
+    runs-on: ubuntu-24.04
+    needs: native
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: RIFT-win-plugin
+          path: build-out/windows
       - run: bash Build/windows-installer.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -41,6 +59,7 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
+          python -c "import os,ctypes; print(ctypes.WinDLL(os.path.join(os.environ['RIFT_TEST_PLUGIN'],'Contents','x86_64-win','RIFT.vst3')).GetPluginFactory)"
           python Tests/host_vst3.py
       - name: Test uninstaller
         if: always()
