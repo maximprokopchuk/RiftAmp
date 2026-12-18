@@ -2,6 +2,8 @@
 
 **English** · [Русский](README.ru.md)
 
+[Preview 0.13 · Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
+
 **[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
 RIFT 0.12.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.

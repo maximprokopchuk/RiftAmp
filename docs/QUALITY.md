@@ -8,7 +8,7 @@ For the closest match between playback and a bounce, choose the same multiplier 
 | 2× | 96 kHz | One polyphase halfband pair. Preserves the original processing path. |
 | 4× | 192 kHz | A second pair inside the first one. Reduces foldback from high harmonics at a higher CPU cost. |
 
-The multiplier covers fuzz, overdrive, tube clipping and sag in the built-in amp. The input detector, pitch effects, tone stack, cabinet, graphic EQ, time effects, output limiter and drum bus stay at their own rates. Changing the multiplier can shift the tone and phase slightly. Match loudness before judging a render.
+The multiplier covers tube clipping and sag in the built-in amp. Fuzz and overdrive share it when both precede the native amp directly, in that order. Separated pedals or pedals feeding NAM run at the session rate. The input detector, pitch effects, tone stack, cabinet, graphic EQ, time effects, output limiter and drum bus stay at their own rates. Changing the multiplier can shift the tone and phase slightly. Match loudness before judging a render.
 
 ## Switching and timing
 
