@@ -1,0 +1,263 @@
+#pragma once
+#include "Parameters.h"
+#include "CabinetData.h"
+#include <vector>
+#include <numeric>
+namespace rift {
+inline constexpr float pi=3.14159265358979f;
+inline float lin(float dB){return std::exp2(dB/6.0206f);}
+inline float mix(float a,float b,float t){return a+t*(b-a);}
+inline float sat(float x){
+    x=std::clamp(x,-3.f,3.f);
+    return x*(27+x*x)/(27+9*x*x);
+}
+struct One {
+    float z=0;
+    float lp(float x,float k){return z+=k*(x-z);}
+    float hp(float x,float k){return x-lp(x,k);}
+};
+struct Filter {
+    float b0=1,b1=0,b2=0,a1=0,a2=0;
+    double z1=0,z2=0;
+    float tick(float x){
+        const double y=b0*x+z1;
+        z1=b1*x-a1*y+z2;z2=b2*x-a2*y;
+        return float(y);
+    }
+    void design(float sr,float freq,float q,float db,int kind=0){
+        const double w=2.0*pi*std::min(freq/sr,.465f);
+        double c=std::cos(w),s=std::sin(w)/(2*q),g=kind?1:lin(.5f*db);
+        const double inv=1/(1+s/g);
+        a1=float(-2*c*inv);a2=float((1-s/g)*inv);
+        if(kind==0){b0=float((1+s*g)*inv);b1=a1;b2=float((1-s*g)*inv);}
+        else {b0=b2=float(.5*(1-kind*c)*inv);b1=2*kind*b0;}
+    }
+};
+struct Line {
+    std::vector<float> data;
+    int pos=0;
+    void size(int n){data.assign(n+4,0);pos=0;}
+    float tap(float samples) const {
+        float p=pos-samples;
+        if(p<0)p+=float(data.size());
+        const int a=int(p)%int(data.size()),b=(a+1)%int(data.size());
+        return mix(data[a],data[b],p-int(p));
+    }
+    void push(float x){data[pos]=x;if(++pos==(int)data.size())pos=0;}
+};
+struct Pitch {
+    Line ring;
+    float phase=0,window=0;
+    void prepare(float sr){window=sr*.044f;ring.size(int(window)+8);}
+    float tick(float x,float ratio){
+        float out=x;
+        if(ratio!=1){
+            phase+=(1-ratio)/window; phase-=std::floor(phase);
+            const float p2=phase+(phase<.5f?.5f:-.5f);
+            float w=.5f-.5f*std::cos(2*pi*phase);
+            out=mix(ring.tap(2+window*p2),ring.tap(2+window*phase),w);
+        }
+        ring.push(x);return out;
+    }
+};
+// Cascaded polyphase allpass sections implement the 2x interpolation and decimation filters.
+struct Halfband {
+    float state[6]{};
+    float step(float x,int branch){
+        constexpr float poles[]={.060297391f,.412590720f,.772715654f,.215971445f,.604358626f,.923886139f};
+        for(int i=branch*3;i<branch*3+3;++i){
+            const float out=x*poles[i]+state[i];state[i]=x-out*poles[i];x=out;
+        }
+        return x;
+    }
+};
+struct Verb {
+    Line path[4];
+    One dull[4];
+    float times[4]{},g[4]{},cut=0;
+    void prepare(float sr){
+        const float ms[]={.0297f,.0371f,.0411f,.0437f};
+        for(int i=0;i<4;i++){times[i]=float(1|int(ms[i]*sr));path[i].size(int(times[i]));}
+    }
+    void update(float sr,float t,float damping){
+        for(int i=0;i<4;i++)g[i]=lin(-60*times[i]/(sr*t));
+        cut=1-std::exp(-2*pi*(13500-1190*damping)/sr);
+    }
+    void tick(float& l,float& r,float wet){
+        float y[4]{};
+        for(int i=0;i<4;i++)y[i]=dull[i].lp(path[i].tap(times[i]),cut);
+        const float s=.5f*(y[0]+y[1]+y[2]+y[3]);
+        const float inject[]={l,r,-r,l};
+        for(int i=0;i<4;i++)path[i].push(.38f*inject[i]+(y[i]-s)*g[i]);
+        l+=wet*(y[0]-y[1]+y[2]); r+=wet*(y[1]+y[2]-y[3]);
+    }
+};
+struct Amp {
+    Halfband up,down;
+    One fuzzLP,preHP,bright,dc1,dc2,dc3,trim,roll,bite,block,delHP,delLP;
+    Filter stack[5],lo,hi,graphic[9],inputBlock;
+    Pitch shift,octaver;
+    Line room,mod,echo;
+    float prevDown=0,sag=0;
+    float phaseMem[4]{};
+    std::vector<float> history;
+    int index=0;
+};
+class Engine {
+    float sr=48000,env=0,gateGain=0,slow=0,rel=0,attack=0,gateClose=0;
+    float phase=0,chorusPhase=0,echoSamples=0;
+    float kDC=0,kBite=0,kRoll=0,kBright=0,kSag=0,kHP=0,kLP=0,kPre=0,kTrim=0,kFuzz=0;
+    Values v{};
+    bool cold=true,open=false;
+    Amp amp[2];
+    Verb hall;
+    std::vector<float> speakers[6],kernel;
+    int length=0,lastCab=-1;
+    float lastMic=-1,ratio=1,preGain=0,outputGain=0,sens=0,stage=0,volume=0;
+    float coeff(float hz){return 1-std::exp(-2*pi*hz/sr);}
+    void update(const Values& p,int n){
+        const float k=cold?1:1-std::exp(-float(n)/(.009f*sr));
+        for(int i=0;i<count;i++){
+            const float target=std::isfinite(p[i])?std::clamp(p[i],spec[i].lo,spec[i].hi):spec[i].def;
+            v[i]=(i==channel || i==cabType || i==transpose || std::abs(target-v[i])<.0001f)? target:mix(v[i],target,k);
+        }
+        if(cold)echoSamples=sr*v[timeMs]*.001f;
+        cold=false;
+        ratio=std::exp2(v[transpose]/12);
+        preGain=lin(v[input]);outputGain=lin(v[output]);
+        sens=v[gate]<=-89.99f?0:lin(v[gate]);
+        const int model=int(v[channel]);
+        stage=lin((model==0?-5.f:model==1?4.f:11.f)+v[gain]*(model==0?2.45f:2.9f));
+        volume=.34f*std::pow(v[master]*.16f,1.35f)*(model==0?2.16f:1.f);
+        kPre=coeff(.5f*(model==2?112: model==1?76:40));
+        kTrim=coeff(.5f*(820+v[tone]*610));
+        kFuzz=coeff(.5f*(750+v[fuzzTone]*570));
+        const int cab=int(v[cabType]);
+        if(cab!=lastCab || v[mic]!=lastMic){
+            for(int i=0;i<length;i++)kernel[i]=mix(speakers[cab*2][i],speakers[cab*2+1][i],.1f*v[mic]);
+            lastCab=cab;lastMic=v[mic];
+        }
+        for(auto& a:amp){
+            a.stack[0].design(sr,135,.67f,1.7f*(v[bass]-5));
+            a.stack[1].design(sr,model==0?520:750,.83f,1.95f*(v[mid]-5)-(model==0?1:3.1f));
+            a.stack[2].design(sr,2370,.68f,1.48f*(v[treble]-5));
+            a.stack[3].design(sr,4230,.76f,1.5f*(v[presence]-5));
+            a.stack[4].design(sr,91,1.04f,1.45f*(v[depth]-5));
+            a.lo.design(sr,v[lowCut],.705f,0,-1);a.hi.design(sr,v[highCut],.705f,0,1);
+            for(int b=0;b<9;b++)a.graphic[b].design(sr,eqFreq[b],1.28f,v[band0+b]*v[eq]);
+        }
+        hall.update(sr,v[decay],v[damp]);
+    }
+    float valves(Amp& a,float x){
+        const float f=a.fuzzLP.lp(sat(x*(12+v[fuzzAmount]*13))*.55f,kFuzz);
+        x=mix(x,f,v[fuzz]);
+        const float boostIn=a.bright.hp(x,kBright);
+        const float od=a.trim.lp(sat((boostIn+.17f*x)*(2+v[drive]*1.65f)),kTrim)*(.18f+.13f*v[level]);
+        x=mix(x,od,v[boost]);
+        const int model=int(v[channel]);
+        float u=a.preHP.hp(x,kPre)*stage;
+        u=a.dc1.hp(sat(u+.13f)-sat(.13f),kDC);
+        u=a.bite.lp(u,kBite);
+        const float clip=a.dc2.hp(sat(u*(model==2?3.5f:2.0f)-.23f)+sat(.23f),kPre);
+        const float clip2=a.dc3.hp(sat(clip*2.35f+.16f)-sat(.16f),kDC);
+        u=model==0?u:(model==1?.88f*clip+.12f*u:.82f*clip2+.18f*clip);
+        a.sag+=kSag*(std::abs(u)-a.sag);
+        return a.roll.lp(sat(u*(.85f+.11f*v[master])/(1+.38f*a.sag)),kRoll);
+    }
+    float path(Amp& a,float x,int c,float apCoef,float modWave){
+        x=a.shift.tick(a.inputBlock.tick(x*preGain)*gateGain,ratio);
+        float sub=a.octaver.tick(x,.5f);
+        x=mix(x,sub,v[oct]*v[octaveMix]*.1f);
+        float ph=x;
+        for(auto& z:a.phaseMem){float y=apCoef*ph+z;z=ph-apCoef*y;ph=y;}
+        x=mix(x,ph,v[phaser]*v[phaseMix]*.09f);
+        const float e=valves(a,a.up.step(x,0));
+        const float o=valves(a,a.up.step(x,1));
+        x=.5f*(a.down.step(e,0)+a.prevDown);
+        a.prevDown=a.down.step(o,1);
+        for(auto& b:a.stack)x=b.tick(x);
+        x=a.block.hp(x,2*kDC)*volume;
+        if(--a.index<0)a.index=length-1;
+        float* h=a.history.data()+a.index;
+        h[0]=h[length]=x;
+        float sum=0;
+        #if defined(__clang__)
+        #pragma clang loop vectorize(enable) interleave(enable)
+        #endif
+        for(int i=0;i<length;i++)sum+=kernel[i]*h[i];
+        sum=a.hi.tick(a.lo.tick(sum));
+        const float refl=.27f*a.room.tap(sr*(c?.0129f:.0095f))-.18f*a.room.tap(sr*(c?.0182f:.022f))+.12f*a.room.tap(sr*(c?.0312f:.0281f));
+        a.room.push(sum);
+        x=mix(x,sum+v[space]*.1f*refl,v[cabinet]);
+        for(int b=0;b<9;++b)x=a.graphic[b].tick(x);
+        float shifted=a.mod.tap(sr*(.012f+.0036f*modWave));
+        a.mod.push(x);
+        return mix(x,shifted,v[chorus]*v[chorusMix]*.065f);
+    }
+public:
+    void prepare(double rate){
+        *this=Engine{};
+        sr=std::clamp(float(rate),8000.f,384000.f);
+        length=(int(std::ceil(384*sr/48000))+7)&~7;
+        kernel.resize(length);
+        // Band-limited resampling is confined to prepareToPlay.
+        const double factor=48000./sr, scale=std::min(1.,1./factor);
+        for(int m=0;m<6;m++){
+            speakers[m].resize(length);
+            for(int i=0;i<length;i++){
+                double acc=0,x=i*factor;
+                for(int j=std::max(0,int(x)-20);j<=std::min(383,int(x)+20);j++){
+                    double t=x-j,u=pi*scale*t;
+                    acc+=impulses[m][j]*(std::abs(u)<1e-8?1:std::sin(u)/u)*(.5+.5*std::cos(pi*t/21));
+                }
+                speakers[m][i]=float(acc*factor*scale);
+            }
+        }
+        for(auto& a:amp){
+            a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
+            a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
+        }
+        hall.prepare(sr);
+        slow=coeff(4);rel=std::exp(-1.f/(.026f*sr));attack=coeff(480);gateClose=coeff(8);
+        kDC=coeff(13);kBite=coeff(4100);kRoll=coeff(5800);kBright=coeff(315);kSag=coeff(1.7f);kHP=coeff(125);kLP=coeff(5400);
+    }
+    void process(float* left,float* right,int frames,const Values& target,bool monoIn=false){
+        if(!left || length==0)return;
+        for(int start=0;start<frames;start+=64){
+            const int n=std::min(64,frames-start);
+            update(target,n);
+            for(int i=start;i<start+n;++i){
+                const float l=std::isfinite(left[i])?std::clamp(left[i],-16.f,16.f):0.f;
+                const float r=right&&!monoIn?(std::isfinite(right[i])?std::clamp(right[i],-16.f,16.f):0.f):l;
+                env=std::max(std::max(std::abs(l),std::abs(r))*preGain,env*rel);
+                open=env>=sens*(open?.55f:1.f);
+                gateGain+=((open?1.f:0.f)-gateGain)*(open?attack:gateClose);
+                phase+=v[phaseSpeed]/sr;if(phase>=1)phase-=1;
+                chorusPhase+=v[chorusRate]/sr;if(chorusPhase>=1)chorusPhase-=1;
+                const float hz=260*std::exp2(1.65f*(1+std::sin(phase*2*pi)));
+                const float g=std::tan(pi*std::min(.41f,hz/sr)),ph=(g-1)/(g+1);
+                const float modWave=std::sin(chorusPhase*2*pi);
+                float y=path(amp[0],l,0,ph,modWave),z=path(amp[1],r,1,ph,-modWave);
+                echoSamples+=slow*(sr*.001f*v[timeMs]-echoSamples);
+                float d[2];
+                for(int c=0;c<2;c++){
+                    auto& a=amp[c];d[c]=a.delLP.lp(a.delHP.hp(a.echo.tap(echoSamples),kHP),kLP);
+                }
+                const float fb=.086f*v[feedback];
+                amp[0].echo.push(v[delay]*sat(.95f*y+fb*d[1]));
+                amp[1].echo.push(v[delay]*sat(.56f*z+fb*d[0]));
+                y+=d[0]*v[delay]*v[delayMix]*.1f;
+                z+=d[1]*v[delay]*v[delayMix]*.1f;
+                hall.tick(y,z,v[reverb]*v[verbMix]*.1f);
+                auto finish=[this](float x,float dry){
+                    float t=std::abs(x*outputGain);
+                    const float limited=t<.8f?t:.8f+.17f*sat((t-.8f)/.17f);
+                    return mix(dry,std::copysign(limited,x),v[power]);
+                };
+                if(right){left[i]=finish(y,l);right[i]=finish(z,r);}
+                else left[i]=finish(.5f*(y+z),l);
+            }
+        }
+    }
+};
+}

@@ -1,0 +1,43 @@
+#pragma once
+#define JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED 1
+#define JUCE_WEB_BROWSER 0
+#define JUCE_USE_CURL 0
+#define JUCE_VST3_CAN_REPLACE_VST2 0
+#define JUCE_USE_CAMERA 0
+#define JUCE_REPORT_APP_USAGE 0
+#define JUCE_PLUGINHOST_AU 0
+#define JucePlugin_Name "RIFT"
+#define JucePlugin_Desc "Guitar amplifier and stereo effects"
+#define JucePlugin_Manufacturer "Rift Audio"
+#define JucePlugin_ManufacturerCode 0x52667441
+#define JucePlugin_PluginCode 0x52667431
+#define JucePlugin_ManufacturerWebsite ""
+#define JucePlugin_ManufacturerEmail ""
+#define JucePlugin_Version 0.9.0
+#define JucePlugin_VersionString "0.9.0"
+#define JucePlugin_VersionCode 0x000900
+#define JucePlugin_IsSynth 0
+#define JucePlugin_WantsMidiInput 0
+#define JucePlugin_ProducesMidiOutput 0
+#define JucePlugin_EditorRequiresKeyboardFocus 0
+#define JucePlugin_IsMidiEffect 0
+#define JucePlugin_Enable_ARA 0
+#define JucePlugin_AUExportPrefix RIFTAU
+#define JucePlugin_AUExportPrefixQuoted "RIFTAU"
+#define JucePlugin_AUManufacturerCode JucePlugin_ManufacturerCode
+#define JucePlugin_AUSubType JucePlugin_PluginCode
+#define JucePlugin_AUMainType 0x61756678
+#define JucePlugin_CFBundleIdentifier audio.rift.RIFT
+#define JucePlugin_VSTUniqueID JucePlugin_PluginCode
+#define JucePlugin_Vst3Category "Fx|Distortion"
+#define JucePlugin_VSTNumMidiInputs 0
+#define JucePlugin_VSTNumMidiOutputs 0
+#define JUCE_MODULE_AVAILABLE_juce_core 1
+#define JUCE_MODULE_AVAILABLE_juce_events 1
+#define JUCE_MODULE_AVAILABLE_juce_data_structures 1
+#define JUCE_MODULE_AVAILABLE_juce_graphics 1
+#define JUCE_MODULE_AVAILABLE_juce_gui_basics 1
+#define JUCE_MODULE_AVAILABLE_juce_gui_extra 1
+#define JUCE_MODULE_AVAILABLE_juce_audio_basics 1
+#define JUCE_MODULE_AVAILABLE_juce_audio_processors 1
+#define JUCE_MODULE_AVAILABLE_juce_audio_plugin_client 1

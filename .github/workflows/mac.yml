@@ -1,0 +1,34 @@
+name: Build and check RIFT on macOS
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned JUCE
+        run: |
+          curl -fsSL --retry 3 https://codeload.github.com/juce-framework/JUCE/tar.gz/refs/tags/8.0.10 -o juce.tar.gz
+          echo "a84149d99dbb7ac04c0fc9a87ef0e61155416d6e13e09ae34bc7e829e1f650fd  juce.tar.gz" | shasum -c -
+          tar xzf juce.tar.gz -C ..
+      - name: Engine tests
+        run: clang++ -std=c++17 -O3 Tests/engine.cpp -o test && ./test
+      - name: Build universal plug-ins
+        run: bash Build/native-mac.sh
+      - name: Check AU in temporary runner account
+        run: |
+          dest="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$dest"
+          ditto build-native/RIFT.component "$dest/RIFT.component"
+          auval -v aufx Rft1 RftA
+      - name: Pack
+        run: |
+          cp -R LICENSE Licences INSTALL-RU.txt build-native/
+          cd build-native
+          zip -r ../RIFT-mac.zip RIFT.component RIFT.vst3 LICENSE Licences INSTALL-RU.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RIFT-mac
+          path: RIFT-mac.zip
