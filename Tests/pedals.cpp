@@ -1,0 +1,228 @@
+#include "../Source/PedalRack.h"
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <new>
+#include <thread>
+#include <vector>
+
+// Ordinary allocations on the test audio thread are a regression, including on
+// the first block after replacing every slot. The concurrent writer may allocate.
+static thread_local bool audioThread=false;
+void* operator new(std::size_t n){
+    if(audioThread)std::abort();
+    if(auto* p=std::malloc(n?n:1))return p;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t n){return ::operator new(n);}
+// Hide allocator details from GCC's incompatible-allocation heuristic.
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void releaseMemory(void* p){std::free(p);}
+void operator delete(void* p)noexcept{releaseMemory(p);}
+void operator delete[](void* p)noexcept{releaseMemory(p);}
+void operator delete(void* p,std::size_t)noexcept{releaseMemory(p);}
+void operator delete[](void* p,std::size_t)noexcept{releaseMemory(p);}
+
+namespace {
+using P=rift::Pedal;
+using B=rift::PedalBoard;
+using Rack=rift::PedalRack;
+using Audio=std::vector<float>;
+constexpr int sr=48000;
+constexpr double tau=6.283185307179586;
+#define CHECK(q) do{if(!(q)){std::fprintf(stderr,"Failed at %d: %s\n",__LINE__,#q);std::abort();}}while(false)
+struct Stream {
+    std::vector<int> data;
+    int pos=0;
+    int getNumBytesRemaining(){return (int(data.size())-pos)*4;}
+    int readInt(){return data.at(pos++);}
+    void writeInt(int n){data.push_back(n);}
+};
+B one(P::Type type,bool post=false){B b;CHECK(b.add(type,post));return b;}
+Audio wave(float freq=110,float level=.24f,int n=sr){
+    Audio x(n);for(int i=0;i<n;++i)x[i]=level*std::sin(tau*freq*i/sr);return x;
+}
+void process(Rack& r,Audio& x,int block=137,Audio* right=nullptr,bool power=true){
+    audioThread=true;
+    for(int i=0;i<int(x.size());i+=block){
+        int n=std::min(block,int(x.size())-i);
+        auto* l=x.data()+i;auto* other=right?right->data()+i:nullptr;
+        r.pre(l,other,n,power);
+        r.post(l,other,n);
+    }
+    audioThread=false;
+    for(float a:x)CHECK(std::isfinite(a)&&std::abs(a)<=16);
+}
+Audio render(const B& b,Audio x,float expression=1,int block=137){
+    Rack r;CHECK(r.set(b));r.prepare(sr);r.setExpression(expression);
+    process(r,x,block);return x;
+}
+double rms(const Audio& x,int start=0){
+    double p=0;for(int i=start;i<int(x.size());i++)p+=x[i]*x[i];
+    return std::sqrt(p/(x.size()-start));
+}
+double amplitude(const Audio& x,double f){
+    double a=0,b=0;
+    for(int i=sr/2;i<sr;++i){
+        a+=x[i]*std::sin(tau*f*i/sr);
+        b+=x[i]*std::cos(tau*f*i/sr);
+    }
+    return std::hypot(a,b)*4/sr;
+}
+void routing(){
+    Rack r;r.prepare(sr);
+    auto dry=wave(),x=dry,y=wave(93),original=y;
+    process(r,x,64,&y);CHECK(x==dry&&y==original);
+    B b=one(P::Moss);
+    CHECK(b.add(P::Moss,true)&&b.add(P::Gate,false));
+    CHECK(b.split==2&&b.slots[2].id!=b.slots[0].id);
+    b.slots[2].adjust(0,81);CHECK(b.slots[0].value[0]==23);
+    CHECK(!b.move(0,9,true)&&b.valid());
+    CHECK(b.move(0,2,true)&&b.split==1&&b.slots[2].id==0&&b.slots[1].value[0]==81);
+    CHECK(b.move(1,0,false)&&b.split==2&&b.slots[0].value[0]==81);
+    CHECK(b.erase(1)&&b.count==2&&b.split==1);
+    CHECK(r.set(b));
+    process(r,x,64,&y,false);CHECK(x==dry&&y==original);
+    B bypass=b;
+    for(int i=0;i<bypass.count;++i)bypass.slots[i].enabled=false;
+    CHECK(r.set(bypass));process(r,x,64,&y);CHECK(x==dry&&y==original);
+    CHECK(r.set(b));
+    r.pre(x.data(),nullptr,sr);
+    CHECK(x!=dry);auto first=x;
+    CHECK(r.set({}));
+    r.post(x.data(),nullptr,sr);CHECK(x!=first); // Snapshot spans the rig.
+    auto next=x;process(r,x);CHECK(x==next);
+    CHECK(r.set(b));
+    B invalid=b;invalid.slots[0].id=invalid.slots[1].id;
+    CHECK(!r.set(invalid));invalid=b;invalid.slots[1].value[0]=NAN;
+    CHECK(!r.set(invalid));invalid=b;invalid.split=8;CHECK(!r.set(invalid));
+    Stream s;r.write(s);
+    Rack restored;CHECK(restored.restore(&s));Stream again;restored.write(again);CHECK(again.data==s.data);
+    CHECK(render(restored.board(),dry)==render(b,dry));
+    auto spare=s;spare.pos=0;spare.data.back()=7;
+    CHECK(!restored.restore(&spare));
+    auto grid=s;grid.pos=0;grid.data[6]=11; // 1.1 percent on an integer knob
+    CHECK(!restored.restore(&grid));
+    auto copy=s;copy.pos=0;copy.data[3]=INT32_MAX;
+    CHECK(!restored.restore(&copy)&&!restored.board().count);
+    s.data.pop_back();s.pos=0;CHECK(!restored.restore(&s));
+    CHECK(!restored.restore(static_cast<Stream*>(nullptr)));
+    for(int i=0;i<10;++i)CHECK(b.add(P::Tape,i%2==0));
+    CHECK(b.valid()&&!b.add(P::Moss,false));
+}
+void sound(){
+    auto input=wave();
+    auto green=render(one(P::Moss),input),yellow=render(one(P::Amber),input),tight=render(one(P::Razor),input);
+    CHECK(green!=yellow&&green!=tight&&yellow!=tight);
+    CHECK(amplitude(yellow,220)>amplitude(green,220)+.002);
+    CHECK(rms(render(one(P::Razor),wave(55)))<rms(render(one(P::Razor),wave(660)))*.65);
+    CHECK(rms(render(one(P::Gate),wave(110,.0001f)))<1.e-6);
+    CHECK(rms(render(one(P::Gate),input))>.16);
+    auto openGate=one(P::Gate);openGate.slots[0].value[3]=0;
+    CHECK(render(openGate,input)==input);
+    Rack linked;linked.prepare(sr);CHECK(linked.set(one(P::Gate)));
+    auto detector=input,quiet=wave(146,.0001f),original=quiet;
+    process(linked,detector,137,&quiet);CHECK(rms(quiet,sr/2)>.98*rms(original,sr/2));
+    CHECK(rms(render(one(P::Compressor),wave(110,.9f)),sr/2)<.39);
+    auto loud=wave(110,3.f);
+    auto post=one(P::Amber,true);post.slots[0].value[2]=18;
+    auto guarded=render(post,loud);
+    for(auto v:guarded)CHECK(std::abs(v)<1);
+    post.slots[0].enabled=false;
+    CHECK(render(post,loud)==loud&&render({},loud)==loud);
+    auto max=render(one(P::Limiter),wave(110,1.8f));
+    for(auto v:max)CHECK(std::abs(v)<.892f);
+    CHECK(render(one(P::Whammy),input,0)==input);
+    auto upper=render(one(P::Whammy),input),voices=render(one(P::Harmony),input),oct=render(one(P::Octave),input);
+    std::printf("Whammy 220 Hz %.4f, Twin 164.81 %.4f / 82.41 %.4f, Octave 55 %.4f\n",
+       amplitude(upper,220),amplitude(voices,164.81),amplitude(voices,82.41),amplitude(oct,55));
+    CHECK(amplitude(upper,220)>.16&&amplitude(upper,110)<.03);
+    CHECK(amplitude(voices,164.81)>.025&&amplitude(voices,82.41)>.012);
+    CHECK(amplitude(oct,55)>.08&&amplitude(oct,220)>.01);
+    Audio impulse(sr);impulse[0]=.5f;
+    auto tape=one(P::Tape);tape.slots[0].value={200,50,0,100};
+    Rack restored;restored.prepare(sr);CHECK(restored.set(tape));
+    Stream serialized;restored.write(serialized);
+    Audio pulse(128);pulse[0]=1;process(restored,pulse);
+    CHECK(restored.restore(&serialized));Audio silent(sr);process(restored,silent);
+    CHECK(rms(silent)==0);
+    auto echo=render(tape,impulse);
+    CHECK(echo[sr/5]>.2&&echo[2*sr/5]>.04&&echo[2*sr/5]<echo[sr/5]);
+    for(int i=0;i<sr/5-1;++i)CHECK(echo[i]==0);
+    auto hall=render(one(P::Hall),impulse),plate=render(one(P::Plate),impulse),shimmer=render(one(P::Shimmer),impulse);
+    CHECK(hall!=plate&&plate!=shimmer&&shimmer!=hall);
+    for(auto x:{&hall,&plate,&shimmer})CHECK(rms(*x,sr/3)>1.e-5&&rms(*x,1)<.05);
+    B path=one(P::Razor);CHECK(path.add(P::Gate,false));path.slots[1].value[0]=-25;
+    auto a=render(path,wave(330,.02f));CHECK(path.move(1,0,false));
+    CHECK(rms(a)>rms(render(path,wave(330,.02f)))*2);
+    // End state must not depend on host callback segmentation.
+    for(int t=0;t<P::types;t++){
+        B b=one(P::Type(t));
+        CHECK(render(b,input,1,32)==render(b,input,1,511));
+    }
+}
+void withEngine(){
+    auto signal=wave(146.83f,.1f);
+    auto renderRig=[&](B board){
+        auto left=signal;Audio right(sr);
+        rift::Engine e;e.prepare(sr);
+        const auto params=rift::preset(0);
+        Rack r;r.prepare(sr);CHECK(r.set(board));
+        audioThread=true;
+        for(int i=0;i<sr;i+=64){
+            r.pre(left.data()+i,nullptr,64);
+            e.process(left.data()+i,right.data()+i,64,params,true);
+            r.post(left.data()+i,right.data()+i,64);
+        }
+        audioThread=false;
+        for(int i=0;i<sr;++i)CHECK(std::isfinite(left[i])&&std::isfinite(right[i]));
+        return left;
+    };
+    B b=one(P::Moss);CHECK(b.add(P::Tape,true));
+    for(auto& slot:b.slots)slot.enabled=false;
+    const auto reference=renderRig({});
+    CHECK(reference==renderRig(b));
+    b.slots[0].enabled=b.slots[1].enabled=true;
+    CHECK(reference!=renderRig(b));
+    auto pre=one(P::Razor);auto post=one(P::Razor,true);
+    CHECK(renderRig(pre)!=renderRig(post));
+}
+void stress(){
+    Rack r;
+    for(int rate:{8000,44100,48000,96000,192000,384000}){
+        r.prepare(rate);
+        Audio x=wave(119,.3f,rate/10),y=wave(113,.1f,rate/10);
+        for(int i=0;i<P::types;++i){
+            auto board=one(P::Type(i),i%2);
+            for(int j=0;j<4;++j){
+                auto& slot=board.slots[0];
+                auto d=slot.model().controls[j];slot.value[j]=i%2?d.hi:d.lo;
+            }
+            x[0]=NAN;y[2]=INFINITY;CHECK(r.set(board));process(r,x,37,&y);
+            for(auto a:y)CHECK(std::isfinite(a)&&std::abs(a)<=16);
+        }
+    }
+    r.prepare(sr);
+    std::atomic<bool> stop{false};
+    std::thread editor([&]{
+        int i=0;
+        while(!stop){
+            B b;for(int j=0;j<5;++j)b.add(P::Type((i+j)%P::types),j>2);
+            CHECK(r.set(b));i=(i+1)%P::types;
+        }
+    });
+    Audio x=wave(80,.15f,2*sr);process(r,x,43);
+    stop=true;editor.join();
+    B full;for(int i=0;i<B::capacity;i++)full.add(P::Type(i),i>=6);
+    CHECK(r.set(full));
+    auto y=wave(91,.07f,2*sr);
+    auto start=std::chrono::steady_clock::now();
+    process(r,x,128,&y);
+    std::printf("12 effects, 2 s stereo at 48 kHz: %.3f s\n",
+           std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
+}
+}
+int main(){routing();sound();withEngine();stress();std::puts("Pedal rack tests passed");}
