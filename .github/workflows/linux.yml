@@ -56,6 +56,10 @@ jobs:
           build-out/sensitivity
           c++ -O2 -std=c++17 Tests/string_noise.cpp -o build-out/string_noise
           build-out/string_noise
+          c++ -O2 -std=c++17 Tests/monitoring.cpp -o build-out/monitoring
+          build-out/monitoring
+          c++ -O3 -std=c++17 -pthread Tests/tuner.cpp -o build-out/tuner
+          build-out/tuner
           xvfb-run -a bash Build/app-unix.sh host
           bash Build/app-unix.sh suite
           bash Build/linux-installer.sh

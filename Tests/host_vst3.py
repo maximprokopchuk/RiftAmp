@@ -49,3 +49,18 @@ assert abs(x.input_calibration_db-6)<.01
 x.power=False
 np.testing.assert_allclose(x(inputs,96000,buffer_size=64),inputs,atol=1.e-6)
 print("Calibration persistence and transparent bypass passed")
+
+# Recall a session in a fresh instance, including all controls added since 0.11.
+x.power=True
+x.channel='Lead'
+x.tight=8
+x.sensitivity=7.5
+x.string_noise=3
+y=load_plugin(os.path.abspath(os.getenv('RIFT_TEST_PLUGIN','build-out/linux/RIFT.vst3')))
+assert (y.tight, y.sensitivity, y.string_noise, y.input_calibration_db)==(5,5,5,0)
+y.raw_state=x.raw_state
+np.testing.assert_allclose([y.tight, y.sensitivity, y.string_noise, y.input_calibration_db],
+                           [8,7.5,3,6], atol=.011)
+assert y.channel=='Lead' and y.power and not y.drum_play
+assert y.drum_tempo==174 and y.drum_pattern=='Djent'
+print("Lead controls, calibration, routing and drums restored across instances")

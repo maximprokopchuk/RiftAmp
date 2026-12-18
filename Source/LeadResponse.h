@@ -45,6 +45,12 @@ public:
         reset.onClick=[this]{for(int i=first;i<rift::count;i++)setValue(i,spec[i].def);};
         lead.onClick=[this]{setValue(channel,2);refresh();};
     }
+    void applyTheme(const Theme& t){
+        accent=t.accent;
+        close.setColour(TextButton::buttonColourId,accent);
+        for(auto& c:controls)c.setColour(Slider::trackColourId,accent);
+        repaint();
+    }
     void open(){setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
     void refresh(){
         bool active=proc.read(channel)==2;

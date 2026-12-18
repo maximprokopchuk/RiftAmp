@@ -188,6 +188,10 @@ Click the preset name to open the list or use the arrows. Save any custom settin
 
 These examples use a synthesized guitar phrase with peak levels matched for comparison. On GitHub, choose **Download raw file** if the MP3 does not play inline.
 
+### Appearance · 0.12 preview
+
+Click the theme icon to the right of the preset. Choose **Lava**, **Glacier**, **Verdigris** or **Amethyst**. The project or standalone app remembers your choice. Themes leave audio unchanged.
+
 <a id="controls"></a>
 ## Controls and signal flow
 

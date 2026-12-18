@@ -62,6 +62,10 @@ public:
         };
     }
     ~CalibrationView() override{stopTimer();discard();}
+    void applyTheme(const Theme& t){
+        accent=t.accent;
+        action.setColour(TextButton::buttonColourId,accent);repaint();
+    }
     void open(){
         discard();setVisible(true);toFront(false);refresh();startTimerHz(15);
         if(isShowing())grabKeyboardFocus();

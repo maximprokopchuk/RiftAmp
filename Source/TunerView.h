@@ -2,24 +2,6 @@
 #include "Tuner.h"
 
 namespace rift {
-class TunerButton final : public juce::Button {
-public:
-    TunerButton():Button("Chromatic tuner"){
-        setComponentID("tune");setTitle("Open chromatic tuner");
-        setMouseCursor(juce::MouseCursor::PointingHandCursor);
-    }
-    void paintButton(juce::Graphics& g,bool hover,bool down)override{
-        const auto bounds=getLocalBounds().toFloat().reduced(.75f);
-        g.setColour(juce::Colour(down?0xff56361c:hover?0xff392a1e:0xff231e19));
-        g.fillRoundedRectangle(bounds,5.f);
-        g.setColour(juce::Colour(hover?0xffffa448:0xff72533a));
-        g.drawRoundedRectangle(bounds,5.f,1.f);
-        g.setColour(juce::Colour(0xffffb563));
-        g.setFont(juce::FontOptions(getWidth()*.285f,juce::Font::bold));
-        g.drawFittedText("TUNE",getLocalBounds(),juce::Justification::centred,1);
-    }
-};
-
 // The meter reads the dry guitar, before input trim, gate, transposition and drums.
 class TunerView final : public juce::Component,private juce::Timer {
     Tuner& tuner;
@@ -27,7 +9,7 @@ class TunerView final : public juce::Component,private juce::Timer {
     Tuner::Reading displayed{};
     uint32_t lastFrame=0;
     int misses=0;
-    const juce::Colour ivory{0xfff9ead4},muted{0xffbaac9c},ember{0xffffa448},line{0xff4b4036};
+    juce::Colour ivory{0xfff9ead4},muted{0xffbaac9c},ember{0xffffa448},line{0xff4b4036};
     juce::Rectangle<int> card()const{
         const int w=juce::jlimit(538,760,juce::roundToInt(getWidth()*.62f));
         return getLocalBounds().withSizeKeepingCentre(w,juce::roundToInt(w*.56f));
@@ -42,6 +24,12 @@ public:
         closeButton.setColour(juce::TextButton::textColourOffId,ivory);
         closeButton.onClick=[this]{hide();};
         addAndMakeVisible(closeButton);
+    }
+    void applyTheme(const Theme& theme){
+        ember=theme.accent;ivory=theme.text;line=theme.tint(0xff4b4036);
+        closeButton.setColour(juce::TextButton::buttonColourId,theme.tint(0xff352c24));
+        closeButton.setColour(juce::TextButton::textColourOffId,ivory);
+        repaint();
     }
     ~TunerView()override{stopTimer();tuner.enable(false);}
     void show(){

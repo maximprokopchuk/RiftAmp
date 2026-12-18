@@ -3,6 +3,7 @@
 #include "Drums.h"
 #include "Calibration.h"
 #include "Tuner.h"
+#include "Theme.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -24,6 +25,13 @@ public:
     AudioParameterInt *bpm,*kitVolume;
     AudioParameterBool* drumPlay;
     std::atomic<int> drumStep{-1};
+    std::atomic<int> skin{0};
+    const Theme& palette() const {return Theme::get(skin.load());}
+    void chooseSkin(int index){
+        if(!isPositiveAndBelow(index,Theme::count))return;
+        if(skin.exchange(index)!=index)
+            updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    }
     std::array<RangedAudioParameter*,rift::count> pars{};
     std::atomic<int> program{0};
     std::atomic<float> peaks[2]{};
@@ -113,6 +121,7 @@ public:
         stream.writeFloat(inputTrim->get());
         stream.writeInt(rift::count-legacyCount);
         for(int i=legacyCount;i<rift::count;i++)stream.writeFloat(pars[i]->getValue());
+        stream.writeInt(skin.load());
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -126,19 +135,22 @@ public:
         }
         // Original 0.9 sessions end after the amp parameters. Never autoplay on restore.
         *drumPlay=false;
-        if(stream.getNumBytesRemaining()>=12){
+        const bool hasDrums=stream.getNumBytesRemaining()>=12;
+        if(hasDrums){
             *beat=jlimit(0,numGrooves-1,stream.readInt());
             *bpm=jlimit(40,300,stream.readInt());*kitVolume=jlimit(0,100,stream.readInt());
         }else{*beat=0;*bpm=120;*kitVolume=38;}
         // 0.9 and 0.10/0.11 states have no trim. Never restore an audition.
         calibration.cancel();
-        const float db=stream.getNumBytesRemaining()>=4?stream.readFloat():0.f;
+        const float db=hasDrums&&stream.getNumBytesRemaining()>=4?stream.readFloat():0.f;
         *inputTrim=std::isfinite(db)&&db>=-12.f&&db<=9.f?db:0.f;
-        const int extras=stream.getNumBytesRemaining()>=4?stream.readInt():0;
+        const int extras=hasDrums&&stream.getNumBytesRemaining()>=4?stream.readInt():0;
         for(int i=legacyCount;i<rift::count;i++){
             const float norm=i-legacyCount<extras && stream.getNumBytesRemaining()>=4?stream.readFloat():-1.f;
             v[i]=(norm>=0&&norm<=1)?norm:pars[i]->convertTo0to1(spec[i].def);
         }
+        const int savedSkin=extras==rift::count-legacyCount&&stream.getNumBytesRemaining()>=4?stream.readInt():0;
+        skin=isPositiveAndBelow(savedSkin,Theme::count)?savedSkin:0;
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

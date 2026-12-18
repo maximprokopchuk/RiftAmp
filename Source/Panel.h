@@ -6,16 +6,97 @@
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
+class HeaderButton final : public juce::Button {
+public:
+    juce::Colour highlight{0xffffb563};
+    void applyTheme(const Theme& theme){highlight=theme.accent;repaint();}
+    explicit HeaderButton(const char* label):Button(label){
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+    void paintButton(juce::Graphics& g,bool hover,bool down)override{
+        const auto bounds=getLocalBounds().toFloat().reduced(.75f);
+        g.setColour(highlight.withAlpha(down?.3f:hover?.2f:.08f));
+        g.fillRoundedRectangle(bounds,5.f);
+        g.setColour(highlight.withAlpha(hover?1.f:.46f));
+        g.drawRoundedRectangle(bounds,5.f,1.f);
+        g.setColour(highlight);
+        g.setFont(juce::FontOptions(getHeight()*.43f,juce::Font::bold));
+        g.drawFittedText(getButtonText(),getLocalBounds(),juce::Justification::centred,1);
+    }
+};
+
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
-    TextButton calibrate{"CAL"};
+    HeaderButton calibrate{"CAL"};
     CalibrationView calibration;
     LeadResponse response{proc};
     TextButton responseButton{"RESPONSE"};
-    TunerButton tunerButton;
+    HeaderButton tunerButton{"TUNE"};
     TunerView tunerView{proc.tuner};
-    Image face;
+    Image originalFace,face;
+    class SkinButton final : public Button {
+    public:
+        SkinButton():Button("Choose visual theme"){
+            setComponentID("theme");
+            setMouseCursor(MouseCursor::PointingHandCursor);
+            setWantsKeyboardFocus(true);
+        }
+        Colour accent;
+        void paintButton(Graphics& g,bool over,bool pressed) override {
+            const bool focus=over||pressed||hasKeyboardFocus(false);
+            auto box=getLocalBounds().toFloat().reduced(1);
+            g.setColour(focus?accent.withAlpha(.17f):Colours::black.withAlpha(.38f));
+            g.fillRoundedRectangle(box,6);
+            g.setColour(accent.withAlpha(focus?1.f:.35f));
+            g.drawRoundedRectangle(box,6,1);
+            // Three inset swatches arranged like the slant of the RIFT mark.
+            float size=box.getHeight()*.50f;
+            for(int i=0;i<3;i++){
+                Path swatch;
+                swatch.addRoundedRectangle(box.getCentreX()+size*(i-1)*.38f-size*.13f,
+                                          box.getCentreY()-size*.5f,size*.26f,size,1.f);
+                g.setColour(accent.withAlpha(.38f+.31f*i));
+                g.fillPath(swatch,AffineTransform::shear(-.34f,0).translated(.34f*box.getCentreY(),0));
+            }
+        }
+    } skinButton;
+    TooltipWindow tooltips{this,550};
+    int shownSkin=-1;
+    Colour tinted(std::uint32_t argb)const{return proc.palette().tint(argb);}
+    void skinMenu(){
+        PopupMenu options;
+        options.addSectionHeader("Visual theme");
+        for(int i=0;i<Theme::count;i++){
+            const auto& t=Theme::get(i);
+            Image swatch(Image::ARGB,28,28,true);
+            Graphics brush(swatch);
+            brush.setColour(t.accent);brush.fillEllipse(3.f,3.f,22.f,22.f);
+            options.addItem(i+1,t.name,true,i==proc.skin.load(),swatch);
+        }
+        Component::SafePointer<Panel> safe(this);
+        options.showMenuAsync(PopupMenu::Options().withTargetComponent(&skinButton)
+                              .withMinimumWidth(166).withStandardItemHeight(32),
+                              [safe](int id){if(safe&&id>0)safe->setSkin(id-1);});
+    }
+    void refreshTheme(){
+        const int index=proc.skin.load();
+        if(index==shownSkin)return;
+        shownSkin=index;
+        const auto& t=Theme::get(index);
+        face=t.artwork(originalFace);
+        textCol=t.text;amber=t.accent;ink=t.background;dim=t.tint(0xffb7ab9b);
+        skinButton.accent=t.accent;
+        skinButton.setTitle("Choose visual theme, current theme "+String(t.name));
+        skinButton.setTooltip(skinButton.getTitle());
+        bar.applyTheme(t);
+        calibrate.applyTheme(t);
+        responseButton.setColour(TextButton::buttonColourId,t.tint(0xff262423));
+        responseButton.setColour(TextButton::textColourOffId,t.accent);
+        calibration.applyTheme(t);response.applyTheme(t);
+        tunerButton.applyTheme(t);tunerView.applyTheme(t);
+        repaint();
+    }
     int tab=1,hot=-1,drag=-1;
     float startNorm=0,displayLevel[2]{};
     Values shown{};
@@ -24,7 +105,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     std::vector<Control> dials;
     struct Switch {int id; Rect box;const char* name;};
     std::vector<Switch> switches;
-    const Colour textCol{0xfff9ead4},amber{0xffffa448},ink{0xff141313},coal{0xff262423},dim{0xffb7ab9b};
+    Colour textCol,amber,ink,dim;
     static constexpr int tabs[]={0,341,647,950,1236,1536};
     static constexpr float dx[]={216,402,586,770,955,1139,1325};
     static constexpr float dy[]={628,628,628,628,628,628,628};
@@ -44,16 +125,16 @@ class Panel final: public AudioProcessorEditor,private Timer {
     }
     void plate(Graphics& g,Rect b,float r=14.f){
         g.setColour(Colours::black.withAlpha(.5f));g.fillRoundedRectangle(b.translated(0,6),r);
-        g.setGradientFill(ColourGradient(Colour(0xff393634),0,b.getY(),Colour(0xff151414),0,b.getBottom(),false));
-        g.fillRoundedRectangle(b,r);g.setColour(Colour(0xff514942));g.drawRoundedRectangle(b,r,1.6f);
+        g.setGradientFill(ColourGradient(tinted(0xff393634),0,b.getY(),tinted(0xff151414),0,b.getBottom(),false));
+        g.fillRoundedRectangle(b,r);g.setColour(tinted(0xff514942));g.drawRoundedRectangle(b,r,1.6f);
     }
     void light(Graphics& g,float x,float y,bool lit,float radius=7){
-        g.setColour(Colour(0xff060606));g.fillEllipse(center(x,y,radius*2+5,radius*2+5));
+        g.setColour(tinted(0xff060606));g.fillEllipse(center(x,y,radius*2+5,radius*2+5));
         if(lit){
-            g.setGradientFill(ColourGradient(Colour(0xfffe7e0e),x,y,Colour(0x00ff4b01),x+radius*3,y,true));
+            g.setGradientFill(ColourGradient(tinted(0xfffe7e0e),x,y,tinted(0x00ff4b01),x+radius*3,y,true));
             g.fillEllipse(center(x,y,radius*6,radius*6));
         }
-        g.setColour(lit?Colour(0xffffd477):Colour(0xff503d2f));g.fillEllipse(center(x,y,2*radius,2*radius));
+        g.setColour(lit?tinted(0xffffd477):tinted(0xff503d2f));g.fillEllipse(center(x,y,2*radius,2*radius));
     }
     String reading(int id)const{
         auto& s=spec[id];
@@ -109,7 +190,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             if(c.id==output)b=center(1442,961,138,54);
             if(c.id==gate)b=center(658,961,146,54);
             if(c.id==input)b=center(296,961,135,54);
-            g.setColour(Colour(0xff191817));g.fillRoundedRectangle(b,6);
+            g.setColour(tinted(0xff191817));g.fillRoundedRectangle(b,6);
             label(g,b,reading(c.id),25,hot==c.id?amber:textCol,false,.015f);return;
         }
         if(c.id>=gain&&c.id<=master){rotate(g,c,angle[c.id-gain],54);}
@@ -124,7 +205,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             float k=proc.pars[c.id]->getValue();
             for(int a=0;a<15;a++){
                 float t=-2.35f+4.7f*a/14.f;
-                g.setColour(a<=k*14?amber:Colour(0xff6a6259));
+                g.setColour(a<=k*14?amber:tinted(0xff6a6259));
                 g.drawLine(x+(r+4)*std::sin(t),y-(r+4)*std::cos(t),x+(r+13)*std::sin(t),y-(r+13)*std::cos(t),3);
             }
             Graphics::ScopedSaveState save(g);
@@ -141,7 +222,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void controls(Graphics& g){
         if(tab==1){
             auto select=center(768,847,618,43);
-            g.setColour(Colour(0xff100f0e));g.fillRoundedRectangle(select,21);
+            g.setColour(tinted(0xff100f0e));g.fillRoundedRectangle(select,21);
             for(int i=0;i<3;i++){
                 float cx=559+i*209.f;
                 if(i==int(val(channel)))light(g,cx-74,847,true,6);
@@ -149,22 +230,22 @@ class Panel final: public AudioProcessorEditor,private Timer {
                 if(i) {g.setColour(dim);g.fillRect(cx-105,836.f,2.f,22.f);}
             }
         }else{
-            g.setGradientFill(ColourGradient(Colour(0xff302a26),768,450,Colour(0xff0a0909),100,890,true));
+            g.setGradientFill(ColourGradient(tinted(0xff302a26),768,450,tinted(0xff0a0909),100,890,true));
             g.fillRect(0,168,1536,738);
             if(tab==0||tab==4){
                 for(auto& sw:switches){
                     const float x=sw.box.getCentreX();
                     Rect b=center(x,538,1432.f/switches.size()-22,628);
                     plate(g,b,27);
-                    g.setColour(Colour(0xff0e0e0e));g.fillRoundedRectangle(b.reduced(12).withHeight(68),17);
+                    g.setColour(tinted(0xff0e0e0e));g.fillRoundedRectangle(b.reduced(12).withHeight(68),17);
                     label(g,center(x,269,300,55),sw.name,29,on(sw.id)?textCol:dim);
-                    g.setColour(on(sw.id)?amber:Colour(0xff68584a));g.fillRect(center(x,307,115,3));
+                    g.setColour(on(sw.id)?amber:tinted(0xff68584a));g.fillRect(center(x,307,115,3));
                     light(g,x,700,on(sw.id),9);
-                    g.setGradientFill(ColourGradient(Colour(0xffbdb3a8),x,730,Colour(0xff423f3b),x,822,false));
+                    g.setGradientFill(ColourGradient(tinted(0xffbdb3a8),x,730,tinted(0xff423f3b),x,822,false));
                     g.fillEllipse(center(x,777,88,88));g.setColour(ink);g.fillEllipse(center(x,777,70,70));
-                    g.setGradientFill(ColourGradient(Colour(0xfffaf0df),x,740,Colour(0xff746c64),x,810,false));
+                    g.setGradientFill(ColourGradient(tinted(0xfffaf0df),x,740,tinted(0xff746c64),x,810,false));
                     g.fillEllipse(center(x,777,61,61));
-                    g.setColour(Colour(0xff655c54));g.drawEllipse(center(x,777,48,48),2);
+                    g.setColour(tinted(0xff655c54));g.drawEllipse(center(x,777,48,48),2);
                 }
             }else{
                 plate(g,{70,214,1396,650},20);
@@ -174,7 +255,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
                 if(tab==3){
                     for(int j=-4;j<=4;j++){
                         float y=550.f-j*51.f;
-                        g.setColour(j==0?Colour(0xffb28660):Colour(0xff4e4945));g.drawLine(130,y,1406,y,1);
+                        g.setColour(j==0?tinted(0xffb28660):tinted(0xff4e4945));g.drawLine(130,y,1406,y,1);
                         label(g,center(103,y,52,36),String(j*3),18,dim);
                     }
                 }else drawCab(g);
@@ -185,18 +266,18 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void drawCab(Graphics& g){
         const int cab=int(val(cabType));
         Rect box(125,261,615,490);plate(g,box,22);
-        g.setColour(Colour(0xff100f0f));g.fillRoundedRectangle(box.reduced(16),12);
+        g.setColour(tinted(0xff100f0f));g.fillRoundedRectangle(box.reduced(16),12);
         for(int j=0;j<(cab==2?2:4);j++){
             float x=432+(j%2?135:-135),y=cab==2?507.f:506+(j<2?-112:112);
             float r=cab==2?122:102;
-            g.setGradientFill(ColourGradient(Colour(0xff090909),x,y,Colour(cab==1?0xff594939:0xff3d3b39),x+r,y,true));
+            g.setGradientFill(ColourGradient(tinted(0xff090909),x,y,tinted(cab==1?0xff594939:0xff3d3b39),x+r,y,true));
             g.fillEllipse(center(x,y,2*r,2*r));
             for(int n=0;n<6;n++){
-                g.setColour(Colour(0xff171513));g.drawEllipse(center(x,y,2*(r-5*n),2*(r-5*n)),3);
+                g.setColour(tinted(0xff171513));g.drawEllipse(center(x,y,2*(r-5*n),2*(r-5*n)),3);
             }
             g.setColour(ink);g.fillEllipse(center(x,y,77,77));
         }
-        g.setColour(Colour(0x88000000));
+        g.setColour(tinted(0x88000000));
         for(int j=0;j<82;j++)g.drawLine(146,282+j*5.5f,720,282+j*5.5f,2);
         for(int j=0;j<104;j++)g.drawLine(149+j*5.5f,282,149+j*5.5f,730,2);
         g.drawImage(face,348,287,166,43,529,304,475,109);
@@ -206,16 +287,16 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void meter(Graphics& g){
         for(int c=0;c<2;c++){
             float y=c==0?33.f:58.f;
-            g.setColour(Colour(0xff090a08));g.fillRect(1177.f,y-10,242.f,20.f);
+            g.setColour(tinted(0xff090a08));g.fillRect(1177.f,y-10,242.f,20.f);
             for(int k=0;k<17;k++){
                 bool lit=displayLevel[c]>-57+k*3.5f;
-                Colour col=k>15?Colour(0xffff7042):k>=13?Colour(0xffe6c459):Colour(0xff9fdf48);
-                g.setColour(lit?col:Colour(0xff292923));g.fillRect(1181.f+k*14.f,y-5,11.f,10.f);
+                Colour col=k>15?Colour(0xffff7042):k>=13?Colour(0xffe6c459):(shownSkin==0?Colour(0xff9fdf48):amber);
+                g.setColour(lit?col:tinted(0xff292923));g.fillRect(1181.f+k*14.f,y-5,11.f,10.f);
             }
         }
     }
     void timerCallback()override{
-        bar.animate();
+        refreshTheme();bar.animate();
         bool refresh=false,moved=false;
         for(int i=0;i<rift::count;i++)if(shown[i]!=val(i)){shown[i]=val(i);refresh=true;}
         if(proc.getCurrentProgram()!=previousProgram){refresh=true;previousProgram=proc.getCurrentProgram();}
@@ -249,20 +330,20 @@ public:
         addAndMakeVisible(bar);
         calibrate.setComponentID("cal");
         calibrate.setTitle("Calibrate guitar input");
-        calibrate.setColour(TextButton::buttonColourId,coal);
-        calibrate.setColour(TextButton::textColourOffId,amber);
         calibrate.onClick=[this]{calibration.open();};
         addAndMakeVisible(calibrate);
         addChildComponent(calibration);
-        responseButton.setColour(TextButton::buttonColourId,coal);
-        responseButton.setColour(TextButton::textColourOffId,amber);
         responseButton.setTitle("Adjust Lead response");
         responseButton.onClick=[this]{response.open();};
         addAndMakeVisible(responseButton);
         addChildComponent(response);
+        tunerButton.setComponentID("tune");tunerButton.setTitle("Open chromatic tuner");
         addAndMakeVisible(tunerButton);addChildComponent(tunerView);
         tunerButton.onClick=[this]{tunerView.show();};
-        face=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
+        addAndMakeVisible(skinButton);
+        skinButton.onClick=[this]{skinMenu();};
+        originalFace=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
+        refreshTheme();
         layoutControls();
         setOpaque(true);setResizable(true,false);setResizeLimits(720,525,1536,1120);
         if(auto* con=getConstrainer())con->setFixedAspectRatio(1536./1120.);
@@ -278,7 +359,9 @@ public:
         response.setBounds(getLocalBounds());
         tunerButton.setBounds((Rect(389,23,71,48)*scale()).toNearestInt());
         tunerView.setBounds(getLocalBounds());
+        skinButton.setBounds((Rect(1074,20,65,52)*scale()).toNearestInt());
     }
+    void setSkin(int index){proc.chooseSkin(index);refreshTheme();}
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
@@ -288,17 +371,17 @@ public:
         if(area.getY()<94){
             meter(g);
             auto display=center(768,47,471,50);
-            g.setColour(Colour(0xff0e0d0c));g.fillRoundedRectangle(display,8);
+            g.setColour(tinted(0xff0e0d0c));g.fillRoundedRectangle(display,8);
             int i=proc.getCurrentProgram();
             label(g,display,String(i+1).paddedLeft('0',2)+"   "+String(presets[i]).toUpperCase(),30,textCol,false,.06f);
             if(!on(power)){
-                g.setColour(Colour(0xdd161514));g.fillRect(1446,2,86,89);
+                g.setColour(tinted(0xdd161514));g.fillRect(1446,2,86,89);
                 label(g,center(1489,46,87,54),"OFF",21,dim);
             }
         }
         if(area.getBottom()<=94)return;
         if(tab!=1){
-            g.setColour(Colour(0xff1a1715));g.fillRect(342,151,304,17);
+            g.setColour(tinted(0xff1a1715));g.fillRect(342,151,304,17);
             float x=(tabs[tab]+tabs[tab+1])*.5f;
             for(int i=9;i>=1;i--){
                 g.setColour(amber.withAlpha(.12f));g.fillRoundedRectangle(center(x,163,246.f+i*2,i*1.6f),3);

@@ -22,13 +22,59 @@ int main(){
     p.setCurrentProgram(0);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     auto& view=static_cast<rift::Panel&>(*editor);
-    for(int tab=0;tab<5;tab++){
-        view.setTab(tab);
-        auto im=view.createComponentSnapshot(view.getLocalBounds());
-        juce::File save=juce::File::getCurrentWorkingDirectory().getChildFile("build-out/screen"+juce::String(tab)+".png");
-        juce::FileOutputStream stream(save);stream.setPosition(0);stream.truncate();
-        CHECK(juce::PNGImageFormat().writeImageToStream(im,stream));
+    auto* button=view.findChildWithID("theme");
+    CHECK(button&&button->isVisible()&&p.skin.load()==0);
+    juce::AudioBuffer<float> referenceAudio(2,512);
+    for(int i=0;i<rift::Theme::count;i++){
+        view.setSkin(i);
+        CHECK(p.skin.load()==i&&button->getTitle().contains(p.palette().name));
+        juce::MemoryBlock state;
+        p.getStateInformation(state);
+        p.setCurrentProgram(1);
+        CHECK(p.skin.load()==i);
+        p.chooseSkin((i+1)%rift::Theme::count);
+        p.setStateInformation(state.getData(),int(state.getSize()));
+        CHECK(p.skin.load()==i&&p.getCurrentProgram()==0);
+        // The themed editor stays detached from the audio path.
+        p.prepareToPlay(48000,512);
+        data.clear();data.setSample(0,12,.2f);data.setSample(1,63,-.15f);
+        p.processBlock(data,midi);
+        if(i==0)referenceAudio.makeCopyOf(data);
+        for(int ch=0;ch<2;ch++)for(int k=0;k<512;k++)
+            CHECK(data.getSample(ch,k)==referenceAudio.getSample(ch,k));
+        for(int tab=0;tab<5;tab++){
+            view.setTab(tab);
+            auto im=view.createComponentSnapshot(view.getLocalBounds());
+            auto prefix=i==0?juce::String("screen"):juce::String(p.palette().name)+"-";
+            juce::File save=juce::File::getCurrentWorkingDirectory().getChildFile("build-out/"+prefix+juce::String(tab)+".png");
+            juce::FileOutputStream stream(save);stream.setPosition(0);stream.truncate();
+            CHECK(juce::PNGImageFormat().writeImageToStream(im,stream));
+        }
     }
+    p.chooseSkin(-1);
+    CHECK(p.skin.load()==rift::Theme::count-1);
+    juce::MemoryBlock dataBlock;
+    *p.beat=2;
+    p.getStateInformation(dataBlock);
+    const int size=int(dataBlock.getSize());
+    constexpr int ampBytes=8+4*rift::Processor::legacyCount;
+    const int skinOffset=size-4;
+    CHECK(size>=skinOffset+4);
+    for(int n=ampBytes;n<skinOffset+4;n++){
+        p.chooseSkin(2);
+        p.setStateInformation(dataBlock.getData(),n);
+        CHECK(p.skin.load()==0);
+        CHECK(p.beat->getIndex()==(n>=ampBytes+12?2:0));
+    }
+    p.chooseSkin(2);
+    std::memset(static_cast<char*>(dataBlock.getData())+skinOffset,0xff,4);
+    p.setStateInformation(dataBlock.getData(),size);
+    CHECK(p.skin.load()==0);
+    view.setSkin(0);
+    view.setSize(720,525);
+    CHECK(button->getWidth()>=28 && button->getHeight()>=23);
+    std::cout<<"Program changes, audio, project restore and all 20 theme renders OK\n";
+    view.setSize(990,722);view.setTab(1);p.setCurrentProgram(0);
     auto* response=dynamic_cast<rift::LeadResponse*>(view.findChildWithID("response"));
     CHECK(response!=nullptr);
     response->open();
@@ -103,6 +149,7 @@ int main(){
     for(auto* proc:{&p,&reference}){
         proc->prepareToPlay(48000,512);
         proc->setCurrentProgram(5);
+        *proc->beat=0;*proc->bpm=120; // Reset the earlier state-restore fixture.
         *proc->drumPlay=true;
         *proc->kitVolume=87;
     }
