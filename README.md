@@ -4,17 +4,17 @@
 
 [Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.15.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-RIFT 0.14.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
+RIFT 0.15.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have five amp models, three channels per model, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
-## Amp models in the development branch
+## New in 0.15 · Five amp models
 
-The [0.14 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1) predates the four new models. In a build of this branch, select a preset first, then open **Amp / NAM → Amp model**. Choose a head to hear it with the same cabinet, pedals and channel. The button at the bottom of the window now shows its name. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
+Select a preset first, then open **Amp / NAM → Amp model**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp / NAM** in the bottom bar. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
 
 ![Five native amp choices in the Amp and NAM window](docs/screens/rig/amp-models.png)
 
@@ -26,7 +26,7 @@ The [0.14 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.
 | Forge 51 | Peavey 5150 | Select Lead on a low-tuned guitar. Adjust Depth for the weight of the palm mute. |
 | Summit C | Mesa/Boogie Mark IIC+ | Start with Bass at 3. Bass, Mid and Treble feed the clipping stages before a fixed five-band contour. |
 
-These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while older sessions and the nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp.
+These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while older sessions and the nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.14](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1)
 
 ## What’s new in 0.14
 
@@ -38,7 +38,7 @@ These are independently designed sounds. The references describe tonal goals onl
 
 **Amp / NAM → Browse tones** opens the TONE3000 catalog. Enter only the **Publishable Key** from [TONE3000 settings](https://www.tone3000.com/settings) in RIFT, select **Connect** and confirm the code on the [activation page](https://www.tone3000.com/activate). Select a model and turn the volume down before choosing **Load model**. The built-in amp and local files work offline without an account.
 
-**Online models are session previews.** A project saved with an online model reopens with the built-in amp. To preserve the sound, print the processed track or use a local file whose license permits embedding. [Instructions and screenshots](docs/TONE3000.md) · [Ironclad and Guitarix comparison](docs/IRONCLAD.md) · [Rollback to 0.13](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1)
+**Online models are session previews.** A project saved with an online model reopens with the built-in amp. To preserve the sound, print the processed track or use a local file whose license permits embedding. [Instructions and screenshots](docs/TONE3000.md) · [Ironclad and Guitarix comparison](docs/IRONCLAD.md)
 
 ## What’s new in 0.13
 
@@ -91,28 +91,28 @@ For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.15.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.14.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.14.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.14.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.15.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.15.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.15.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
