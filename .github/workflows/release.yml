@@ -1,0 +1,97 @@
+name: Attach verified installers to the RIFT beta draft
+on:
+  workflow_dispatch:
+    inputs:
+      mac_run:
+        description: Successful macOS run ID
+        required: true
+        type: string
+      windows_run:
+        description: Successful Windows run ID
+        required: true
+        type: string
+      linux_run:
+        description: Successful Linux run ID
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+concurrency: rift-beta-draft
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TAG: v0.9.0-beta.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require matching main builds and an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_ID: ${{ inputs.mac_run }}
+          WIN_ID: ${{ inputs.windows_run }}
+          LINUX_ID: ${{ inputs.linux_run }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = true
+          check_build() {
+            [[ "$1" =~ ^[0-9]+$ ]]
+            data="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1")"
+            jq -e --arg path ".github/workflows/$2.yml" --arg repo "$GITHUB_REPOSITORY" '
+              .path == $path and .conclusion == "success" and .head_branch == "main" and
+              .head_repository.full_name == $repo and .event == "workflow_dispatch"
+            ' <<<"$data"
+            sha="$(jq -r .head_sha <<<"$data")"
+            git merge-base --is-ancestor "$sha" HEAD
+            git diff --exit-code "$sha" HEAD -- Assets Source Build/Config.h
+          }
+          check_build "$MAC_ID" mac
+          check_build "$WIN_ID" windows
+          check_build "$LINUX_ID" linux
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.mac_run }}
+          name: RIFT-mac
+          path: mac
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.windows_run }}
+          name: RIFT-win
+          path: win
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.linux_run }}
+          name: RIFT-linux
+          path: linux
+      - name: Bundle matching source and compute checksums
+        run: |
+          set -euo pipefail
+          grep -F 'AU VALIDATION SUCCEEDED' mac/auval.txt
+          mkdir stage
+          cp mac/RIFT-0.9.0-{macOS.pkg,AU-macOS.zip,VST3-macOS.zip} stage/
+          cp win/RIFT-0.9.0-Windows-x64.exe stage/
+          cp linux/RIFT-0.9.0-Linux-{amd64.deb,x86_64.rpm,x86_64.tar.gz} stage/
+          cp INSTALL-RU.txt stage/
+          bash Build/fetch-juce.sh
+          git archive --prefix=RiftAmp/ -o stage/RIFT-0.9.0-sources.zip HEAD
+          zip -q -0 stage/RIFT-0.9.0-sources.zip juce-8.0.10.tar.gz
+          cd stage
+          for asset in *; do test -s "$asset"; done
+          for archive in *.zip; do unzip -tq "$archive"; done
+          sha256sum * >SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          sha256sum *
+      - name: Upload to draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = true
+          gh release upload "$TAG" stage/* --clobber
