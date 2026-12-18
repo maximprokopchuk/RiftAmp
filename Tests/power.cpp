@@ -21,11 +21,11 @@ struct Bypass : ExternalPath{
     float cabinetSignal(float x,int,float,float)noexcept override{return .4f*x;}
 };
 Block render(int sr,int head,int quality,const PowerSettings& settings,float blend=3.2f,
-             int model=2,ExternalPath* path=nullptr,bool stock=false){
+             int model=2,ExternalPath* path=nullptr,bool stock=false,int originalCab=0){
     Engine engine;engine.prepare(sr);engine.setHead(head);engine.setQuality(quality);
     if(!stock)engine.setPower(settings);
     engine.setRoute({},path,.5f);
-    auto v=preset(0);
+    auto v=preset(0);v[cabType]=originalCab;
     v[gate]=-90;v[channel]=float(model);v[mic]=blend;v[output]=-15;
     auto b=inputBlock(float(sr));engine.process(b.data(),nullptr,int(b.size()),v);
     for(auto x:b)assert(std::abs(x)<.98f && std::isfinite(x));
@@ -58,19 +58,22 @@ void knobs(){
     }
 }
 void checkCabinet(){
-    std::array<Block,4> voices;
-    for(int v=0;v<4;++v){
-        PowerSettings p;p.voice=v;
-        voices[v]=render(48000,1,2,p);
+    std::array<Block,6> voices;
+    for(int v=0;v<6;++v){
+        auto run=[v](const PowerSettings& settings,float blend=3.2f){
+            return render(48000,1,2,settings,blend,2,nullptr,false,v<3?v:0);
+        };
+        PowerSettings p;p.voice=v<3?0:v-2;
+        voices[v]=run(p);
         for(int j=0;j<v;++j)different(voices[j],voices[v]);
         for(int r=0;r<2;++r){
-            auto start=render(48000,1,2,p,r?10:0);
-            auto clean=render(48000,1,2,p,r?0:10);
+            auto start=run(p,r?10:0);
+            auto clean=run(p,r?0:10);
             for(auto change:{r?&PowerSettings::ribbonPosition:&PowerSettings::dynamicPosition,
                              r?&PowerSettings::ribbonDistance:&PowerSettings::dynamicDistance}){
                 auto moved=p;moved.*change=40;
-                different(start,render(48000,1,2,moved,r?10:0));
-                auto muted=render(48000,1,2,moved,r?0:10);
+                different(start,run(moved,r?10:0));
+                auto muted=run(moved,r?0:10);
                 for(std::size_t k=0;k<muted.size();++k)assert(std::abs(clean[k]-muted[k])<1e-5f);
             }
         }
@@ -82,6 +85,30 @@ void checkCabinet(){
     external.hasModel=false;external.hasCab=true;
     nonDefault={};nonDefault.voice=1;nonDefault.dynamicDistance=26;
     assert(render(48000,3,2,{},3,2,&external)==render(48000,3,2,nonDefault,3,2,&external));
+}
+void propagation(){
+    // An extra 34.3 cm of travel should add 1 ms at 343 m/s.
+    constexpr int n=512;
+    std::vector<float> base[12],out(n);
+    for(auto& c:base){c.resize(n);c[0]=1;}
+    for(bool ribbon:{false,true}){
+        auto impulse=[&](float position,float cm){
+            MicPair pair;pair.prepare(n);
+            PowerSettings p;
+            (ribbon?p.ribbonDistance:p.dynamicDistance)=cm;
+            (ribbon?p.ribbonPosition:p.dynamicPosition)=position;
+            pair.update(p,0,ribbon?10:0,48000,n,base,out);
+            return out;
+        };
+        auto far=impulse(50,36.3f);
+        assert(std::max_element(far.begin(),far.end())==far.begin()+48);
+        auto high=[](const std::vector<float>& fir){
+            float nyquist=0;
+            for(int i=0;i<int(fir.size());i++)nyquist+=i%2?-fir[i]:fir[i];
+            return std::abs(nyquist);
+        };
+        assert(high(impulse(0,2))>high(impulse(100,2)));
+    }
 }
 void stress(){
     PowerSettings bad;
@@ -106,6 +133,6 @@ void stress(){
 }
 int main(){
     knobs();puts("Five heads, three channels and four tube families OK");
-    checkCabinet();puts("Six cabinets, two independent mics and external bypass OK");
+    propagation();checkCabinet();puts("Six cabinets, two independent mics and external bypass OK");
     stress();puts("8 to 384 kHz, rapid changes, invalid parameters and bypass OK");
 }
