@@ -25,10 +25,20 @@ jobs:
           for item in Components/RIFT.component VST3/RIFT.vst3; do
             path="/Library/Audio/Plug-Ins/$item"
             codesign --verify --strict --verbose=2 "$path"
-            lipo -verify_arch arm64 x86_64 "$path/Contents/MacOS/RIFT"
+            lipo "$path/Contents/MacOS/RIFT" -verify_arch arm64 x86_64
           done
-          auval -v aufx Rft1 RftA | tee build-native/auval.txt
+          set -o pipefail
+          auval -v aufx Rft1 RftA 2>&1 | tee build-native/auval.txt
           grep -q 'AU VALIDATION SUCCEEDED' build-native/auval.txt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Process mono and stereo audio through installed VST3
+        env:
+          RIFT_TEST_PLUGIN: /Library/Audio/Plug-Ins/VST3/RIFT.vst3
+        run: |
+          python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
+          python Tests/host_vst3.py
       - name: Archive Mac files
         if: always()
         run: |

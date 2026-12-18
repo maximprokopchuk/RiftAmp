@@ -1,6 +1,6 @@
 from pedalboard import load_plugin
 import os, numpy as np
-x=load_plugin(os.path.abspath('build-out/linux/RIFT.vst3'))
+x=load_plugin(os.path.abspath(os.getenv('RIFT_TEST_PLUGIN','build-out/linux/RIFT.vst3')))
 print(x, len(x.parameters),'reported parameters',flush=True)
 assert x.channel=='Lead' and x.power and len(x.parameters)>=52
 for rate in (44100,48000,96000):
