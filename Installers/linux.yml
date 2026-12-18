@@ -1,0 +1,41 @@
+name: rift-vst3
+arch: amd64
+platform: linux
+version: 0.9.0
+release: 1
+maintainer: "Rift Audio"
+description: "RIFT guitar amplifier, speaker cabinets and stereo effects for VST3 hosts"
+homepage: "https://github.com/maximprokopchuk/RiftAmp"
+license: AGPL-3.0-only
+section: sound
+priority: optional
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.31)
+      - libstdc++6 (>= 9)
+      - libgcc-s1
+      - libfontconfig1
+      - libfreetype6
+      - libx11-6
+      - libxext6
+  rpm:
+    depends:
+      - glibc >= 2.31
+      - libstdc++
+      - libgcc
+      - fontconfig
+      - freetype
+      - libX11
+      - libXext
+contents:
+  - src: build-out/linux-release/RIFT.vst3/Contents/x86_64-linux/RIFT.so
+    dst: /usr/lib/vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/rift-vst3/LICENSE
+  - src: INSTALL-RU.txt
+    dst: /usr/share/doc/rift-vst3/INSTALL-RU.txt
+  - src: Licences/*
+    dst: /usr/share/doc/rift-vst3/Licences/

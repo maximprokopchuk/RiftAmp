@@ -1,0 +1,23 @@
+#!/bin/sh
+# Per-user install for x86_64 Linux. No root privileges required.
+set -eu
+cd "$(dirname "$0")"
+if [ "$(uname -m)" != x86_64 ] || [ "$(uname -s)" != Linux ]; then
+  echo 'RIFT requires Linux on x86_64.' >&2
+  exit 1
+fi
+lib=Contents/x86_64-linux/RIFT.so
+path="${HOME:?}/.vst3/RIFT.vst3"
+if [ -e "$path" ]; then
+  echo "Already installed at $path. Move the old copy before reinstalling." >&2
+  exit 1
+fi
+if [ -e /usr/lib/vst3/RIFT.vst3 ]; then
+  echo 'A system-wide RIFT is already installed. Keep just one copy.' >&2
+  exit 1
+fi
+test -s "RIFT.vst3/$lib"
+mkdir -p "$HOME/.vst3"
+mkdir "$path"
+install -D -m 755 "RIFT.vst3/$lib" "$path/$lib"
+echo "Installed $path. Restart your DAW and scan VST3 plug-ins."

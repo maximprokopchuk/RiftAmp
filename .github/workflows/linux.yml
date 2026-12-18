@@ -1,0 +1,42 @@
+name: Build and verify Linux VST3 packages
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash Build/fetch-juce.sh
+      - run: bash Build/linux-deps.sh
+      - name: Build and pack
+        run: |
+          export PATH="$PWD/../cross/bin:/usr/lib/llvm-18/bin:$PATH"
+          clang++ --version
+          ld.lld --version
+          bash Build/linux-release.sh
+          bash Build/linux-installer.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install DEB and run the installed VST3
+        env:
+          RIFT_TEST_PLUGIN: /usr/lib/vst3/RIFT.vst3
+        run: |
+          sudo dpkg -i build-out/installers/*.deb
+          python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
+          python Tests/host_vst3.py
+          sudo dpkg -r rift-vst3
+          test ! -e /usr/lib/vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so
+      - name: Test per-user installation
+        run: |
+          mkdir -p build-out/verify/home
+          tar xzf build-out/installers/*.tar.gz -C build-out/verify
+          HOME="$PWD/build-out/verify/home" bash build-out/verify/RIFT/install.sh
+          cmp build-out/verify/home/.vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so build-out/linux-release/RIFT.vst3/Contents/x86_64-linux/RIFT.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RIFT-linux
+          path: build-out/installers/*
+          if-no-files-found: error
