@@ -8,7 +8,14 @@ using namespace rift;
 
 // Spot-check the actual engine path separately from measuring preamp gain.
 inline void checkControl(ID control){
-    for(int p=0;p<numPresets;++p)assert(preset(p)[control]==5.f);
+    static_assert(numPresets>=9);
+    for(int p=0;p<8;++p){
+        assert(preset(p)[control]==5.f);
+        assert(preset(p)[impact]==0.f);
+    }
+    const auto ironclad=preset(8);
+    assert(ironclad[tightness]==8.6f && ironclad[sensitivity]==7.5f);
+    assert(ironclad[stringNoise]==6.6f && ironclad[impact]==5.f);
     auto render=[&](int model,float amount,bool active){
         auto v=preset(0);
         v[channel]=float(model);v[control]=amount;v[power]=active?1.f:0.f;

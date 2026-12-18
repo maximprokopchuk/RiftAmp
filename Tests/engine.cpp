@@ -37,7 +37,7 @@ int main(int argc,char** argv){
             rms=std::sqrt(rms/(sr/3));assert(rms>.001 && rms<.65);
             if(sr==48000)std::cout<<presets[p]<<" RMS "<<20*log10(rms)<<" peak "<<20*std::log10(peak)<<std::endl;
         }
-        std::cout<<sr<<" Hz: 8/8 ok\n";
+        std::cout<<sr<<" Hz: "<<numPresets<<"/"<<numPresets<<" ok\n";
     }
     auto settings=preset(0);
     float x[512]{},r[512]{};
