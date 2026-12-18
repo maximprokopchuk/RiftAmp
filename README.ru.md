@@ -2,9 +2,9 @@
 
 [English](README.md) · **Русский**
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
-**RIFT 0.10.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
+**RIFT 0.11.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
 
 RIFT обрабатывает гитару в реальном времени и работает с уже записанной чистой дорожкой. Внутри три канала усилителя, три кабинета, четыре педали перед усилителем, девятиполосный эквалайзер и три стереоэффекта. Усилитель открывается с пресетом **01 Tectonic Rhythm**.
 
@@ -12,30 +12,37 @@ RIFT обрабатывает гитару в реальном времени и
 
 *Снимки в руководстве сделаны в приложении и в редакторе плагина на тестовой системе Linux. Рамка окна и меню самой DAW могут выглядеть иначе.*
 
+## Что изменилось в 0.11
+
+- Начни с **01 Tectonic Rhythm**. На канале Lead низ стал собраннее перед перегрузом, тихие ноты получили больше усиления, а шорох струн стал тише. Гейт и каналы Clean и Crunch остались прежними.
+- В драм-машине теперь звучат записи акустической установки. Включи **Double Kick**, чтобы услышать колокол райда, или **Breakdown** для акцентов чайны.
+
+**Обновляешь старый проект?** Если нужно сохранить точное звучание канала Lead или барабанов, сначала экспортируй эти партии в аудио. Обновление заменит предыдущие плагины RIFT. [Установщик 0.10](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1) остаётся доступен.
+
 ## Установка
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
 
 | Система | Файл | Что установится |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.10.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.10.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-amd64.deb) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.11.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
+| Windows 10 или 11, x64 | [RIFT-0.11.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-amd64.deb) | Приложение и системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
 
 > **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
 <details>
 <summary>Как проверить установщик перед запуском</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
 
 | Система | Команда |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.10.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.10.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.10.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.11.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.11.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.11.0-Linux-*` |
 
 Сравни все 64 символа полученной суммы со строкой своего файла. Регистр букв не важен. Если суммы отличаются, не запускай установщик.
 
@@ -121,7 +128,7 @@ RIFT обрабатывает гитару в реальном времени и
 | Funk Rock | 110 | Динамика и ритмическая точность |
 | Click | 120 | Метроном с акцентом на первую долю |
 
-Биты зациклены на двух тактах 4/4. Звук синтезируется внутри RIFT. При смене гитарного пресета сохраняются ритм, темп и громкость. Барабаны подмешиваются к общему выходу после обработки гитары. Регулятор **Output** меняет уровень гитары. Общая кнопка питания RIFT останавливает и обработку, и звук ударных.
+Биты зациклены на двух тактах 4/4. В комплекте 34 стереосемпла установки Tama Superstar Ларса Мульйорда. Удары чередуются. В наборе две бочки, закрытый и открытый хэт, райд с колоколом, крэши и чайна. [Авторы MuldjordKit и лицензия CC BY 4.0](Licences/MuldjordKit.txt). При смене гитарного пресета сохраняются ритм, темп и громкость. Барабаны подмешиваются к общему выходу после обработки гитары. Регулятор **Output** меняет уровень гитары. Общая кнопка питания RIFT останавливает и обработку, и звук ударных.
 
 **В DAW** ритм запускается вручную и идёт в собственном темпе без привязки к транспорту проекта. Если хост при остановке приостанавливает обработку, включи мониторинг дорожки. Перед экспортом одной гитары нажми **STOP**. Плагин сохраняет настройки с проектом и открывается с остановленными барабанами.
 

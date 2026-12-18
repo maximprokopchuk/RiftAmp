@@ -2,38 +2,45 @@
 
 **English** · [Русский](README.ru.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-RIFT 0.10.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
+RIFT 0.11.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
+## What changed in 0.11
+
+- Start with **01 Tectonic Rhythm**. The Lead channel tightens the low end before distortion, brings out quiet notes and reduces string rub. The gate, Clean and Crunch channels are unchanged.
+- Try **Double Kick** for the ride bell and **Breakdown** for China accents. The drum machine now uses a sampled acoustic kit.
+
+**Updating an existing project?** Bounce any parts that need the exact previous Lead or drum sound before installing. The update replaces the previous RIFT plug-ins. The [0.10 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1) remains available.
+
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.10.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.10.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.10.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.11.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.11.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.11.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
@@ -119,7 +126,7 @@ Use the **DRUMS** strip below any tab. Select a pattern, click **PLAY** and use 
 | Funk Rock | 110 | Dynamics and rhythmic precision |
 | Click | 120 | Metronome with a downbeat accent |
 
-Patterns loop over two bars of 4/4. The 0.10.0 beta synthesizes the kit internally. Guitar preset changes keep the groove, tempo and drum level intact. Drums are mixed into the main output after the guitar effects. **Output** controls the guitar. The power switch bypasses the guitar chain and silences the drums.
+Patterns loop over two bars of 4/4. RIFT plays 34 stereo samples from Lars Muldjord’s Tama Superstar kit, with alternating strikes, two kick drums, open and closed hi-hats, ride, bell, crashes and China. The samples are bundled with the app and plug-ins. [MuldjordKit credits and CC BY 4.0 licence](Licences/MuldjordKit.txt). Guitar preset changes keep the groove, tempo and drum level intact. Drums are mixed into the main output after the guitar effects. **Output** controls the guitar. The power switch bypasses the guitar chain and silences the drums.
 
 **In a DAW**, the sequencer runs at its own tempo and starts manually. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
 
