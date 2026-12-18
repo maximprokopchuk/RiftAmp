@@ -9,7 +9,7 @@
 | Файл | Назначение |
 |---|---|
 | [App.cpp](../Source/App.cpp) | Приложение JUCE, маршрутизация входа и выхода, сохранение настроек |
-| [Drums.h](../Source/Drums.h) | Синтез ударных и планировщик двухтактовых ритмов |
+| [Drums.h](../Source/Drums.h) | Воспроизведение семплов ударных и планировщик двухтактовых ритмов |
 | [Practice.h](../Source/Practice.h) | Общая панель барабанов в приложении и плагине |
 | [Rift.cpp](../Source/Rift.cpp) | Обёртка JUCE, шины аудио, параметры хоста и сохранение состояния |
 | [Engine.h](../Source/Engine.h) | Обработка звука на C++17 |
@@ -103,9 +103,9 @@ RIFT_TEST_PLUGIN="$PWD/build-out/linux-release/RIFT.vst3" python Tests/host_vst3
 
 Сценарий проверяет ветку, исходный код плагина и результат тестов, переносит пакеты в черновик, добавляет инструкцию, полные исходники и файл SHA-256. Перед публикацией сверь список файлов и убедись, что целевой коммит релиза совпадает с коммитом упаковки. Для следующего релиза обнови версию, тег и имена файлов в конфигурации, сценариях и документации.
 
-### Audio review branch
+### Acoustic drums and DSP tests
 
-The test kit contains 34 hits in 12 independent round-robin pools. The source recordings are [MuldjordKit](https://github.com/sfzinstruments/DrumGizmo.MuldjordKit) by Lars Muldjord, converted by kinwie, under [CC BY 4.0](../Licences/MuldjordKit.txt). The packed 16-bit stereo PCM data at 48 kHz is checked in. To rebuild the kit, install NumPy, SciPy and FFmpeg, check out the upstream source named in the notice and run `python3 Build/drumkit.py /path/to/DrumGizmo/MuldjordKit/Samples`.
+The built-in kit contains 34 hits in 12 independent round-robin pools. The source recordings are [MuldjordKit](https://github.com/sfzinstruments/DrumGizmo.MuldjordKit) by Lars Muldjord, converted by kinwie, under [CC BY 4.0](../Licences/MuldjordKit.txt). The packed 16-bit stereo PCM data at 48 kHz is checked in. To rebuild the kit, install NumPy, SciPy and FFmpeg, check out the upstream source named in the notice and run `python3 Build/drumkit.py /path/to/DrumGizmo/MuldjordKit/Samples`.
 
 Use `c++ -std=c++17 -O3 Tests/articulation.cpp -o build-out/test-articulation && build-out/test-articulation` to check a quiet harmonic note and high-band friction noise. The test uses synthetic stimuli. No private performance is included.
 

@@ -44,6 +44,10 @@ jobs:
         run: |
           sudo installer -pkg "$PWD/build-out/app/RIFT-0.11.0-macOS.pkg" -target /
           codesign --verify --strict /Applications/RIFT.app
+          for bundle in /Applications/RIFT.app /Library/Audio/Plug-Ins/Components/RIFT.component /Library/Audio/Plug-Ins/VST3/RIFT.vst3; do
+            test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = 0.11.0
+            cmp Licences/MuldjordKit.txt "$bundle/Contents/Resources/MuldjordKit.txt"
+          done
           /Applications/RIFT.app/Contents/MacOS/RIFT --self-test
           mkdir -p build-native
           bash Tests/validate-mac.sh

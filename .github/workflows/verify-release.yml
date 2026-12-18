@@ -18,7 +18,7 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
           jq -e '(.draft == false) and (.assets | length == 9)' release.json
-          grep -oE 'https://github.com/[^) ]+/releases/download/[^) ]+' README.md | while read -r url; do
+          grep -hoE 'https://github.com/[^) ]+/releases/download/[^) ]+' README.md README.ru.md | sort -u | while read -r url; do
             jq -e --arg url "$url" '.assets[] | select(.browser_download_url == $url and .state == "uploaded") | .name' release.json
           done
           gh release download "$TAG" --dir downloads
