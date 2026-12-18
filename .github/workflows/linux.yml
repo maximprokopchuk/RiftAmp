@@ -52,6 +52,8 @@ jobs:
           build-out/calibration
           c++ -O2 -std=c++17 Tests/tightness.cpp -o build-out/tightness
           build-out/tightness
+          c++ -O2 -std=c++17 Tests/sensitivity.cpp -o build-out/sensitivity
+          build-out/sensitivity
           xvfb-run -a bash Build/app-unix.sh host
           bash Build/app-unix.sh suite
           bash Build/linux-installer.sh

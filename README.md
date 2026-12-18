@@ -25,6 +25,7 @@ RIFT measures the louder channel in 20 ms windows and uses the 90th percentile o
 Choose **Amp → Lead → Response**. Each control runs from 0 to 10. The midpoint 5.0 preserves the original 0.11 response.
 
 - **Tight** — Reduce low end before distortion for tighter palm mutes.
+- **Sensitivity** — Lift quiet notes for tapping and legato without changing the gate.
 
 ## What changed in 0.11
 
