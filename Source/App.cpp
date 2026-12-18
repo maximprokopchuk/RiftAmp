@@ -203,7 +203,7 @@ public:
 class DesktopAmp final : public juce::Component,private Timer,private ChangeListener {
     AudioDeviceManager manager;
     LiveIO live;
-    Panel panel{live.proc};
+    Panel panel{live.proc,&live.monitor};
     Settings settings{manager,live};
     TextButton devices{"AUDIO SETTINGS"},monitor{"MONITOR OFF"};
     File file;
@@ -341,7 +341,7 @@ static bool checkAudio(){
     *test.proc.beat=1;
     test.proc.setStateInformation(data.getData(),int(data.getSize()));
     if(test.proc.drumPlay->get()||test.proc.beat->getIndex()!=4||test.proc.bpm->get()!=175||test.proc.kitVolume->get()!=66)return false;
-    test.proc.setStateInformation(data.getData(),int(data.getSize())-12);
+    test.proc.setStateInformation(data.getData(),8+4*Processor::legacyCount);
     return test.proc.beat->getIndex()==0&&test.proc.bpm->get()==120;
 }
 class Application final : public JUCEApplication {

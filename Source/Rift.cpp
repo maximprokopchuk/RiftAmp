@@ -1,14 +1,23 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
 #include "Drums.h"
+#include "Calibration.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
 using namespace juce;
 class Processor final: public AudioProcessor {
 public:
+    static constexpr int legacyCount=power+1;
     Engine engine;
     Drums drums;
+    InputCalibration calibration;
+    AudioParameterFloat* inputTrim;
+    void applyTrim(float db){
+        inputTrim->beginChangeGesture();
+        inputTrim->setValueNotifyingHost(inputTrim->convertTo0to1(db));
+        inputTrim->endChangeGesture();
+    }
     AudioParameterChoice* beat;
     AudioParameterInt *bpm,*kitVolume;
     AudioParameterBool* drumPlay;
@@ -21,7 +30,7 @@ public:
         const auto init=preset(0);
         for(int i=0;i<rift::count;i++){
             const auto& s=spec[i];
-            ParameterID id(s.key,1);
+            ParameterID id(s.key,i<legacyCount?1:4);
             if(i==channel || i==cabType)
                 pars[i]=new AudioParameterChoice(id,s.name,i==channel?StringArray(channels,3):StringArray(cabs,3),int(init[i]));
             else if(s.lo==0&&s.hi==1)
@@ -29,7 +38,7 @@ public:
             else
                 pars[i]=new AudioParameterFloat(id,s.name,NormalisableRange<float>(s.lo,s.hi,s.step),init[i],
                        AudioParameterFloatAttributes().withLabel(s.unit));
-            addParameter(pars[i]);
+            if(i<legacyCount)addParameter(pars[i]);
         }
         StringArray patterns;
         for(auto& g:grooves)patterns.add(g.name);
@@ -37,6 +46,10 @@ public:
         addParameter(bpm=new AudioParameterInt(ParameterID("drumTempo",2),"Drum tempo",40,300,120));
         addParameter(kitVolume=new AudioParameterInt(ParameterID("drumVolume",2),"Drum volume",0,100,38));
         addParameter(drumPlay=new AudioParameterBool(ParameterID("drumPlay",2),"Drum play",false));
+        // Append parameters so older AU automation and program indices stay intact.
+        addParameter(inputTrim=new AudioParameterFloat(ParameterID("inputCalibration",3),"Input calibration",
+            NormalisableRange<float>(InputCalibration::minTenths*.1f,InputCalibration::maxTenths*.1f,.1f),0.f,AudioParameterFloatAttributes().withLabel("dB")));
+        for(int i=legacyCount;i<rift::count;i++)addParameter(pars[i]);
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -65,8 +78,8 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
-    void releaseResources()override{}
+    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);calibration.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
+    void releaseResources()override{calibration.cancel();}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
         return (in==AudioChannelSet::mono() && (out==in || out==AudioChannelSet::stereo())) ||
@@ -75,10 +88,12 @@ public:
     void processBlock(AudioBuffer<float>& audio,MidiBuffer&) override{
         ScopedNoDenormals noDenormals;
         if(!audio.getNumChannels() || !audio.getNumSamples())return;
+        const bool mono=getTotalNumInputChannels()==1||audio.getNumChannels()==1;
+        calibration.process(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
         Values v;
         for(int i=0;i<rift::count;++i)v[i]=read(i);
         engine.process(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
-                       audio.getNumSamples(),v,getTotalNumInputChannels()==1);
+                       audio.getNumSamples(),v,mono,calibration.gainDb(inputTrim->get()));
         drums.mixInto(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
                       audio.getNumSamples(),drumPlay->get()&&v[power]>.5f,beat->getIndex(),bpm->get(),kitVolume->get());
         drumStep.store(drums.position(),std::memory_order_relaxed);
@@ -90,23 +105,37 @@ public:
     }
     void getStateInformation(MemoryBlock& out)override{
         MemoryOutputStream stream(out,false);stream.writeInt(0x52465431);stream.writeInt(program.load());
-        for(auto* par:pars)stream.writeFloat(par->getValue());
+        for(int i=0;i<legacyCount;i++)stream.writeFloat(pars[i]->getValue());
         stream.writeInt(beat->getIndex());stream.writeInt(bpm->get());stream.writeInt(kitVolume->get());
+        stream.writeFloat(inputTrim->get());
+        stream.writeInt(rift::count-legacyCount);
+        for(int i=legacyCount;i<rift::count;i++)stream.writeFloat(pars[i]->getValue());
     }
     void setStateInformation(const void* data,int n)override{
-        if(!data || n<8+4*rift::count)return;
+        if(!data || n<8+4*legacyCount)return;
         MemoryInputStream stream(data,size_t(n),false);
         if(stream.readInt()!=0x52465431)return;
         int idx=stream.readInt();
         if(!isPositiveAndBelow(idx,numPresets))return;
         Values v;
-        for(auto& val:v){val=stream.readFloat();if(!std::isfinite(val)||val<0||val>1)return;}
+        for(int i=0;i<legacyCount;i++){
+            v[i]=stream.readFloat();if(!std::isfinite(v[i])||v[i]<0||v[i]>1)return;
+        }
         // Original 0.9 sessions end after the amp parameters. Never autoplay on restore.
         *drumPlay=false;
         if(stream.getNumBytesRemaining()>=12){
             *beat=jlimit(0,numGrooves-1,stream.readInt());
             *bpm=jlimit(40,300,stream.readInt());*kitVolume=jlimit(0,100,stream.readInt());
         }else{*beat=0;*bpm=120;*kitVolume=38;}
+        // 0.9 and 0.10/0.11 states have no trim. Never restore an audition.
+        calibration.cancel();
+        const float db=stream.getNumBytesRemaining()>=4?stream.readFloat():0.f;
+        *inputTrim=std::isfinite(db)&&db>=-12.f&&db<=9.f?db:0.f;
+        const int extras=stream.getNumBytesRemaining()>=4?stream.readInt():0;
+        for(int i=legacyCount;i<rift::count;i++){
+            const float norm=i-legacyCount<extras && stream.getNumBytesRemaining()>=4?stream.readFloat():-1.f;
+            v[i]=(norm>=0&&norm<=1)?norm:pars[i]->convertTo0to1(spec[i].def);
+        }
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

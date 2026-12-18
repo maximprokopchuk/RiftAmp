@@ -48,6 +48,11 @@ jobs:
           build-out/articulation
           c++ -O2 -std=c++17 Tests/engine.cpp -o build-out/engine
           build-out/engine
+          c++ -O2 -std=c++17 Tests/calibration.cpp -o build-out/calibration
+          build-out/calibration
+          c++ -O2 -std=c++17 Tests/tightness.cpp -o build-out/tightness
+          build-out/tightness
+          xvfb-run -a bash Build/app-unix.sh host
           bash Build/app-unix.sh suite
           bash Build/linux-installer.sh
       - uses: actions/setup-python@v5

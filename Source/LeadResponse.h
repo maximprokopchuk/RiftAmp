@@ -1,0 +1,83 @@
+#pragma once
+namespace rift {
+class LeadResponse final: public Component {
+    Processor& proc;
+    static constexpr int first=power+1,rows=rift::count-first;
+    std::array<Slider,rows> controls;
+    std::array<std::unique_ptr<SliderParameterAttachment>,rows> links;
+    TextButton close{"Done"},reset{"Reset"},lead{"Use Lead"};
+    Colour accent{0xffffa448};
+    Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(508,174+rows*74);}
+    const char* hints[rows]={"Reduce low end before distortion for tighter palm mutes."};
+    void setValue(int index,float value){
+        auto* p=proc.pars[index];
+        p->beginChangeGesture();proc.write(index,value,true);p->endChangeGesture();
+    }
+public:
+    explicit LeadResponse(Processor& p):proc(p){
+        setComponentID("response");
+        setWantsKeyboardFocus(true);
+        for(int i=0;i<rows;i++){
+            auto& c=controls[i];auto& s=spec[first+i];
+            c.setTitle(s.name);c.setComponentID(s.key);
+            c.setSliderStyle(Slider::LinearHorizontal);
+            c.setTextBoxStyle(Slider::TextBoxRight,false,60,30);
+            c.setColour(Slider::textBoxTextColourId,Colour(0xfff9ead4));
+            c.setColour(Slider::textBoxBackgroundColourId,Colour(0xff100f0e));
+            c.setColour(Slider::textBoxOutlineColourId,Colour(0xff554b40));
+            c.setColour(Slider::trackColourId,accent);
+            c.setColour(Slider::thumbColourId,Colour(0xfff9ead4));
+            c.setColour(Slider::backgroundColourId,Colour(0xff514740));
+            addAndMakeVisible(c);
+            links[i]=std::make_unique<SliderParameterAttachment>(*proc.pars[first+i],c);
+            c.setDoubleClickReturnValue(true,s.def);
+        }
+        for(auto* b:{&close,&reset,&lead}){
+            b->setColour(TextButton::buttonColourId,Colour(0xff352e29));
+            b->setColour(TextButton::textColourOffId,Colour(0xfff9ead4));
+            addAndMakeVisible(b);
+        }
+        close.setColour(TextButton::buttonColourId,accent);
+        close.setColour(TextButton::textColourOffId,Colour(0xff17120e));
+        close.onClick=[this]{setVisible(false);};
+        reset.onClick=[this]{for(int i=first;i<rift::count;i++)setValue(i,spec[i].def);};
+        lead.onClick=[this]{setValue(channel,2);refresh();};
+    }
+    void open(){setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
+    void refresh(){
+        bool active=proc.read(channel)==2;
+        lead.setVisible(!active);
+        for(auto& c:controls)c.setEnabled(active);
+        repaint();
+    }
+    bool keyPressed(const KeyPress& k)override{
+        if(k!=KeyPress::escapeKey)return false;
+        setVisible(false);return true;
+    }
+    void resized()override{
+        auto b=card();
+        for(int i=0;i<rows;i++)controls[i].setBounds(b.getX()+178,b.getY()+84+i*74,302,33);
+        reset.setBounds(b.getX()+28,b.getBottom()-60,100,35);
+        lead.setBounds(b.getRight()-267,b.getBottom()-60,111,35);
+        close.setBounds(b.getRight()-144,b.getBottom()-60,116,35);
+    }
+    void paint(Graphics& g)override{
+        auto b=card();int x=b.getX()+28,y=b.getY();
+        g.fillAll(Colour(0xbd080707));
+        g.setGradientFill(ColourGradient(Colour(0xff2a2521),0,float(y),Colour(0xff161413),0,float(b.getBottom()),false));
+        g.fillRoundedRectangle(b.toFloat(),14);
+        g.setColour(Colour(0xff766151));g.drawRoundedRectangle(b.toFloat(),14,1);
+        auto line=[&](const String& s,int top,int width,int h,Colour col,bool bold=false){
+            g.setColour(col);g.setFont(FontOptions(float(h),bold?Font::bold:Font::plain));
+            g.drawFittedText(s,x,y+top,width,27,Justification::centredLeft,1);
+        };
+        line("LEAD RESPONSE",20,452,20,accent,true);
+        const Colour muted(0xffc6b6a7);
+        line(lead.isVisible()?"Select Lead to hear these controls.":"5.0 keeps the original response. Double-click to reset a control.",49,452,15,muted);
+        for(int i=0;i<rows;++i){
+            line(spec[first+i].name,87+i*74,148,17,Colour(0xfff9ead4),true);
+            line(hints[i],117+i*74,452,15,muted);
+        }
+    }
+};
+}

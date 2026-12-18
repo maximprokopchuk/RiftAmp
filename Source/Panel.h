@@ -1,11 +1,17 @@
 #pragma once
 #include "Practice.h"
+#include "CalibrationView.h"
+#include "LeadResponse.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
+    TextButton calibrate{"CAL"};
+    CalibrationView calibration;
+    LeadResponse response{proc};
+    TextButton responseButton{"RESPONSE"};
     Image face;
     int tab=1,hot=-1,drag=-1;
     float startNorm=0,displayLevel[2]{};
@@ -214,7 +220,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             float newLevel=jmax(displayLevel[c]-2,Decibels::gainToDecibels(proc.peaks[c].exchange(0.f),-70.f));
             moved|=displayLevel[c]!=newLevel;displayLevel[c]=newLevel;
         }
-        if(refresh)repaint();
+        if(refresh){repaint();if(response.isVisible())response.refresh();}
         else if(moved)repaint((Rect(1172,16,254,64)*scale()).getSmallestIntegerContainer());
     }
     int hit(Pt p)const{
@@ -236,8 +242,21 @@ class Panel final: public AudioProcessorEditor,private Timer {
                             .withMinimumWidth(roundToInt(508*scale())),[safe](int i){if(safe&&i)safe->load(i-1);});
     }
 public:
-    explicit Panel(Processor& p):AudioProcessorEditor(p),proc(p),bar(p){
+    explicit Panel(Processor& p,const std::atomic<bool>* monitor=nullptr):AudioProcessorEditor(p),proc(p),bar(p),calibration(p,monitor){
         addAndMakeVisible(bar);
+        calibrate.setComponentID("cal");
+        calibrate.setTitle("Calibrate guitar input");
+        calibrate.setColour(TextButton::buttonColourId,coal);
+        calibrate.setColour(TextButton::textColourOffId,amber);
+        calibrate.onClick=[this]{calibration.open();};
+        addAndMakeVisible(calibrate);
+        addChildComponent(calibration);
+        responseButton.setColour(TextButton::buttonColourId,coal);
+        responseButton.setColour(TextButton::textColourOffId,amber);
+        responseButton.setTitle("Adjust Lead response");
+        responseButton.onClick=[this]{response.open();};
+        addAndMakeVisible(responseButton);
+        addChildComponent(response);
         face=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
         layoutControls();
         setOpaque(true);setResizable(true,false);setResizeLimits(720,525,1536,1120);
@@ -245,7 +264,14 @@ public:
         setSize(990,722);displayLevel[0]=displayLevel[1]=-70;
         startTimerHz(30);
     }
-    void resized()override{int top=roundToInt(getWidth()*2./3.);bar.setBounds(0,top,getWidth(),jmax(0,getHeight()-top));}
+    void resized()override{
+        int top=roundToInt(getWidth()*2./3.);
+        bar.setBounds(0,top,getWidth(),jmax(0,getHeight()-top));
+        calibrate.setBounds((Rect(330,23,55,48)*scale()).toNearestInt());
+        calibration.setBounds(getLocalBounds());
+        responseButton.setBounds((Rect(1140,821,206,51)*scale()).toNearestInt());
+        response.setBounds(getLocalBounds());
+    }
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
@@ -274,7 +300,7 @@ public:
         }
         controls(g);
     }
-    void setTab(int t){tab=t;layoutControls();hot=-1;repaint();}
+    void setTab(int t){tab=t;responseButton.setVisible(tab==1);layoutControls();hot=-1;repaint();}
     void mouseMove(const MouseEvent& e)override{
         int h=hit(loc(e));
         if(hot!=h){hot=h;repaint();}
