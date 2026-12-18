@@ -1,7 +1,14 @@
 name: Build and check RIFT on macOS
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+    inputs:
+      existing_run:
+        description: Optional macOS run number (database ID) to retest the same PKG
+        type: string
+        required: false
 permissions:
   contents: read
+  actions: read
 jobs:
   mac:
     runs-on: macos-15
@@ -9,38 +16,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned JUCE
+        if: inputs.existing_run == ''
         run: |
           curl -fsSL --retry 3 https://codeload.github.com/juce-framework/JUCE/tar.gz/refs/tags/8.0.10 -o juce.tar.gz
           echo "a84149d99dbb7ac04c0fc9a87ef0e61155416d6e13e09ae34bc7e829e1f650fd  juce.tar.gz" | shasum -c -
           tar xzf juce.tar.gz -C ..
       - name: Engine tests
+        if: inputs.existing_run == ''
         run: clang++ -std=c++17 -O3 Tests/engine.cpp -o test && ./test
       - name: Build universal plug-ins
+        if: inputs.existing_run == ''
         run: bash Build/native-mac.sh
       - name: Create PKG
+        if: inputs.existing_run == ''
         run: bash Build/pkg-mac.sh
+      - uses: actions/download-artifact@v4
+        if: inputs.existing_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.existing_run }}
+          name: RIFT-mac
+          path: build-native
       - name: Install PKG on ephemeral macOS runner and validate
         run: |
           sudo /usr/sbin/installer -pkg "$PWD/build-native/RIFT-0.9.0-macOS.pkg" -target /
-          for item in Components/RIFT.component VST3/RIFT.vst3; do
-            path="/Library/Audio/Plug-Ins/$item"
-            codesign --verify --strict --verbose=2 "$path"
-            lipo "$path/Contents/MacOS/RIFT" -verify_arch arm64 x86_64
-          done
-          set -o pipefail
-          auval -v aufx Rft1 RftA 2>&1 | tee build-native/auval.txt
-          grep -q 'AU VALIDATION SUCCEEDED' build-native/auval.txt
+          bash Tests/validate-mac.sh
       - uses: actions/setup-python@v5
+        if: always()
         with:
           python-version: '3.12'
       - name: Process mono and stereo audio through installed VST3
+        if: always()
         env:
           RIFT_TEST_PLUGIN: /Library/Audio/Plug-Ins/VST3/RIFT.vst3
         run: |
           python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
           python Tests/host_vst3.py
       - name: Archive Mac files
-        if: always()
+        if: always() && inputs.existing_run == ''
         run: |
           cd build-native
           zip -r RIFT-0.9.0-AU-macOS.zip RIFT.component
