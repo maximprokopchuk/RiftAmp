@@ -121,6 +121,12 @@ This screenshot was taken without an attached interface. Use **Rescan** if you c
 
 RIFT saves settings when you quit. Monitoring starts off and turns off when you switch devices to reduce feedback risk. In plug-in mode, use your DAW's audio and monitoring settings.
 
+### Low latency · 0.12 preview
+
+On first use the app requests 128 samples when supported. Saved settings take priority. In **Audio Settings**, select **Low latency** to try a smaller supported buffer. Enable monitoring again after changing settings. If you hear clicks, raise the buffer one step.
+
+The device I/O estimate comes from the driver. Connect headphones to the same interface as the guitar. AU and VST3 use the buffer selected in your DAW. The estimate excludes Transpose processing and other effects in the project.
+
 <a id="drums"></a>
 ## Drum machine
 

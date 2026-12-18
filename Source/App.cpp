@@ -1,5 +1,6 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "Rift.cpp"
+#include "Monitoring.h"
 #if JUCE_MAC
  #import <AVFoundation/AVFoundation.h>
 #endif
@@ -62,21 +63,47 @@ static void styleButton(TextButton& b){
     b.setColour(TextButton::textColourOffId,ivory);
     b.setColour(TextButton::textColourOnId,Colours::black);
 }
+// A saved setup takes precedence. JUCE picks the driver default for
+// unsupported sizes. Also retry the default if an advertised size fails.
+static String openDevices(AudioDeviceManager& manager,bool input,const XmlElement* saved,
+                          int requested=monitoring::initialBuffer){
+    const int ins=input?1:0;
+    if(saved||!input)return manager.initialise(ins,2,saved,true);
+    AudioDeviceManager::AudioDeviceSetup preferred;
+    preferred.bufferSize=requested;
+    auto err=manager.initialise(ins,2,nullptr,true,{},&preferred);
+    if(err.isNotEmpty())return manager.initialise(ins,2,nullptr,true);
+    return err;
+}
+
 class Settings final : public juce::Component {
     AudioDeviceManager& manager;
     LiveIO& live;
     ComboBox driver,inName,outName,inChan,outChan,rate,buffer;
     std::array<ComboBox*,7> menus{&driver,&inName,&inChan,&outName,&outChan,&rate,&buffer};
     const char* names[7]={"Driver","Input device","Guitar input","Output device","Speakers / headphones","Sample rate","Buffer size"};
-    TextButton rescan{"Rescan"},test{"Test output"},done{"Done"};
-    String error;
+    TextButton rescan{"Rescan"},test{"Test output"},done{"Done"},quick{"Low latency"};
+    String error,latency;
+    bool splitDevices=false;
+    int quickSize=0,preferredBuffer=monitoring::initialBuffer;
     bool inputPermitted=true;
-    void apply(AudioDeviceManager::AudioDeviceSetup s){
+    void apply(AudioDeviceManager::AudioDeviceSetup s,bool routeChanged=false){
         live.monitor=false;
         auto prev=manager.getAudioDeviceSetup();
         error=manager.setAudioDeviceSetup(s,true);
+        if(error.isNotEmpty()&&routeChanged&&s.bufferSize>0){
+            s.bufferSize=0;
+            error=manager.setAudioDeviceSetup(s,true);
+        }
         if(error.isNotEmpty())manager.setAudioDeviceSetup(prev,true);
         refresh();
+    }
+    void chooseBuffer(int frames){
+        auto s=manager.getAudioDeviceSetup();
+        if(frames<=0||frames==s.bufferSize)return;
+        s.bufferSize=frames;
+        apply(s);
+        if(error.isEmpty())preferredBuffer=manager.getAudioDeviceSetup().bufferSize;
     }
     void deviceChange(bool inputChanged){
         auto s=manager.getAudioDeviceSetup();
@@ -92,7 +119,11 @@ class Settings final : public juce::Component {
         if(!inputChanged||shared){
             s.outputDeviceName=outName.getText();s.outputChannels.clear();s.useDefaultOutputChannels=true;
         }
-        s.sampleRate=0;s.bufferSize=0;apply(s);
+        // Preserve the choice even through an intermediate device pair
+        // that cannot run that size. JUCE negotiates the actual buffer.
+        s.sampleRate=0;
+        s.bufferSize=preferredBuffer;
+        apply(s,true);
     }
     void updateChannels(bool inputChanged){
         auto* d=manager.getCurrentAudioDevice();
@@ -124,24 +155,33 @@ public:
             addAndMakeVisible(cb);
         }
         for(int i=0;i<7;++i)menus[i]->setTitle(names[i]);
-        for(auto* b:{&rescan,&test,&done}){styleButton(*b);addAndMakeVisible(b);}
+        for(auto* b:{&rescan,&test,&done,&quick}){styleButton(*b);addAndMakeVisible(b);}
+        quick.setColour(TextButton::buttonColourId,Colour(0xff462d1e));
+        quick.setColour(TextButton::textColourOffId,lava);
+        quick.onClick=[this]{chooseBuffer(quickSize);};
         done.setColour(TextButton::buttonColourId,lava);done.setColour(TextButton::textColourOffId,Colours::black);
         driver.onChange=[this]{live.monitor=false;manager.setCurrentAudioDeviceType(driver.getText(),true);refresh();};
         inName.onChange=[this]{deviceChange(true);};outName.onChange=[this]{deviceChange(false);};
         inChan.onChange=[this]{updateChannels(true);};outChan.onChange=[this]{updateChannels(false);};
-        rate.onChange=[this]{auto s=manager.getAudioDeviceSetup();s.sampleRate=rate.getSelectedId();apply(s);};
-        buffer.onChange=[this]{auto s=manager.getAudioDeviceSetup();s.bufferSize=buffer.getSelectedId();apply(s);};
+        rate.onChange=[this]{
+            auto s=manager.getAudioDeviceSetup();
+            s.sampleRate=rate.getSelectedId();s.bufferSize=preferredBuffer;
+            apply(s,true);
+        };
+        buffer.onChange=[this]{chooseBuffer(buffer.getSelectedId());};
         test.onClick=[this]{live.monitor=false;manager.playTestSound();};
         done.onClick=[this]{setVisible(false);};
         rescan.onClick=[this]{
             live.monitor=false;
             for(auto* type:manager.getAvailableDeviceTypes())type->scanForDevices();
-            if(!manager.getCurrentAudioDevice())error=manager.initialise(inputPermitted?1:0,2,nullptr,true);
+            if(!manager.getCurrentAudioDevice())error=openDevices(manager,inputPermitted,nullptr,preferredBuffer);
             refresh();
         };
     }
-    void setPermission(bool allowed,const String& message){
-        inputPermitted=allowed;error=message;refresh();
+    void setPermission(bool allowed,const String& message,const XmlElement* saved){
+        inputPermitted=allowed;
+        if(saved)preferredBuffer=saved->getIntAttribute("audioDeviceBufferSize",monitoring::initialBuffer);
+        error=message;refresh();
     }
     void refresh(){
         StringArray drivers;
@@ -159,6 +199,8 @@ public:
         for(auto* c:{&inChan,&outChan,&rate,&buffer})c->clear(dontSendNotification);
         auto* d=manager.getCurrentAudioDevice();
         test.setEnabled(d!=nullptr);
+        quickSize=0;splitDevices=false;
+        latency="Unavailable";
         if(d){
             auto inputs=d->getInputChannelNames();
             auto outputs=d->getOutputChannelNames();
@@ -168,17 +210,28 @@ public:
                 outChan.addItem(String(i+1)+(i+1<outputs.size()?" + "+String(i+2):String())+"   "+outputs[i],i/2+1);
             outChan.setSelectedId(1+d->getActiveOutputChannels().findNextSetBit(0)/2,dontSendNotification);
             for(double f:d->getAvailableSampleRates())if(f>=32000&&f<=192000)rate.addItem(String(int(f))+" Hz",int(f));
-            for(int b:d->getAvailableBufferSizes())if(b>0)buffer.addItem(String(b)+" samples",b);
+            auto sizes=d->getAvailableBufferSizes();
+            for(int b:sizes)if(b>0)buffer.addItem(String(b)+" samples",b);
+            if(!d->getActiveInputChannels().isZero()&&!d->getActiveOutputChannels().isZero()){
+                quickSize=monitoring::quickBuffer(sizes,s.sampleRate,s.bufferSize);
+                splitDevices=s.inputDeviceName!=s.outputDeviceName;
+                double ms=monitoring::deviceMilliseconds(s.sampleRate,d->getInputLatencyInSamples(),
+                                                          d->getOutputLatencyInSamples());
+                if(ms>0)latency=String(ms,1)+" ms";
+            }
             rate.setSelectedId(roundToInt(s.sampleRate),dontSendNotification);
             buffer.setSelectedId(s.bufferSize,dontSendNotification);
         }
+        quick.setEnabled(quickSize>0);
+        quick.setButtonText(quickSize>0?"Low latency  /  "+String(quickSize)+" smp":String("Low latency"));
         inChan.setEnabled(inputPermitted&&s.inputDeviceName.isNotEmpty()&&inChan.getNumItems()>0);
         repaint();
     }
-    Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(588,470);}
+    Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(588,514);}
     void resized()override{
         auto r=card();
         for(int i=0;i<7;++i)menus[i]->setBounds(r.getX()+216,r.getY()+60+i*42,344,32);
+        quick.setBounds(r.getRight()-195,r.getY()+357,167,32);
         rescan.setBounds(r.getX()+28,r.getBottom()-58,106,33);
         test.setBounds(r.getX()+144,r.getBottom()-58,130,33);
         done.setBounds(r.getRight()-134,r.getBottom()-58,106,33);
@@ -191,12 +244,20 @@ public:
         g.drawText("AUDIO SETTINGS",r.getX()+28,r.getY()+16,300,30,Justification::centredLeft);
         g.setColour(ivory);g.setFont(FontOptions(15));
         for(int i=0;i<7;++i)g.drawText(names[i],r.getX()+28,menus[i]->getY(),180,32,Justification::centredLeft);
-        String msg="Settings apply immediately. Enable monitoring after choosing devices.";
+        auto info=Rectangle<int>(r.getX()+28,r.getY()+351,534,44);
+        g.setColour(Colour(0xff171411));g.fillRoundedRectangle(info.toFloat(),7);
+        g.setColour(Colour(0xffd0bcaa));g.setFont(FontOptions(14));
+        g.drawText("Device I/O estimate",info.getX()+12,info.getY(),164,44,Justification::centredLeft);
+        g.setColour(ivory);g.setFont(FontOptions(15,Font::bold));
+        g.drawText(latency,info.getX()+188,info.getY(),145,44,Justification::centredLeft);
+        String msg=splitDevices?"For less delay, use the same interface for guitar and headphones."
+                               :"If audio crackles, raise the buffer size.";
+        msg+=" Enable MONITOR after changes.";
         if(!manager.getCurrentAudioDevice())msg="No audio device. Connect an interface and choose Rescan.";
         if(!inputPermitted)msg="Input access denied. Allow RIFT to use the microphone in System Settings.";
         if(error.isNotEmpty())msg=error;
         g.setColour(error.isEmpty()?Colour(0xffd0bcaa):lava);
-        g.setFont(FontOptions(14));g.drawFittedText(msg,r.getX()+28,r.getY()+349,534,51,Justification::centredLeft,3);
+        g.setFont(FontOptions(14));g.drawFittedText(msg,r.getX()+28,r.getY()+400,534,46,Justification::centredLeft,3);
     }
 };
 
@@ -248,13 +309,13 @@ public:
                 live.proc.setStateInformation(data.getData(),int(data.getSize()));
         }
         auto* config=(allowed&&state)?state->getChildByName("DEVICESETUP"):nullptr;
-        auto err=manager.initialise(allowed?1:0,2,config,true);
+        auto err=openDevices(manager,allowed,config);
         if(err.isNotEmpty()||!manager.getCurrentAudioDevice()){
             auto fallback=manager.initialise(0,2,nullptr,true);
             if(fallback.isEmpty())err="Choose your input device for guitar monitoring.";
         }
         manager.addAudioCallback(&live);manager.addChangeListener(this);
-        settings.setPermission(allowed,err);
+        settings.setPermission(allowed,err,config);
         settings.setVisible(!state||err.isNotEmpty()||!allowed||!manager.getCurrentAudioDevice());
         startTimerHz(18);
     }
@@ -328,6 +389,12 @@ static bool checkAudio(){
     float in[1024],l[1024]{},r[1024]{};
     for(int i=0;i<1024;++i)in[i]=.06f*std::sin(.1f*i);
     float* out[2]={l,r};
+    // A small device callback must produce guitar output in the same block.
+    for(int frames:{32,64,128}){
+        test.start(48000,frames);
+        test.monitor=true;test.render(in,out,2,frames);
+        if(!(FloatVectorOperations::findMaximum(l,frames)>.00001f))return false;
+    }
     test.start(48000,128);
     test.render(in,out,2,1024);
     if(FloatVectorOperations::findMaximum(l,1024)!=0)return false;
