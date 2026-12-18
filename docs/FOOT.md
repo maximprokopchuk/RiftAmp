@@ -2,6 +2,8 @@
 
 In the standalone app open **Audio Settings → MIDI**, select the input and optionally a single channel. Select Off to disconnect. MIDI starts off each time the app opens. In the plug-in, use your DAW’s parameter assignment tools.
 
+![MIDI input and assignments](screens/next/midi.png)
+
 | Message | Action |
 |---|---|
 | Program Change, starting at 0 | Choose a factory preset by index. Hardware may display 1 for the first preset. |

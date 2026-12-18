@@ -2,6 +2,8 @@
 
 Choose **PRE** or **POST** below the library, then click any of the 13 pedals to add it. The list reads from top to bottom. PRE receives the guitar before the main RIFT processing. POST receives the completed rig, including its cabinet and any built-in effects. The main rig keeps its own internal routing. The practice drums sit outside the pedalboard.
 
+![Pedalboard editor](screens/next/pedals.png)
+
 A board holds **12 instances total**. Use **Duplicate** to copy a sound with independent controls. Drag a row above or below the main rig to change the order. The **Earlier**, **Later** and **Move to PRE/POST** buttons work too. Click a row to edit it, drag a knob vertically and double-click to reset that knob. Click a row LED or the metal footswitch to bypass one pedal. Closing the board leaves the effects running.
 
 With the board focused, Space toggles the selected effect, Up and Down move it within its section, Delete removes it and Escape closes the panel. During a drag, Escape cancels the move.

@@ -2,6 +2,8 @@
 
 **Power amp** changes the output stage on the RIFT, Crown 80, Caldera, Forge 51 and Summit C heads. To hear the changes, use a native head and enable the amp block. A loaded NAM capture keeps its own response while active.
 
+![Tube response and power controls](screens/next/power.png)
+
 ## Output stage
 
 Choose **Stock** to use the original circuit. **EL34** brings breakup forward and emphasises upper mids. **6L6** emphasises lower mids with softer presence. **KT88** gives cleaner headroom and less supply compression. These are designed response curves. The controls work on all four settings.

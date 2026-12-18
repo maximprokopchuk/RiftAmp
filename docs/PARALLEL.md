@@ -2,7 +2,7 @@
 
 [Signal chain](RIG.md) · [На русском](PARALLEL.ru.md)
 
-In **Advanced**, open **Parallel rig**. Lane A is the main rig. Lane B receives the same input and has its own native amp, cabinet, pedals and effects. Leave parallel processing off while setting up B. Simple mode plays A alone and remembers B.
+In **Advanced**, open **Tools → Parallel amps**. Lane A is the main rig. Lane B receives the same input and has its own native amp, cabinet, pedals and effects. Leave parallel processing off while setting up B. Simple mode plays A alone and remembers B.
 
 ![Two lanes with 39% B, independent panning and Forge 51 selected](screens/rig/parallel.png)
 
