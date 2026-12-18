@@ -39,3 +39,13 @@ x.raw_state=state
 assert not x.drum_play and x.drum_tempo==174 and x.drum_pattern=='Djent'
 assert x.drum_volume==60
 print('Drums, tempo, volume and state restore passed')
+# The calibration offset lives outside the preset and the existing input gain.
+x.drum_play=False
+x.input_calibration_db=6
+state=x.raw_state
+x.input_calibration_db=0
+x.raw_state=state
+assert abs(x.input_calibration_db-6)<.01
+x.power=False
+np.testing.assert_allclose(x(inputs,96000,buffer_size=64),inputs,atol=1.e-6)
+print("Calibration persistence and transparent bypass passed")
