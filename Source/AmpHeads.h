@@ -1,0 +1,146 @@
+#pragma once
+#include "AudioMath.h"
+
+namespace rift {
+// Index zero is the original RIFT circuit. These indices are saved in sessions.
+enum class Head { Rift, Crown, Caldera, Forge, Summit, Count };
+inline constexpr int headCount=int(Head::Count);
+inline constexpr const char* headNames[]={"RIFT","Crown 80","Caldera","Forge 51","Summit C"};
+static_assert(sizeof(headNames)/sizeof(*headNames)==headCount);
+
+// One coefficient set per oversampling lane. All nonlinear stages run at the
+// selected internal rate, including supply compression and interstage filters.
+struct HeadSettings {
+    Head id=Head::Rift;
+    float input=0,bright=0,coupling=0,pole=0,dc=0,output=0,attack=0,release=0;
+    float gainIn=1,brightMix=0,low=1,high=1,middle=1;
+    void prepare(Head selected,float rate){
+        id=selected;
+        if(id==Head::Rift)return;
+        auto k=[=](float f){return 1.f-std::exp(-2*pi*f/rate);};
+        auto setup=[&](float hp,float shelf,float link,float lp,float top,float ms,float recovery){
+            input=k(hp);bright=k(shelf);coupling=k(link);pole=k(lp);output=k(top);
+            attack=k(1000/(2*pi*ms));release=k(1000/(2*pi*recovery));dc=k(18);
+        };
+        switch(id){
+            case Head::Crown:   setup(57, 1340, 87, 5100, 7900, 11, 92);break;
+            case Head::Caldera: setup(62,  410, 46, 3650, 5800, 19,140);break;
+            case Head::Forge:   setup(99, 735,122, 4960, 8800,  4, 38);break;
+            case Head::Summit:  setup(75, 1560,132, 4090, 7200,  8, 63);break;
+            default:break;
+        }
+    }
+    void update(const Values& v,int ch){
+        if(id==Head::Rift)return;
+        const float db=ch==0?-12.f:ch==1?-2.f:7.f;
+        gainIn=lin(db+v[gain]*(ch==0?2.3f:2.85f));
+        brightMix=(10-v[gain])*.115f;
+        if(id==Head::Summit){
+            low=.47f*lin((v[bass]-5)*2.1f);
+            middle=lin((v[mid]-5)*1.3f);
+            high=1.38f*lin((v[treble]-5)*1.95f);
+        }
+    }
+};
+
+struct HeadStages {
+    One input,bright,low,link,roll,dc1,dc2,dc3,dc4,top;
+    float supply=0;
+    static float tube(float x,float bias){return sat(x+bias)-sat(bias);}
+    float powerStage(float u,const HeadSettings& k,float master,float stress,float drive){
+        const float draw=std::abs(u)*(.4f+.095f*master);
+        supply+=(draw-supply)*(draw>supply?k.attack:k.release);
+        return top.lp(sat(u*drive*(.7f+.115f*master)/(1+stress*supply)),k.output);
+    }
+    float tick(float x,const HeadSettings& k,int ch,float master){
+        const float g=k.gainIn;
+        x=input.hp(x,k.input);
+        switch(k.id){
+            case Head::Crown:{
+                // Bright cap across the gain pot, then a cold biased stage.
+                // Keep part of the uncompressed first stage at crunch settings.
+                const float bite=bright.hp(x,k.bright);
+                float y=dc1.hp(tube((x+k.brightMix*bite)*g*.53f,.15f),k.dc);
+                if(ch){
+                    float cold=link.hp(tube(roll.lp(y,k.pole)*2.15f,-.79f),k.coupling);
+                    y=ch==1?.68f*cold+.32f*y:dc2.hp(tube(cold*1.68f,.25f),k.dc);
+                }
+                return 1.04f*powerStage(y,k,master,.48f,1.22f);
+            }
+            case Head::Caldera:{
+                // Broad low end, late saturation and a slower, softer supply.
+                float y=dc1.hp(tube((x+.27f*bright.hp(x,k.bright))*g*.68f,.18f),k.dc);
+                if(ch){
+                    const float u=roll.lp(link.hp(y,k.coupling),k.pole);
+                    y=dc2.hp(tube(u*2.7f,-.49f),k.dc);
+                    if(ch==2)y=dc3.hp(tube(y*2.42f+.32f*u,.14f),k.dc);
+                }
+                return 1.02f*powerStage(y,k,master,.87f,1.55f);
+            }
+            case Head::Forge:{
+                // Stagger the bass cuts between cascaded high-gain stages.
+                // The short supply recovery keeps successive low attacks apart.
+                const float high=bright.hp(x,k.bright);
+                float y=dc1.hp(tube((x+.54f*high)*g*.86f,.24f),k.dc);
+                if(ch){
+                    y=link.hp(tube(y*1.75f,-.32f),k.coupling);
+                    y=dc2.hp(tube(roll.lp(y,k.pole)*1.66f,.41f),k.dc);
+                    if(ch==2)y=dc3.hp(tube(y*1.95f,-.19f),k.dc);
+                }
+                return .79f*powerStage(y,k,master,.21f,1.14f);
+            }
+            case Head::Summit:{
+                // Three bands drive the cascade. The post-distortion contour
+                // stays fixed, so turning Bass up also changes compression.
+                float y=dc1.hp(tube(x*g*.46f,.09f),k.dc);
+                const float lo=low.lp(y,k.coupling),hi=bright.hp(y,k.bright);
+                y=k.low*lo+k.middle*(y-lo-hi)+k.high*hi;
+                if(ch){
+                    y=dc2.hp(tube(y*2.38f,-.23f),k.dc);
+                    const float drive=roll.lp(link.hp(y,k.coupling),k.pole);
+                    y=dc3.hp(tube(drive*1.82f,.35f),k.dc);
+                    if(ch==2)y=dc4.hp(tube(y*1.67f,-.1f),k.dc);
+                }
+                return 1.15f*powerStage(y,k,master,.30f,1.2f);
+            }
+            default:return x;
+        }
+    }
+};
+
+inline void voiceStack(Filter (&f)[5],Head id,float sr,const Values& v,int ch){
+    const float b=v[bass]-5,m=v[mid]-5,t=v[treble]-5,p=v[presence]-5,d=v[depth]-5;
+    switch(id){
+        case Head::Crown:
+            f[0].design(sr,158,.68f,1.65f*b-1.6f);
+            f[1].design(sr,1010,.86f,1.8f*m+1.4f);
+            f[2].design(sr,2260,.76f,1.6f*t+.8f);
+            f[3].design(sr,3550,.78f,1.55f*p-.7f);
+            f[4].design(sr,112,1.06f,1.45f*d-1.2f);break;
+        case Head::Caldera:
+            f[0].design(sr,173,.78f,1.8f*b+1.75f);
+            f[1].design(sr,625,.74f,2.1f*m-5.8f);
+            f[2].design(sr,1920,.63f,1.7f*t-.55f);
+            f[3].design(sr,3770,.71f,1.8f*p+1.45f);
+            f[4].design(sr,86,1.08f,1.65f*d+1.9f);break;
+        case Head::Forge:
+            f[0].design(sr,146,.92f,1.55f*b-.8f);
+            f[1].design(sr,515,.88f,1.94f*m-2.6f);
+            f[2].design(sr,1390,.75f,1.52f*t+2.55f);
+            f[3].design(sr,4100,.94f,1.65f*p+1.4f);
+            f[4].design(sr,104,1.21f,1.83f*d+3.45f);break;
+        case Head::Summit:
+            f[0].design(sr,80,1.02f,3.8f+1.5f*d);
+            f[1].design(sr,240,1.1f,1.45f);
+            f[2].design(sr,750,.95f,-6.7f);
+            f[3].design(sr,2200,1.1f,2.15f);
+            f[4].design(sr,6600,.72f,1.65f*p+.8f);break;
+        default:
+            f[0].design(sr,135,.67f,1.7f*b);
+            f[1].design(sr,ch==0?520:750,.83f,1.95f*m-(ch==0?1:3.1f));
+            f[2].design(sr,2370,.68f,1.48f*t);
+            f[3].design(sr,4230,.76f,1.5f*p);
+            f[4].design(sr,91,1.04f,1.45f*d);break;
+    }
+}
+}

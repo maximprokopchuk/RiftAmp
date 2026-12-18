@@ -18,7 +18,16 @@ class RigView final:public Component {
     std::unique_ptr<ComboBoxParameterAttachment> liveLink,bounceLink;
     std::unique_ptr<ButtonParameterAttachment> tuneLink;
     std::unique_ptr<FileChooser> browser;
-    TextButton tabs[3];
+    TextButton tabs[3],heads[headCount];
+    int selected=-1;
+    void refreshHead(){
+        selected=proc.ampModel->getIndex();
+        for(int i=0;i<headCount;++i){
+            heads[i].setEnabled(!nam);
+            heads[i].setToggleState(!nam&&i==selected,dontSendNotification);
+        }
+        repaint();
+    }
     int page=0,stamp=-1;
     Theme const* scheme=&Theme::get(0);
     Colour accent{0xffffa448};
@@ -70,7 +79,7 @@ class RigView final:public Component {
         switchCab.setToggleState(proc.enabledBlock(Route::Cabinet),dontSendNotification);
         switchCab.setButtonText(proc.enabledBlock(Route::Cabinet)?"Cabinet on":"Cabinet off");
         for(int i=0;i<3;i++)tabs[i].setToggleState(i==page,dontSendNotification);
-        resized();repaint();
+        refreshHead();resized();repaint();
     }
     void commitDelay(){
         if(std::abs(proc.rig.setup().offsetMs-offset.getValue())>.00001)
@@ -104,6 +113,19 @@ public:
                 if(id<0)return;
                 change([=](RigSetup& s){(i?s.b:s.a)=id;s.dual=true;});
             };
+        }
+        for(int i=0;i<headCount;++i){
+            auto& button=heads[i];
+            button.setComponentID("head"+String(i));
+            button.setButtonText(headNames[i]);
+            button.onClick=[this,i]{
+                auto& choice=*proc.ampModel;
+                choice.beginChangeGesture();
+                choice.setValueNotifyingHost(choice.convertTo0to1(float(i)));
+                choice.endChangeGesture();
+                refreshHead();
+            };
+            addAndMakeVisible(button);
         }
         addAndMakeVisible(browse);browse.setComponentID("browseTones");
         browse.onClick=[this]{catalog.open(accent);};
@@ -187,6 +209,7 @@ public:
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
     }
     void refresh(){
+        if(isVisible()&&selected!=proc.ampModel->getIndex())refreshHead();
         if(isVisible()&&(stamp!=proc.rig.revision.load()||switchCab.getToggleState()!=proc.enabledBlock(Route::Cabinet)))sync();
     }
     bool keyPressed(const KeyPress& k)override{
@@ -203,7 +226,8 @@ public:
         for(int i=0;i<3;++i)put(tabs[i],-1,24+i*173,20,167,40);
         put(close,-1,569,20,96,40);
         catalog.setBounds(getLocalBounds());put(browse,0,229,364,151,39);
-        put(loadModel,0,29,181,190,43);put(enableModel,0,230,181,153,43);put(clearModel,0,394,181,130,43);
+        for(int i=0;i<headCount;++i)put(heads[i],0,29+i*128,109,120,40);
+        put(loadModel,0,29,248,190,39);put(enableModel,0,230,248,153,39);put(clearModel,0,394,248,130,39);
         put(switchCab,page==0?0:1,page==0?29:527,page==0?306:78,137,36);
         put(enablePair,1,374,78,143,36);
         for(int i=0;i<2;i++){
@@ -225,12 +249,19 @@ public:
         g.setColour(scheme->tint(0xff211e1a));g.fillRoundedRectangle(b.toFloat(),14);
         g.setColour(scheme->tint(0xff64584d));g.drawRoundedRectangle(b.toFloat(),14,1);
         if(page==0){
-            title("NEURAL AMP MODELER",29,87,625,21,true);
-            title(names[2].isEmpty()?"No model loaded":names[2],29,129,620,20);
-            title(nam?"NAM replaces the amp and tone stack. Use Input and Output to adjust levels.":
-                       "The RIFT amp is active. Load a capture to replace the native amp.",29,242);
-            title("If your capture includes a speaker, turn the cabinet off.",29,269);
-            title(nam?String(int(info.modelRate))+" Hz     /     Rate conversion delay: "+String(info.latency)+" samples":"RIFT    /    Native amp",182,309,469,16,true);
+            static constexpr const char* hints[]={
+                "Original RIFT amp. Choose Clean, Crunch or Lead on the Amp page.",
+                "British crunch with a bright attack. Roll back Gain for open chords.",
+                "Deep lows, scooped mids and a slower recovery. Try a boost for tighter riffs.",
+                "Focused lows and forward mids. Try Lead for fast palm mutes.",
+                "Bass, Mid and Treble feed the gain stages. Start with Bass at 3 for clarity."
+            };
+            title("AMP MODEL",29,73,230,19,true);
+            title(nam?"Turn NAM off below to select a built-in amp.":hints[proc.ampModel->getIndex()],29,153,632,16);
+            title("NEURAL AMP MODELER",29,204,238,17,true);
+            title(names[2].isEmpty()?"No model loaded":names[2],274,204,385,17);
+            title(nam?String(int(info.modelRate))+" Hz     /     Rate conversion delay: "+String(info.latency)+" samples":
+                      "Turn off the cabinet for captures that include a speaker.",182,309,469,16,true);
             g.drawImageWithin(brand,b.getX()+29,b.getY()+367,181,31,RectanglePlacement::centred);
             title(online?"TONE3000 preview. Saving this session restores the native amp on reopen.":
                          "Only local files are embedded in projects. Check licenses before sharing.",29,406);

@@ -80,3 +80,20 @@ x.impact=6.5
 y.raw_state=x.raw_state
 assert abs(y.impact-6.5)<.055
 print('Impact recalled in a second VST3 instance')
+
+# Compare the five native circuits at the same knob positions in two instances.
+models=['RIFT','Crown 80','Caldera','Forge 51','Summit C']
+assert x.amp_model=='RIFT' and x.parameters['amp_model'].valid_values==models
+rendered=[]
+for name in models:
+    x.amp_model=name
+    y.raw_state=x.raw_state
+    assert y.amp_model==name
+    first=x(inputs,48000,buffer_size=64)
+    again=y(inputs,48000,buffer_size=64)
+    np.testing.assert_allclose(first,again,atol=2e-6)
+    assert np.isfinite(first).all() and np.max(np.abs(first))>1.e-4
+    for other in rendered:
+        assert np.max(np.abs(first-other))>.001
+    rendered.append(first.copy())
+print('Five amp models, distinct renders and VST3 recall passed')

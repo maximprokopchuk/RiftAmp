@@ -1,39 +1,10 @@
 #pragma once
-#include "Parameters.h"
+#include "AmpHeads.h"
 #include "Route.h"
 #include "CabinetData.h"
 #include <vector>
 #include <numeric>
 namespace rift {
-inline constexpr float pi=3.14159265358979f;
-inline float lin(float dB){return std::exp2(dB/6.0206f);}
-inline float mix(float a,float b,float t){return a+t*(b-a);}
-inline float sat(float x){
-    x=std::clamp(x,-3.f,3.f);
-    return x*(27+x*x)/(27+9*x*x);
-}
-struct One {
-    float z=0;
-    float lp(float x,float k){return z+=k*(x-z);}
-    float hp(float x,float k){return x-lp(x,k);}
-};
-struct Filter {
-    float b0=1,b1=0,b2=0,a1=0,a2=0;
-    double z1=0,z2=0;
-    float tick(float x){
-        const double y=b0*x+z1;
-        z1=b1*x-a1*y+z2;z2=b2*x-a2*y;
-        return float(y);
-    }
-    void design(float sr,float freq,float q,float db,int kind=0){
-        const double w=2.0*pi*std::min(freq/sr,.465f);
-        double c=std::cos(w),s=std::sin(w)/(2*q),g=kind?1:lin(.5f*db);
-        const double inv=1/(1+s/g);
-        a1=float(-2*c*inv);a2=float((1-s/g)*inv);
-        if(kind==0){b0=float((1+s*g)*inv);b1=a1;b2=float((1-s*g)*inv);}
-        else {b0=b2=float(.5*(1-kind*c)*inv);b1=2*kind*b0;}
-    }
-};
 struct Line {
     std::vector<float> data;
     int pos=0;
@@ -268,19 +239,21 @@ struct LeadInput {
     }
 };
 struct ValveState {
+    HeadStages stages;
     One fuzzLP,preHP,bright,dc1,dc2,dc3,trim,roll,bite;
     float sag=0;
 };
 struct ValvePath {
+    LeadInput lead;
+    Filter stack[5];
     ValveState valves;
     HalfbandPair outer,inner;
 };
 struct Amp {
-    LeadInput lead;
     ValvePath active,previous;
     One soloFuzz,soloBright,soloTone;
     One block,delHP,delLP;
-    Filter stack[5],lo,hi,graphic[9],inputBlock;
+    Filter lo,hi,graphic[9],inputBlock;
     Pitch shift,octaver;
     Line room,mod,echo;
     float phaseMem[4]{};
@@ -291,7 +264,9 @@ class Engine {
     float sr=48000,env=0,gateGain=0,slow=0,rel=0,attack=0,gateClose=0;
     float phase=0,chorusPhase=0,echoSamples=0;
     float kDC=0,kHP=0,kLP=0;
+    Head requestedHead=Head::Rift;
     struct ValveRate {
+        HeadSettings head;
         int multiplier=2;
         float dc=0,bite=0,roll=0,bright=0,sag=0,pre=0,trim=0,fuzz=0;
     } rateNow,rateBefore;
@@ -313,11 +288,13 @@ class Engine {
         // Original voicing assumes two valve ticks per host sample.
         const float scale=2.f/multiplier;
         rateNow.multiplier=multiplier;
+        rateNow.head.prepare(requestedHead,sr*multiplier);
         rateNow.dc=coeff(13*scale);rateNow.bite=coeff(4100*scale);
         rateNow.roll=coeff(5800*scale);rateNow.bright=coeff(315*scale);
         rateNow.sag=coeff(1.7f*scale);
     }
     void updateTone(ValveRate& k,int model){
+        k.head.update(v,model);
         const float scale=1.f/k.multiplier;
         k.pre=coeff(scale*(model==2?138:model==1?76:40));
         k.trim=coeff(scale*(820+v[tone]*610));
@@ -326,12 +303,20 @@ class Engine {
     void update(const Values& p,int n,float trimDb){
         // A fresh bounce starts at the selected rate. Coalesce later requests
         // during a transition so neither audible lane is reset mid-fade.
-        if(requestedRate!=rateNow.multiplier && !fadeLeft){
+        const bool switchingHead=requestedHead!=rateNow.head.id;
+        if((requestedRate!=rateNow.multiplier || switchingHead) && !fadeLeft){
             if(!cold){
                 rateBefore=rateNow;
                 for(auto& a:amp){
                     a.previous=a.active;
-                    // Retain the operating point of the amp, including sag.
+                    // A quality change keeps the operating point. A head
+                    // change keeps only the common input and pedal histories.
+                    if(switchingHead){
+                        auto& state=a.active.valves;
+                        const auto fuzz=state.fuzzLP,bright=state.bright,trim=state.trim;
+                        state={};state.fuzzLP=fuzz;state.bright=bright;state.trim=trim;
+                        for(auto& f:a.active.stack)f={};
+                    }
                     a.active.outer={};a.active.inner={};
                 }
                 fadeLeft=fadeLength;
@@ -363,11 +348,8 @@ class Engine {
             lastCab=cab;lastMic=v[mic];
         }
         for(auto& a:amp){
-            a.stack[0].design(sr,135,.67f,1.7f*(v[bass]-5));
-            a.stack[1].design(sr,model==0?520:750,.83f,1.95f*(v[mid]-5)-(model==0?1:3.1f));
-            a.stack[2].design(sr,2370,.68f,1.48f*(v[treble]-5));
-            a.stack[3].design(sr,4230,.76f,1.5f*(v[presence]-5));
-            a.stack[4].design(sr,91,1.04f,1.45f*(v[depth]-5));
+            voiceStack(a.active.stack,rateNow.head.id,sr,v,model);
+            if(fadeLeft)voiceStack(a.previous.stack,rateBefore.head.id,sr,v,model);
             a.lo.design(sr,v[lowCut],.705f,0,-1);a.hi.design(sr,v[highCut],.705f,0,1);
             for(int b=0;b<9;b++)a.graphic[b].design(sr,eqFreq[b],1.28f,v[band0+b]*v[eq]);
         }
@@ -382,6 +364,7 @@ class Engine {
             x=mix(x,od,v[boost]);
         }
         const int model=int(v[channel]);
+        if(k.head.id!=Head::Rift)return a.stages.tick(x,k.head,model,v[master]);
         float u=a.preHP.hp(x,k.pre)*stage;
         u=a.dc1.hp(sat(u+.13f)-sat(.13f),k.dc);
         u=a.bite.lp(u,k.bite);
@@ -397,12 +380,13 @@ class Engine {
         if(k.multiplier==2)return path.outer.tick(x,tick);
         return path.outer.tick(x,[&](float u){return path.inner.tick(u,tick);});
     }
-    float amplify(Amp& a,float x){
-        const float y=runValves(a.active,x,rateNow);
-        if(!fadeLeft)return y;
-        const float old=runValves(a.previous,x,rateBefore);
-        const float t=float(fadeLength-fadeLeft)/float(fadeLength-1);
-        return mix(old,y,t*t*(3.f-2.f*t));
+    float amplify(ValvePath& path,float x,const ValveRate& k){
+        const bool lead=int(v[channel])==2;
+        if(lead)x=path.lead.shape(x,v);
+        x=runValves(path,x,k);
+        if(lead)x=path.lead.recover(x);
+        for(auto& b:path.stack)x=b.tick(x);
+        return x;
     }
     float cabinetBlock(Amp& a,float x,int c){
         float sum=0;
@@ -423,11 +407,12 @@ class Engine {
         return x;
     }
     float nativeAmp(Amp& a,float x){
-        const bool lead=int(v[channel])==2;
-        if(lead)x=a.lead.shape(x,v);
-        x=amplify(a,x);
-        if(lead)x=a.lead.recover(x);
-        for(auto& b:a.stack)x=b.tick(x);
+        const float y=amplify(a.active,x,rateNow);
+        if(fadeLeft){
+            const float old=amplify(a.previous,x,rateBefore);
+            const float t=float(fadeLength-fadeLeft)/float(fadeLength-1);
+            x=mix(old,y,t*t*(3.f-2.f*t));
+        }else x=y;
         x=a.block.hp(x,2*kDC)*volume;
         return x;
     }
@@ -516,7 +501,7 @@ public:
         }
         for(auto& a:amp){
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
-            a.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
+            a.active.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
         }
         hall.prepare(sr);
         slow=coeff(4);rel=std::exp(-1.f/(.026f*sr));attack=coeff(480);gateClose=coeff(8);
@@ -525,6 +510,9 @@ public:
         configureRate(2);
     }
     // Audio thread, before process(). Repeated calls at block boundaries are safe.
+    void setHead(int index) noexcept {
+        requestedHead=index>=0&&index<headCount?Head(index):Head::Rift;
+    }
     void setQuality(int multiplier) noexcept {
         requestedRate=multiplier==1||multiplier==4?multiplier:2;
     }

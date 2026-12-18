@@ -12,6 +12,22 @@ RIFT 0.14.0 Beta 1 lets you play through an amp on your desktop and use the same
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
+## Amp models in the development branch
+
+The [0.14 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1) predates the four new models. In a build of this branch, select a preset first, then open **Amp / NAM → Amp model**. Choose a head to hear it with the same cabinet, pedals and channel. The button at the bottom of the window now shows its name. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
+
+![Five native amp choices in the Amp and NAM window](docs/screens/rig/amp-models.png)
+
+| Model | Tonal reference | Starting point |
+|---|---|---|
+| RIFT | Original 0.14 circuit | Select **09 Ironclad** for heavy rhythm. |
+| Crown 80 | Marshall JCM800 | Try Crunch with Boost off for open chords and a bright attack. |
+| Caldera | Mesa/Boogie Dual Rectifier | Try Lead for broad lows and scooped mids. Use a boost for faster riffs. |
+| Forge 51 | Peavey 5150 | Select Lead on a low-tuned guitar. Adjust Depth for the weight of the palm mute. |
+| Summit C | Mesa/Boogie Mark IIC+ | Start with Bass at 3. Bass, Mid and Treble feed the clipping stages before a fixed five-band contour. |
+
+These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while older sessions and the nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp.
+
 ## What’s new in 0.14
 
 **09 Ironclad** is a factory Lead preset for heavy rhythm guitar. Select it from the preset menu and open **Amp → Lead → Response**. **Impact** emphasizes pick attacks and reduces sustained bass between notes. Try 8 instead of 5 for a sharper attack. The first eight presets and older projects use 0.
