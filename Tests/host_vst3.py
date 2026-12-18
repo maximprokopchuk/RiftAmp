@@ -75,3 +75,8 @@ y.raw_state=x.raw_state
 assert y.live_quality=='Eco 1x' and y.offline_quality=='High 4x' and y.low_tune
 assert abs(y.cab_b_blend-37.5)<.06
 print('Playback and bounce quality, Low Tune and cabinet blend restored')
+assert x.impact==0
+x.impact=6.5
+y.raw_state=x.raw_state
+assert abs(y.impact-6.5)<.055
+print('Impact recalled in a second VST3 instance')

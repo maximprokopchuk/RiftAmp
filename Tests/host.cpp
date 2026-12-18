@@ -168,7 +168,7 @@ int main(){
     p.setStateInformation(extended.getData(),int(extended.getSize()));
     for(int k=rift::power+1;k<rift::count;k++)CHECK(std::abs(p.read(k)-8.5f)<.01f);
     p.setStateInformation(extended.getData(),8+4*(rift::power+1)+12);
-    for(int k=rift::power+1;k<rift::count;k++)CHECK(p.read(k)==5.f);
+    for(int k=rift::power+1;k<rift::count;k++)CHECK(p.read(k)==rift::spec[k].def);
     response->setVisible(false);
     auto* cal=dynamic_cast<rift::CalibrationView*>(view.findChildWithID("calibration"));
     CHECK(cal!=nullptr);
@@ -301,6 +301,17 @@ int main(){
     rack->open(1);CHECK(capture("ir-loader"));
     rack->open(2);CHECK(capture("quality"));
     juce::MemoryBlock custom;p.getStateInformation(custom);
+    {
+        // A 0.13 state has three Lead controls before the appearance and rig.
+        auto old=custom;
+        old.removeSection(skinOffset-4,4);
+        auto* raw=static_cast<unsigned char*>(old.getData());
+        raw[skinOffset-20]=3;
+        rift::Processor fromOld;
+        fromOld.setStateInformation(old.getData(),int(old.getSize()));
+        CHECK(fromOld.read(rift::impact)==0&&fromOld.rig.setup().dual&&fromOld.route().advanced);
+        CHECK(fromOld.rig.setup().files[2].name=="reference.nam");
+    }
     rift::Processor restored;
     restored.setStateInformation(custom.getData(),int(custom.getSize()));
     restored.prepareToPlay(48000,512);
@@ -333,6 +344,7 @@ int main(){
     CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual);
     p.setStateInformation(initial.getData(),int(initial.getSize()));
     rack->setVisible(false);
+    p.setCurrentProgram(8);response->open();CHECK(capture("ironclad"));response->setVisible(false);
     open->onClick();
     std::cout<<"Embedded IRs and capture, alignment, delayed model, advanced order and legacy recall OK\n";
     editor.reset();CHECK(!p.tuner.enabled());
