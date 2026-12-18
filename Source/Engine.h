@@ -196,12 +196,17 @@ struct Verb {
 struct LeadInput {
     Filter rumble,midHP,midLP,edgeHP,weight,bark,fizz;
     One low,soft,body;
+    Filter palm,edgeBand;
+    float impactMix=0,accent=0,release=0;
     float note=0,base=0,edge=0,slow=0,drive=1,texture=1,boost=0;
     float rise=0,fall=0,average=0,smooth=0,cut=0,top=0,thump=0;
     void prepare(float sr){
         auto k=[sr](float sec){return 1.f-std::exp(-1.f/(sec*sr));};
         rise=k(.0017f);fall=k(.011f);average=k(.048f);smooth=k(.0018f);
         cut=k(1/(2*pi*175));top=k(1/(2*pi*1520));thump=k(1/(2*pi*162));
+        palm.design(sr,178,.68f,0,1);
+        edgeBand.design(sr,2150,.84f,0,1);
+        release=k(.019f);
         rumble.design(sr,178,.68f,0,1);
         midHP.design(sr,300,.82f,0,-1);midLP.design(sr,1550,.70f,0,1);
         edgeHP.design(sr,2440,.74f,0,-1);
@@ -222,6 +227,11 @@ struct LeadInput {
         const float softNote=1.f/(1.f+note*72.f);
         const float attack=std::clamp((note-slow)/(slow+.011f),0.f,1.f);
         const float noise=std::max(scrape,bottom);
+        // Keep note detection independent from the distortion and do not raise
+        // the gate. Reject bright unpitched transients from the accent path.
+        impactMix=controls[impact]*.1f;
+        const float hit=attack*(1.f-.78f*scrape)*std::min(1.f,note*450.f);
+        accent+=(hit-accent)*(hit>accent?rise:release);
         // Fade all three attenuation paths together, preserving the note
         // detector even when attenuation is off. At 10 a residual remains.
         const float u=(controls[stringNoise]-5.f)*.2f;
@@ -247,7 +257,14 @@ struct LeadInput {
     float recover(float x){
         const float bodyBand=body.lp(x,thump);
         float voiced=fizz.tick(bark.tick(weight.tick(x)));
-        return (voiced*(1.f+.20f*boost)+.68f*boost*bodyBand)*texture;
+        const float y=(voiced*(1.f+.20f*boost)+.68f*boost*bodyBand)*texture;
+        // Put weight back into attacks after the clipping stages. Pull back
+        // sustained low end to leave room for the following pick stroke.
+        const float bassPart=palm.tick(y),presencePart=y-edgeBand.tick(y);
+        if(impactMix<=0.f)return y;
+        const float pulse=accent*accent;
+        return y+impactMix*(y*(.95f*pulse-.25f)+bassPart*(.94f*pulse-.18f)
+                            +presencePart*.23f*accent);
     }
 };
 struct ValveState {
