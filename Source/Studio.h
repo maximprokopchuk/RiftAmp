@@ -88,7 +88,8 @@ inline void Console::studioPanel(Graphics& g,const float* db){
     dot(g,1451,48,18,lit(power)?print:Colour(0xff615b4d));
     if(lit(power)){dot(g,1451,48,12,accent);dot(g,1447,43,5,paper);}
     studioMeter(g,0,db[0]);studioMeter(g,1,db[1]);
-    text(g,Box(969,136,470,55),tab==1?"CHANNEL":tab==2?String(cabs[int(proc.read(cabType))]).toUpperCase():String(descriptions[tab]).toUpperCase(),29,black,true,.14f);
+    if(tab==1&&art.custom())art.logo(g,{1047,118,316,78},black,print,true);
+    else text(g,Box(969,136,470,55),tab==1?"CHANNEL":tab==2?String(cabs[int(proc.read(cabType))]).toUpperCase():String(descriptions[tab]).toUpperCase(),29,black,true,.14f);
     if(tab==1||tab==2){
         for(int i=0;i<3;i++)
             key(g,optionArea(i),String(tab==1?channels[i]:selection[i]).toUpperCase(),i==int(proc.read(tab==1?channel:cabType)));
@@ -137,6 +138,7 @@ inline void Console::drawKnob(Graphics& g,const Slot& d){
         }
     }
     for(int i=0;i<8;i++)dot(g,x+1,y+7,r+i,Colour(0x11110c05));
+    if(!footer&&tab==1&&art.custom()){art.knob(g,x,y,r,a);return;}
     dot(g,x,y,r+2,focus?accent:Colour(0xff110f0d));
     g.setGradientFill(ColourGradient(Colour(0xff585958),x,y-r,Colour(0xff101010),x,y+r,false));
     g.fillEllipse(centre(x,y,r*2,r*2));

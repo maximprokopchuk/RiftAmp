@@ -42,6 +42,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         routing.setEnabled(r.advanced);
         if(!r.advanced&&chain.isVisible())chain.setVisible(false);
         if(statusRevision!=proc.rig.revision.load()||shownHead!=proc.ampModel->getIndex()){
+            if(shownHead!=proc.ampModel->getIndex())repaint();
             shownHead=proc.ampModel->getIndex();
             statusRevision=proc.rig.revision.load();
             const auto s=proc.rig.setup();
@@ -263,7 +264,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
             g.setColour(tinted(0xff191817));g.fillRoundedRectangle(b,6);
             label(g,b,reading(c.id),25,hot==c.id?amber:textCol,false,.015f);return;
         }
-        if(c.id>=gain&&c.id<=master){rotate(g,c,angle[c.id-gain],54);}
+        if(c.id>=gain&&c.id<=master){
+            if(console.art.custom())console.art.knob(g,x,y,55,(proc.pars[c.id]->getValue()-.5f)*4.7f);
+            else rotate(g,c,angle[c.id-gain],54);
+        }
         else if(c.id>=band0&&c.id<=band8){
             const float v=y-val(c.id)*17;
             g.setColour(Colours::black);g.fillRoundedRectangle(x-7,338,14,424,6);
@@ -291,6 +295,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     }
     void controls(Graphics& g){
         if(tab==1){
+            if(console.art.custom())console.art.plate(g,dx);
             auto select=center(768,847,618,43);
             g.setColour(tinted(0xff100f0e));g.fillRoundedRectangle(select,21);
             for(int i=0;i<3;i++){
@@ -446,6 +451,7 @@ public:
     void paint(Graphics& g)override{
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
         g.setImageResamplingQuality(Graphics::mediumResamplingQuality);
+        if(tab==1)console.art.select(Head(proc.ampModel->getIndex()),shownSkin);
         if(style){console.paint(g,hot,displayLevel);return;}
         g.drawImageAt(face,0,0);
         const auto area=g.getClipBounds();
