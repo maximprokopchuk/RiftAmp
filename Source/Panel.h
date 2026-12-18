@@ -2,6 +2,7 @@
 #include "Practice.h"
 #include "CalibrationView.h"
 #include "LeadResponse.h"
+#include "TunerView.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
@@ -12,6 +13,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
     CalibrationView calibration;
     LeadResponse response{proc};
     TextButton responseButton{"RESPONSE"};
+    TunerButton tunerButton;
+    TunerView tunerView{proc.tuner};
     Image face;
     int tab=1,hot=-1,drag=-1;
     float startNorm=0,displayLevel[2]{};
@@ -257,6 +260,8 @@ public:
         responseButton.onClick=[this]{response.open();};
         addAndMakeVisible(responseButton);
         addChildComponent(response);
+        addAndMakeVisible(tunerButton);addChildComponent(tunerView);
+        tunerButton.onClick=[this]{tunerView.show();};
         face=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
         layoutControls();
         setOpaque(true);setResizable(true,false);setResizeLimits(720,525,1536,1120);
@@ -271,6 +276,8 @@ public:
         calibration.setBounds(getLocalBounds());
         responseButton.setBounds((Rect(1140,821,206,51)*scale()).toNearestInt());
         response.setBounds(getLocalBounds());
+        tunerButton.setBounds((Rect(389,23,71,48)*scale()).toNearestInt());
+        tunerView.setBounds(getLocalBounds());
     }
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{

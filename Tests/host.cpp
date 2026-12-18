@@ -89,5 +89,48 @@ int main(){
     CHECK(press("primary"));CHECK(press("primary"));CHECK(press("close"));
     CHECK(p.getLatencySamples()==0);
     std::cout<<"Dry input, A/B preview, apply, reset, presets and legacy recall OK\n";
+    p.setCurrentProgram(0);
+    auto* open=dynamic_cast<juce::Button*>(view.findChildWithID("tune"));
+    auto* overlay=dynamic_cast<rift::TunerView*>(view.findChildWithID("tuner"));
+    CHECK(open && overlay && !overlay->isVisible() && !p.tuner.enabled());
+    view.setTab(1);
+    auto* close=dynamic_cast<juce::Button*>(overlay->findChildWithID("closeTuner"));
+    CHECK(close);
+    open->onClick();
+    CHECK(overlay->isVisible() && p.tuner.enabled());
+    // A shifted preset and a loud drum track must not influence the dry note.
+    rift::Processor reference;
+    for(auto* proc:{&p,&reference}){
+        proc->prepareToPlay(48000,512);
+        proc->setCurrentProgram(5);
+        *proc->drumPlay=true;
+        *proc->kitVolume=87;
+    }
+    juce::AudioBuffer<float> other(2,512);
+    for(int k=0;k<32;++k){
+        data.clear();
+        for(int i=0;i<512;++i)
+            data.setSample(1,i,.08f*std::sin(2*rift::pi*110.1f*(k*512+i)/48000.f));
+        other.makeCopyOf(data);
+        p.processBlock(data,midi);
+        reference.processBlock(other,midi);
+        for(int c=0;c<2;++c)for(int i=0;i<512;++i)
+            CHECK(data.getSample(c,i)==other.getSample(c,i));
+    }
+    CHECK(p.tuner.read().midi==45 && std::abs(p.tuner.read().hz-110.1f)<.1f);
+    overlay->refresh();
+    for(int width:{990,720}){
+        view.setSize(width,juce::roundToInt(width*1120./1536.));
+        auto image=view.createComponentSnapshot(view.getLocalBounds());
+        juce::File save=juce::File::getCurrentWorkingDirectory().getChildFile("build-out/tuner"+juce::String(width)+".png");
+        juce::FileOutputStream stream(save);stream.setPosition(0);stream.truncate();
+        CHECK(juce::PNGImageFormat().writeImageToStream(image,stream));
+    }
+    close->onClick();
+    CHECK(!overlay->isVisible() && !p.tuner.enabled());
+    open->onClick();
+    CHECK(p.tuner.read().hz==0);
+    editor.reset();CHECK(!p.tuner.enabled());
+    std::cout<<"Dry tuner, transparent output, monitor lifecycle and tuner snapshots OK\n";
     std::cout<<"Program changes, audio, project restore and all five renders OK\n";
 }

@@ -2,6 +2,7 @@
 #include "Engine.h"
 #include "Drums.h"
 #include "Calibration.h"
+#include "Tuner.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -18,6 +19,7 @@ public:
         inputTrim->setValueNotifyingHost(inputTrim->convertTo0to1(db));
         inputTrim->endChangeGesture();
     }
+    Tuner tuner;
     AudioParameterChoice* beat;
     AudioParameterInt *bpm,*kitVolume;
     AudioParameterBool* drumPlay;
@@ -78,7 +80,7 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);calibration.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
+    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
     void releaseResources()override{calibration.cancel();}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
@@ -90,6 +92,7 @@ public:
         if(!audio.getNumChannels() || !audio.getNumSamples())return;
         const bool mono=getTotalNumInputChannels()==1||audio.getNumChannels()==1;
         calibration.process(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
+        tuner.push(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
         Values v;
         for(int i=0;i<rift::count;++i)v[i]=read(i);
         engine.process(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
