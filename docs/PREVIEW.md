@@ -4,6 +4,26 @@
 
 These are screenshots of the plug-in editor in the development branch. The current 0.11 installer does not include these changes. CI packages still use 0.11 identifiers and will replace an existing installation.
 
+## Layouts
+
+Select **Layout** using the three stripes next to the preset. All three designs share the five signal-chain pages, the drum controls and the same audio engine. Choose the colour separately.
+
+### Studio
+
+The two needles follow the left and right output peaks in dBFS. Use the mechanical keys to change pages, channels and cabinets. Drag the rotary knobs vertically.
+
+![Studio amp with the Lava accents](screens/preview/Studio-Lava-1.png)
+
+### Vector
+
+Use the vertical signal chain on the left. Drag the channel faders vertically and the four global controls horizontally. The mountain drawing is decorative. The level meters are next to the power switch.
+
+![Vector amp with Glacier accents](screens/preview/Vector-Glacier-1.png)
+
+| Studio · Pedals · Verdigris | Vector · FX · Amethyst |
+|---|---|
+| ![Studio pedals](screens/preview/Studio-Verdigris-0.png) | ![Vector effects](screens/preview/Vector-Amethyst-4.png) |
+
 ## Themes
 
 Use the three stripes next to the preset name. The theme is stored with each instance. Click any image for a larger view.

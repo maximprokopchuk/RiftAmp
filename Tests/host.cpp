@@ -51,6 +51,67 @@ int main(){
             CHECK(juce::PNGImageFormat().writeImageToStream(im,stream));
         }
     }
+    for(int style=1;style<rift::Console::total;style++){
+        view.setStyle(style);
+        for(int colour=0;colour<rift::Theme::count;colour++){
+            view.setSkin(colour);
+            juce::MemoryBlock state;p.getStateInformation(state);
+            p.chooseStyle(0);p.chooseSkin(0);
+            p.setStateInformation(state.getData(),int(state.getSize()));
+            CHECK(p.displayStyle.load()==style&&p.skin.load()==colour);
+            p.prepareToPlay(48000,512);
+            data.clear();data.setSample(0,12,.2f);data.setSample(1,63,-.15f);
+            p.processBlock(data,midi);
+            for(int ch=0;ch<2;ch++)for(int k=0;k<512;k++)
+                CHECK(data.getSample(ch,k)==referenceAudio.getSample(ch,k));
+            for(int tab=0;tab<5;tab++){
+                view.setTab(tab);
+                auto im=view.createComponentSnapshot(view.getLocalBounds());
+                auto name=juce::String(rift::Console::names[style])+"-"+p.palette().name+"-"+juce::String(tab);
+                juce::FileOutputStream stream(juce::File::getCurrentWorkingDirectory().getChildFile("build-out/"+name+".png"));
+                stream.setPosition(0);stream.truncate();
+                CHECK(juce::PNGImageFormat().writeImageToStream(im,stream));
+            }
+        }
+    }
+    // Dispatch scaled JUCE events to the same editor used by the plug-in.
+    for(int width:{720,990,1536}){
+        view.setSize(width,juce::roundToInt(width*1120./1536.));
+        for(int style:{1,2}){
+            const bool vector=style==2;
+            view.setStyle(style);
+            p.setCurrentProgram(0);
+            auto gesture=[&](float x,float y,float drag=0,int clicks=1){
+                const auto pos=juce::Point<float>(x,y)*(width/1536.f);
+                auto event=juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),
+                    pos,juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&view,&view,juce::Time::getCurrentTime(),
+                    pos,juce::Time::getCurrentTime(),clicks,drag!=0);
+                view.mouseDown(event);
+                if(drag!=0)view.mouseDrag(event.withNewPosition(pos.translated(vector&&y>866?-drag*width/1536.f:0,drag*width/1536.f)));
+                view.mouseUp(event);
+            };
+            auto page=[&](int i){gesture(vector?124:210+i*275,vector?198+i*139:461);};
+            auto select=[&](int i){gesture(vector?366+i*183:1042+i*156,vector?346:243);};
+            page(1);select(0);CHECK(p.read(rift::channel)==0);
+            select(2);CHECK(p.read(rift::channel)==2);
+            gesture(vector?360:170,655,-92);
+            CHECK(p.read(rift::gain)>6.8f);
+            gesture(vector?360:170,655,0,2);
+            CHECK(std::abs(p.read(rift::gain)-6.4f)<.01f);
+            gesture(135,940,-36);CHECK(p.read(rift::input)>1);
+            page(2);select(1);CHECK(p.read(rift::cabType)==1);
+            gesture(vector?944:1192,338);CHECK(p.read(rift::cabinet)==0);
+            page(3);gesture(vector?340:154,641,-38);
+            CHECK(p.read(rift::band0)>1.f);
+            page(0);gesture(vector?398:220,vector?443:550);
+            CHECK(p.read(rift::oct)==1);
+            page(4);gesture(vector?468:289,vector?446:550);
+            CHECK(p.read(rift::chorus)==1);
+        }
+    }
+    std::cout<<"Both console layouts accept scaled gestures at 720, 990 and 1536 px\n";
+    view.setSize(990,722);view.setTab(1);p.setCurrentProgram(0);
+    view.setStyle(0);
     p.chooseSkin(-1);
     CHECK(p.skin.load()==rift::Theme::count-1);
     juce::MemoryBlock dataBlock;
@@ -58,12 +119,12 @@ int main(){
     p.getStateInformation(dataBlock);
     const int size=int(dataBlock.getSize());
     constexpr int ampBytes=8+4*rift::Processor::legacyCount;
-    const int skinOffset=size-4;
+    const int skinOffset=size-8;
     CHECK(size>=skinOffset+4);
     for(int n=ampBytes;n<skinOffset+4;n++){
         p.chooseSkin(2);
         p.setStateInformation(dataBlock.getData(),n);
-        CHECK(p.skin.load()==0);
+        CHECK(p.skin.load()==0&&p.displayStyle.load()==0);
         CHECK(p.beat->getIndex()==(n>=ampBytes+12?2:0));
     }
     p.chooseSkin(2);
@@ -73,7 +134,7 @@ int main(){
     view.setSkin(0);
     view.setSize(720,525);
     CHECK(button->getWidth()>=28 && button->getHeight()>=23);
-    std::cout<<"Program changes, audio, project restore and all 20 theme renders OK\n";
+    std::cout<<"Program changes, audio, project restore and all 60 layout and colour renders OK\n";
     view.setSize(990,722);view.setTab(1);p.setCurrentProgram(0);
     auto* response=dynamic_cast<rift::LeadResponse*>(view.findChildWithID("response"));
     CHECK(response!=nullptr);

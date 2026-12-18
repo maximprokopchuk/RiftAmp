@@ -191,7 +191,13 @@ These examples use a synthesized guitar phrase with peak levels matched for comp
 
 ### Appearance · 0.12 preview
 
-Click the theme icon to the right of the preset. Choose **Lava**, **Glacier**, **Verdigris** or **Amethyst**. The project or standalone app remembers your choice. Themes leave audio unchanged.
+Click **the three stripes** to the right of the preset. Choose a [layout](docs/PREVIEW.md#layouts) under **Layout**.
+
+- **Original** is the classic amp head and the default for new projects.
+- **Studio** has two moving output meters, push buttons and rotary controls.
+- **Vector** has a vertical effects chain and faders. Drag the Input, Gate, Transpose and Output strips horizontally.
+
+In the same menu, choose **Lava**, **Glacier**, **Verdigris** or **Amethyst** under **Colour**. Your project or standalone app remembers both choices. Switching layouts or colours leaves the audio unchanged.
 
 <a id="controls"></a>
 ## Controls and signal flow

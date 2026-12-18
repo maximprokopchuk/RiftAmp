@@ -3,6 +3,7 @@
 #include "CalibrationView.h"
 #include "LeadResponse.h"
 #include "TunerView.h"
+#include "Console.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
@@ -28,6 +29,7 @@ public:
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
+    Console console{proc};
     HeaderButton calibrate{"CAL"};
     CalibrationView calibration;
     LeadResponse response{proc};
@@ -62,11 +64,15 @@ class Panel final: public AudioProcessorEditor,private Timer {
         }
     } skinButton;
     TooltipWindow tooltips{this,550};
-    int shownSkin=-1;
+    int shownSkin=-1,style=0;
     Colour tinted(std::uint32_t argb)const{return proc.palette().tint(argb);}
     void skinMenu(){
         PopupMenu options;
-        options.addSectionHeader("Visual theme");
+        static_assert(Console::total==Processor::styleCount);
+        options.addSectionHeader("Layout");
+        for(int i=0;i<Console::total;i++)options.addItem(101+i,Console::names[i],true,i==style);
+        options.addSeparator();
+        options.addSectionHeader("Colour");
         for(int i=0;i<Theme::count;i++){
             const auto& t=Theme::get(i);
             Image swatch(Image::ARGB,28,28,true);
@@ -77,17 +83,21 @@ class Panel final: public AudioProcessorEditor,private Timer {
         Component::SafePointer<Panel> safe(this);
         options.showMenuAsync(PopupMenu::Options().withTargetComponent(&skinButton)
                               .withMinimumWidth(166).withStandardItemHeight(32),
-                              [safe](int id){if(safe&&id>0)safe->setSkin(id-1);});
+                              [safe](int id){if(!safe||!id)return;
+            if(id>=101)safe->setStyle(id-101);
+            else safe->setSkin(id-1);});
     }
     void refreshTheme(){
         const int index=proc.skin.load();
-        if(index==shownSkin)return;
+        if(index==shownSkin&&style==proc.displayStyle.load())return;
+        style=proc.displayStyle.load();
+        hot=-1;
         shownSkin=index;
         const auto& t=Theme::get(index);
-        face=t.artwork(originalFace);
+        if(!style)face=t.artwork(originalFace);
         textCol=t.text;amber=t.accent;ink=t.background;dim=t.tint(0xffb7ab9b);
         skinButton.accent=t.accent;
-        skinButton.setTitle("Choose visual theme, current theme "+String(t.name));
+        skinButton.setTitle("Layout and colour, "+String(Console::names[style])+" / "+String(t.name));
         skinButton.setTooltip(skinButton.getTitle());
         bar.applyTheme(t);
         calibrate.applyTheme(t);
@@ -95,6 +105,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
         responseButton.setColour(TextButton::textColourOffId,t.accent);
         calibration.applyTheme(t);response.applyTheme(t);
         tunerButton.applyTheme(t);tunerView.applyTheme(t);
+        if(style)console.arrange(style,tab);
+        resized();
         repaint();
     }
     int tab=1,hot=-1,drag=-1;
@@ -305,9 +317,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
             moved|=displayLevel[c]!=newLevel;displayLevel[c]=newLevel;
         }
         if(refresh){repaint();if(response.isVisible())response.refresh();}
-        else if(moved)repaint((Rect(1172,16,254,64)*scale()).getSmallestIntegerContainer());
+        else if(moved)repaint(((style?console.meters():Rect(1172,16,254,64))*scale()).getSmallestIntegerContainer());
     }
     int hit(Pt p)const{
+        if(style)return console.hit(p);
         for(auto& d:dials){
             if(d.id>=band0&&d.id<=band8){if(center(d.x,d.y,112,460).contains(p))return d.id;}
             else if(p.getDistanceFrom(Pt(d.x,d.y))<d.r+20)return d.id;
@@ -355,17 +368,19 @@ public:
         bar.setBounds(0,top,getWidth(),jmax(0,getHeight()-top));
         calibrate.setBounds((Rect(330,23,55,48)*scale()).toNearestInt());
         calibration.setBounds(getLocalBounds());
-        responseButton.setBounds((Rect(1140,821,206,51)*scale()).toNearestInt());
+        responseButton.setBounds(((style?console.responseArea():Rect(1140,821,206,51))*scale()).toNearestInt());
         response.setBounds(getLocalBounds());
         tunerButton.setBounds((Rect(389,23,71,48)*scale()).toNearestInt());
         tunerView.setBounds(getLocalBounds());
         skinButton.setBounds((Rect(1074,20,65,52)*scale()).toNearestInt());
     }
+    void setStyle(int index){proc.chooseStyle(index);refreshTheme();}
     void setSkin(int index){proc.chooseSkin(index);refreshTheme();}
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
         g.setImageResamplingQuality(Graphics::mediumResamplingQuality);
+        if(style){console.paint(g,hot,displayLevel);return;}
         g.drawImageAt(face,0,0);
         const auto area=g.getClipBounds();
         if(area.getY()<94){
@@ -390,11 +405,12 @@ public:
         }
         controls(g);
     }
-    void setTab(int t){tab=t;responseButton.setVisible(tab==1);layoutControls();hot=-1;repaint();}
+    void setTab(int t){tab=t;responseButton.setVisible(tab==1);layoutControls();if(style)console.arrange(style,tab);hot=-1;repaint();}
     void mouseMove(const MouseEvent& e)override{
         int h=hit(loc(e));
         if(hot!=h){hot=h;repaint();}
-        setMouseCursor(h<0?MouseCursor::NormalCursor:MouseCursor::UpDownResizeCursor);
+        setMouseCursor(h<0?MouseCursor::NormalCursor:style==2&&h<=output?
+                       MouseCursor::LeftRightResizeCursor:MouseCursor::UpDownResizeCursor);
     }
     void mouseExit(const MouseEvent&)override{hot=-1;repaint();}
     void mouseDown(const MouseEvent& e)override{
@@ -408,21 +424,29 @@ public:
             }
             return;
         }
-        if(p.y<168){for(int i=0;i<5;i++)if(p.x<tabs[i+1]){setTab(i);break;}return;}
-        if(tab==1&&center(768,847,633,63).contains(p)){change(channel,int((p.x-452)/211));return;}
-        if(tab==2&&center(432,800,620,85).contains(p)){change(cabType,(int(val(cabType))+(p.x<267?2:1))%3);return;}
-        for(const auto& sw:switches)if(sw.box.contains(p)){change(sw.id,!on(sw.id));return;}
+        if(style){
+            if(auto page=console.tabAt(p);page>=0){setTab(page);return;}
+            if(auto option=console.optionAt(p);option>=0){change(tab==1?channel:cabType,option);return;}
+            if(auto sw=console.switchAt(p);sw>=0){change(sw,!on(sw));return;}
+        }else{
+            if(p.y<168){for(int i=0;i<5;i++)if(p.x<tabs[i+1]){setTab(i);break;}return;}
+            if(tab==1&&center(768,847,633,63).contains(p)){change(channel,int((p.x-452)/211));return;}
+            if(tab==2&&center(432,800,620,85).contains(p)){change(cabType,(int(val(cabType))+(p.x<267?2:1))%3);return;}
+            for(const auto& sw:switches)if(sw.box.contains(p)){change(sw.id,!on(sw.id));return;}
+        }
         int id=hit(p);
         if(id<0)return;
         if(e.getNumberOfClicks()>1||e.mods.isRightButtonDown()){change(id,preset(0)[id]);return;}
         hot=drag=id;auto* par=proc.pars[id];par->beginChangeGesture();
-        if(id>=band0&&id<=band8)proc.write(id,jlimit(-12.f,12.f,(550-p.y)/17),true);
+        if(style&&console.fader(id))par->setValueNotifyingHost(console.faderValue(p.y));
+        else if(!style&&id>=band0&&id<=band8)proc.write(id,jlimit(-12.f,12.f,(550-p.y)/17),true);
         startNorm=par->getValue();repaint();
     }
     void mouseDrag(const MouseEvent& e)override{
         if(drag<0)return;
-        float range=drag>=band0&&drag<=band8?408.f:226.f;
-        float delta=-e.getDistanceFromDragStartY()/(range*scale())*(e.mods.isShiftDown()?.16f:1.f);
+        float range=style?console.travel(drag):(drag>=band0&&drag<=band8?408.f:226.f);
+        const int distance=style==2&&drag<=output?e.getDistanceFromDragStartX():-e.getDistanceFromDragStartY();
+        float delta=distance/(range*scale())*(e.mods.isShiftDown()?.16f:1.f);
         proc.pars[drag]->setValueNotifyingHost(jlimit(0.f,1.f,startNorm+delta));repaint();
     }
     void mouseUp(const MouseEvent& e)override{
