@@ -43,7 +43,9 @@ if [[ "$ext" == cpp ]]; then
   # Isolate distribution curl headers from the pinned sysroot and use the
   # system's libcurl at runtime. No link dependency for offline operation.
   mkdir -p build-out/includes
-  cp -R /usr/include/x86_64-linux-gnu/curl build-out/includes/
+  headers="$PWD/../cross/curl-headers/usr/include/x86_64-linux-gnu/curl"
+  [[ -f "$headers/curl.h" ]] || headers=/usr/include/x86_64-linux-gnu/curl
+  cp -R "$headers" build-out/includes/
   flags+=(-Ibuild-out/includes)
 fi
 clang "${arch[@]}" -c Build/Artwork.S -o build-out/app/Art.o
