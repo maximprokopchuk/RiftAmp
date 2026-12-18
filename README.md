@@ -10,6 +10,16 @@ RIFT 0.11.0 Beta 1 lets you play through an amp on your desktop and use the same
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
+## Input calibration · 0.12 preview
+
+**CAL** in the top bar measures the signal entering RIFT. In standalone, enable **Monitor** first. In a DAW, monitor your guitar or play a dry recording with RIFT first in the effects chain.
+
+1. Select **Start 10 s**. Play as you normally would, including several strong chords.
+2. Check the proposed input trim, turn down your listening volume if needed, then alternate **Preview** and **Hear current**. **Close** cancels the comparison.
+3. Choose **Apply** to keep the trim for this plug-in instance or standalone setup. Changing presets preserves it. Open **CAL → Reset** to return to 0 dB.
+
+RIFT measures the louder channel in 20 ms windows and uses the 90th percentile of active RMS levels. It targets −24 dBFS with a trim range of −12 to +9 dB and limits boosts using the observed peak. Manual Input gain is separate. If the input clips, lower the interface gain and retry. The measurement requires at least 1.5 s of signal above −54 dBFS. RIFT keeps only level statistics during the scan.
+
 ## What changed in 0.11
 
 - Start with **01 Tectonic Rhythm**. The Lead channel tightens the low end before distortion, brings out quiet notes and reduces string rub. The gate, Clean and Crunch channels are unchanged.
