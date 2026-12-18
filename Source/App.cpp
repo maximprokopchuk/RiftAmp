@@ -8,7 +8,7 @@ namespace rift {
 // Keep hardware management in the app. A plug-in always uses the host's buses.
 struct LiveIO final : AudioIODeviceCallback {
     Processor proc;
-    AudioBuffer<float> block;
+    juce::AudioBuffer<float> block;
     MidiBuffer midi;
     std::atomic<bool> monitor{false};
     std::atomic<float> inputPeak{0};
@@ -28,7 +28,7 @@ struct LiveIO final : AudioIODeviceCallback {
         const float target=(in&&monitor.load())?1.f:0.f;
         for(int pos=0;pos<frames;){
             int n=jmin(block.getNumSamples(),frames-pos);
-            AudioBuffer<float> audio(block.getArrayOfWritePointers(),2,n);
+            juce::AudioBuffer<float> audio(block.getArrayOfWritePointers(),2,n);
             for(int i=0;i<n;++i){
                 float x=in?in[pos+i]:0.f;
                 peak=jmax(peak,std::abs(x));
@@ -62,7 +62,7 @@ static void styleButton(TextButton& b){
     b.setColour(TextButton::textColourOffId,ivory);
     b.setColour(TextButton::textColourOnId,Colours::black);
 }
-class Settings final : public Component {
+class Settings final : public juce::Component {
     AudioDeviceManager& manager;
     LiveIO& live;
     ComboBox driver,inName,outName,inChan,outChan,rate,buffer;
@@ -200,7 +200,7 @@ public:
     }
 };
 
-class DesktopAmp final : public Component,private Timer,private ChangeListener {
+class DesktopAmp final : public juce::Component,private Timer,private ChangeListener {
     AudioDeviceManager manager;
     LiveIO live;
     Panel panel{live.proc};
@@ -313,7 +313,7 @@ public:
         setContentOwned(content,true);
         centreWithSize(getWidth(),getHeight());setVisible(true);
 #if JUCE_MAC
-        Component::SafePointer<DesktopAmp> target(content);
+        juce::Component::SafePointer<DesktopAmp> target(content);
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted){
             MessageManager::callAsync([target,granted]{if(target!=nullptr)target->open(granted!=NO);});
         }];
