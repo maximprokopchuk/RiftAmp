@@ -113,7 +113,7 @@ struct LeadInput {
         float mag=std::abs(sample);
         value+=(mag-value)*(mag>value?rise:fall);
     }
-    float shape(float x){
+    float shape(float x,const Values& controls){
         follow(base,rumble.tick(x));follow(edge,edgeHP.tick(x));
         follow(note,midLP.tick(midHP.tick(x)));
         slow+=average*(note-slow);
@@ -129,7 +129,11 @@ struct LeadInput {
         const float finger=softNote*softNote*std::min(1.f,note*700.f)*(1.f-noise);
         texture+=smooth*((1.f-.82f*noise)*(1.f-.13f*softNote+.66f*finger)-texture);
         boost+=smooth*(attack-boost);
-        const float tight=x-.31f*low.lp(x,cut);
+        // Reduce bass entering the clipping stages without thinning the
+        // entire output. The original 175 Hz shelf sits at the midpoint.
+        const float amount=controls[tightness]-5.f;
+        const float depth=.31f+amount*(amount>0?.096f:.062f);
+        const float tight=x-depth*low.lp(x,cut);
         const float rolled=soft.lp(tight,top);
         return (rolled+(tight-rolled)*(.87f-.66f*scrape))*drive;
     }
@@ -220,7 +224,7 @@ class Engine {
         for(auto& z:a.phaseMem){float y=apCoef*ph+z;z=ph-apCoef*y;ph=y;}
         x=mix(x,ph,v[phaser]*v[phaseMix]*.09f);
         const bool lead=int(v[channel])==2;
-        if(lead)x=a.lead.shape(x);
+        if(lead)x=a.lead.shape(x,v);
         const float e=valves(a,a.up.step(x,0));
         const float o=valves(a,a.up.step(x,1));
         x=.5f*(a.down.step(e,0)+a.prevDown);
