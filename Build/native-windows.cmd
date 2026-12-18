@@ -7,7 +7,7 @@ call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
 set "M=..\JUCE-8.0.10\modules"
 set "OUT=build-out\windows"
 if not exist "%OUT%\obj" mkdir "%OUT%\obj"
-set "FLAGS=/nologo /O2 /MT /bigobj /DNDEBUG /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 /DJucePlugin_Build_VST3=1 /FIBuild\Config.h /I%M% /I%M%\juce_audio_processors\format_types\VST3_SDK /utf-8"
+set "FLAGS=/nologo /O2 /MT /bigobj /DNDEBUG /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 /DJucePlugin_Build_VST3=1 /I. /FIBuild\Config.h /I%M% /I%M%\juce_audio_processors\format_types\VST3_SDK /utf-8"
 cl %FLAGS% /EHsc /std:c++17 /Zc:__cplusplus /MP3 /c /Fo%OUT%\obj\ ^
  %M%\juce_core\juce_core.cpp %M%\juce_core\juce_core_CompilationTime.cpp ^
  %M%\juce_events\juce_events.cpp %M%\juce_data_structures\juce_data_structures.cpp ^
