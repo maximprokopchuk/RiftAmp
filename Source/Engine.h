@@ -95,7 +95,7 @@ struct Verb {
 // Level and tone are shaped before the Lead channel clips. A broadband
 // threshold cannot distinguish a quiet fretted note from a louder rub.
 struct LeadInput {
-    Filter rumble,midHP,midLP,edgeHP,weight,bark,fizz;
+    Filter rumble,midHP,midLP,edgeHP,weight,bark,fizz,bowl,grind,cutback;
     One low,soft,body;
     float note=0,base=0,edge=0,slow=0,drive=1,texture=1,boost=0;
     float rise=0,fall=0,average=0,smooth=0,cut=0,top=0,thump=0;
@@ -106,8 +106,11 @@ struct LeadInput {
         rumble.design(sr,178,.68f,0,1);
         midHP.design(sr,300,.82f,0,-1);midLP.design(sr,1550,.70f,0,1);
         edgeHP.design(sr,2440,.74f,0,-1);
-        weight.design(sr,130,.94f,5.8f);bark.design(sr,394,.86f,-2.5f);
-        fizz.design(sr,3260,1.3f,-1.7f);
+        weight.design(sr,126,.86f,7.8f);bark.design(sr,378,.78f,-4.75f);
+        fizz.design(sr,3190,1.75f,-2.6f);
+        bowl.design(sr,830,.78f,-3.45f);
+        grind.design(sr,4190,.85f,4.35f);
+        cutback.design(sr,1750,1.4f,1.1f);
     }
     void follow(float& value,float sample){
         float mag=std::abs(sample);
@@ -119,7 +122,7 @@ struct LeadInput {
         slow+=average*(note-slow);
         const float support=note+.000012f;
         const float scrape=std::clamp((edge/support-.52f)*1.58f,0.f,1.f);
-        const float bottom=std::clamp((base/support-1.45f)*.40f,0.f,1.f);
+        const float bottom=std::clamp((base/support-1.28f)*.49f,0.f,1.f);
         const float softNote=1.f/(1.f+note*72.f);
         const float attack=std::clamp((note-slow)/(slow+.011f),0.f,1.f);
         const float noise=std::max(scrape,bottom);
@@ -127,16 +130,16 @@ struct LeadInput {
         // string friction, and lift quiet notes with energy in the mid band.
         drive+=smooth*((1.f+.77f*softNote)*(1.f-.78f*noise)-drive);
         const float finger=softNote*softNote*std::min(1.f,note*700.f)*(1.f-noise);
-        texture+=smooth*((1.f-.82f*noise)*(1.f-.13f*softNote+.66f*finger)-texture);
+        texture+=smooth*((1.f-.86f*noise)*(1.f-.13f*softNote+.66f*finger)-texture);
         boost+=smooth*(attack-boost);
-        const float tight=x-.31f*low.lp(x,cut);
+        const float tight=x-.43f*low.lp(x,cut);
         const float rolled=soft.lp(tight,top);
         return (rolled+(tight-rolled)*(.87f-.66f*scrape))*drive;
     }
     float recover(float x){
         const float bodyBand=body.lp(x,thump);
-        float voiced=fizz.tick(bark.tick(weight.tick(x)));
-        return (voiced*(1.f+.20f*boost)+.68f*boost*bodyBand)*texture;
+        float voiced=grind.tick(cutback.tick(bowl.tick(fizz.tick(bark.tick(weight.tick(x))))));
+        return (voiced*(1.f+.30f*boost)+.94f*boost*bodyBand)*texture*.98f;
     }
 };
 struct Amp {
@@ -175,9 +178,9 @@ class Engine {
         preGain=lin(v[input]);outputGain=lin(v[output]);
         sens=v[gate]<=-89.99f?0:lin(v[gate]);
         const int model=int(v[channel]);
-        stage=lin((model==0?-5.f:model==1?4.f:15.4f)+v[gain]*(model==0?2.45f:2.9f));
+        stage=lin((model==0?-5.f:model==1?4.f:17.2f)+v[gain]*(model==0?2.45f:2.9f));
         volume=.34f*std::pow(v[master]*.16f,1.35f)*(model==0?2.16f:1.f);
-        kPre=coeff(.5f*(model==2?138: model==1?76:40));
+        kPre=coeff(.5f*(model==2?159: model==1?76:40));
         kTrim=coeff(.5f*(820+v[tone]*610));
         kFuzz=coeff(.5f*(750+v[fuzzTone]*570));
         const int cab=int(v[cabType]);
@@ -206,7 +209,7 @@ class Engine {
         float u=a.preHP.hp(x,kPre)*stage;
         u=a.dc1.hp(sat(u+.13f)-sat(.13f),kDC);
         u=a.bite.lp(u,kBite);
-        const float clip=a.dc2.hp(sat(u*(model==2?3.5f:2.0f)-.23f)+sat(.23f),kPre);
+        const float clip=a.dc2.hp(sat(u*(model==2?4.1f:2.0f)-.23f)+sat(.23f),kPre);
         const float clip2=a.dc3.hp(sat(clip*2.35f+.16f)-sat(.16f),kDC);
         u=model==0?u:(model==1?.88f*clip+.12f*u:.82f*clip2+.18f*clip);
         a.sag+=kSag*(std::abs(u)-a.sag);
