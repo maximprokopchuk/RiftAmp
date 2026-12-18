@@ -24,6 +24,8 @@ int main(){
         }
         REQUIRE(req.bearer=="sample"&&firstParty(req.address));
         if(req.address==root+"user")return reply(200,R"({"username":"player"})");
+        if(req.address==root+"tones/123?architecture=1")
+            return reply(200,R"({"id":123,"title":"Test","gear":"amp","format":"nam","user":{"username":"builder"},"images":[],"license":"cc-by"})");
         if(req.address.startsWith(root+"tones/")){
             if(req.address.contains("wrong"))return reply(401,"{}");
             return reply(200,R"({"data":[{"id":123,"title":"Test","gear":"amp","format":"nam","user":{"username":"builder"},"images":[],"license":"cc-by"}],"total_pages":2})");
@@ -45,6 +47,9 @@ int main(){
     REQUIRE(list.connected&&list.code.isEmpty()&&list.user=="player"&&list.packs.size()==1);
     REQUIRE(list.packs[0].creator=="builder"&&list.pages==2&&list.packs[0].license=="cc-by");
     for(int i=1;i<=5;++i)REQUIRE(client.perform({List,{},i}).packs.size()==1);
+    auto pinned=client.perform({Pinned,{},0,1,123});
+    REQUIRE(pinned.packs.size()==1&&pinned.packs[0].id==123&&loads==0);
+    REQUIRE(!client.perform({Pinned,{},0,1,999}).error.isEmpty()&&loads==0);
     auto models=client.perform({Variants,{},0,1,123});
     REQUIRE(models.models.size()==1&&models.models[0].address.isEmpty()&&loads==0);
     auto file=client.perform({Download});

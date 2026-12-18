@@ -23,6 +23,7 @@ class ToneView final : public Component,private Timer,private Thread {
     TextEditor key,query;
     TextButton close{"Done"},login{"Connect"},activate{"Open activation page"},site{"Browse TONE3000"},
                logout{"Sign out"},search{"Search"},back{"Back"},prev{"Previous"},next{"Next"},load{"Load model"},settings{"Get client ID"};
+    TextButton pin{"Pin pack"},recall{"Pinned pack"};
     ComboBox category,architecture,models;
     static void artwork(Graphics& g,Rectangle<int> r,const Image& img,String label,bool portrait){
         g.setColour(portrait?Colour(0xff51473f):Colour(0xff161412));
@@ -69,6 +70,11 @@ class ToneView final : public Component,private Timer,private Thread {
         if(busy)return;
         job={type,type==t3k::Login?key.getText():query.getText().trim(),category.getSelectedItemIndex(),
              page,detail()?packs[size_t(selected)].id:0,architecture.getSelectedId(),models.getSelectedItemIndex()};
+        if(type==t3k::Pinned){
+            const auto ref=proc.toneBookmark.load();
+            job.toneId=int(ref>>2);job.architecture=int(ref&3);
+            architecture.setSelectedId(job.architecture,dontSendNotification);
+        }
         if(type==t3k::Login)key.clear();
         if(type==t3k::List){selected=-1;packs.clear();}
         if(type==t3k::Variants)models.clear(dontSendNotification);
@@ -104,6 +110,10 @@ class ToneView final : public Component,private Timer,private Thread {
                 notice="Signed out. Online preview cleared.";
             }
         }else if(r.error.isEmpty()){
+            if(r.action==t3k::Pinned&&r.packs.size()==1){
+                packs=std::move(r.packs);selected=0;page=pages=1;
+                request(t3k::Variants);return;
+            }
             if(r.action==t3k::Poll||r.action==t3k::List){
                 packs=std::move(r.packs);selected=-1;pages=r.pages;
                 if(packs.empty())notice="No results. Try a different query, category or NAM architecture.";
@@ -136,7 +146,7 @@ class ToneView final : public Component,private Timer,private Thread {
 public:
     explicit ToneView(Processor& p,t3k::Client api=t3k::Client{}):Thread("RIFT catalog"),proc(p),client(std::move(api)){
         setComponentID("toneView");setWantsKeyboardFocus(true);
-        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings}){
+        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall}){
             b->setComponentID(b->getButtonText());addAndMakeVisible(b);
         }
         close.onClick=[this]{hide();};
@@ -146,9 +156,18 @@ public:
         activate.onClick=[] {URL("https://www.tone3000.com/activate").launchInDefaultBrowser();};
         logout.onClick=[this]{request(t3k::Logout);};
         search.onClick=[this]{category.setSelectedId(1,dontSendNotification);refreshList();};
-        back.onClick=[this]{selected=-1;notice.clear();resized();repaint();};
+        back.onClick=[this]{selected=-1;notice.clear();refreshList();};
         prev.onClick=[this]{--page;request(t3k::List);};
         next.onClick=[this]{++page;request(t3k::List);};
+        pin.onClick=[this]{
+            if(!detail()||busy)return;
+            auto ref=(int64(packs[size_t(selected)].id)<<2)|architecture.getSelectedId();
+            proc.toneBookmark=proc.toneBookmark.load()==ref?0:ref;
+            proc.dirty();
+            notice=proc.toneBookmark.load()?"Pack ID pinned to this project. Reconnect and choose Pinned pack to browse it again.":"Project bookmark removed.";
+            resized();repaint();
+        };
+        recall.onClick=[this]{request(t3k::Pinned);};
         load.onClick=[this]{request(t3k::Download);};
         for(auto* field:{&key,&query}){
             addAndMakeVisible(field);field->setJustification(Justification::centredLeft);field->setInputRestrictions(field==&key?256:120);
@@ -184,7 +203,7 @@ public:
     ~ToneView()override{stopTimer();signalThreadShouldExit();waitForThreadToExit(-1);}
     void open(Colour colour){
         accent=colour;
-        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings}){
+        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall}){
             bool hot=b==&login||b==&activate||b==&load||b==&search;
             b->setColour(TextButton::buttonColourId,hot?accent:Colour(0xff322f2c));
             b->setColour(TextButton::textColourOffId,hot?Colours::black:Colours::white);
@@ -213,6 +232,10 @@ public:
         }
         put(prev,list,24,406,108,33,page>1);put(next,list,570,406,106,33,page<pages);
         put(back,detail(),24,76,94);
+        const auto ref=proc.toneBookmark.load();
+        pin.setButtonText(detail()&&(ref>>2)==packs[size_t(selected)].id&&(ref&3)==architecture.getSelectedId()?"Unpin pack":"Pin pack");
+        put(pin,detail(),452,76,145);
+        put(recall,list&&ref>0,143,405,126);
         put(models,detail(),24,340,468,40);put(load,detail(),504,340,172,40,models.getSelectedId()!=0);
     }
     void paint(Graphics& g)override{
@@ -246,13 +269,13 @@ public:
                 title("Page "+String(page)+" / "+String(pages),283,407,197,31,16);
             }else{
                 auto& p=packs[size_t(selected)];
-                title("MODEL DETAILS",135,76,365,34,16,true);
+                title("MODEL DETAILS",135,76,303,34,16,true);
                 artwork(g,{b.getX()+24,b.getY()+132,126,126},p.cover,p.title,false);
                 title(p.title,166,123,509,44,22,true,2);
                 artwork(g,{b.getX()+166,b.getY()+173,25,25},p.portrait,p.creator,true);title("@"+p.creator,199,168,470,35,17);
                 title(p.gear+"   /   "+p.format.toUpperCase()+"   /   "+p.license,166,204,506,31,16);
                 title(p.details,166,238,505,85,15,false,4);
-                title("Session preview only. Projects reopen with the native RIFT amp.\nUse a local file for portable sessions when its license permits.",24,392,652,51,16,false,2);
+                title("Pin pack saves its ID only. Sign in again to reopen the pack.\nThe online sound remains temporary. Use a licensed local file to embed it.",24,392,652,51,16,false,2);
             }
         }
         title(notice,24,457,652,50,16,true,2);

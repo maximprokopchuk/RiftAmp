@@ -10,7 +10,7 @@ struct Pack {
     Image cover,portrait;
 };
 struct Capture {String name,address,size;};
-enum Action {Login,Poll,List,Variants,Download,Logout};
+enum Action {Login,Poll,List,Variants,Download,Logout,Pinned};
 struct Job {
     Action action=List;
     String text;
@@ -122,8 +122,12 @@ class Client {
         for(auto item:*data["data"].getArray()){
             if(j.tab>=4&&pos++<(j.page-1)*4)continue;
             if(r.packs.size()>=4||Thread::currentThreadShouldExit())break;
+            if(!addPack(item,r))continue;
+        }
+    }
+    bool addPack(const var& item,Result& r){
             Pack p;p.id=int(item["id"]);p.title=item["title"].toString().substring(0,160);
-            if(p.id<=0||p.title.isEmpty())continue;
+            if(p.id<=0||p.title.isEmpty())return false;
             p.creator=item["user"]["username"].toString().substring(0,80);
             p.gear=item["gear"].toString();p.format=item["format"].toString();
             p.license=item["license"].toString().substring(0,64);
@@ -131,8 +135,7 @@ class Client {
             auto images=item["images"];if(images.size())p.image=images[0].toString();
             p.avatar=item["user"]["avatar_url"].toString();
             p.cover=picture(p.image);p.portrait=picture(p.avatar);
-            r.packs.push_back(std::move(p));
-        }
+            r.packs.push_back(std::move(p));return true;
     }
     void run(const Job& j,Result& r){
         if(j.action==Logout){clear();return;}
@@ -182,6 +185,16 @@ class Client {
         }
         if(token.isEmpty()){r.error="Sign in to browse TONE3000.";return;}
         if(j.action==List){current.clear();list(j,r);return;}
+        if(j.action==Pinned){
+            current.clear();
+            if(j.toneId<=0||(j.architecture!=1&&j.architecture!=2)){r.error="Invalid pack reference.";return;}
+            auto data=api("tones/"+String(j.toneId)+"?architecture="+String(j.architecture),r);
+            if(r.error.isNotEmpty())return;
+            auto item=data["data"].isObject()?data["data"]:data;
+            if(int(item["id"])!=j.toneId||item["format"].toString()!="nam"||!addPack(item,r))
+                r.error="This pack is no longer available for your account.";
+            return;
+        }
         if(j.action==Variants){
             current.clear();
             if(j.toneId<=0){r.error="Select a tone first.";return;}
