@@ -300,7 +300,7 @@ public:
 #if JUCE_MAC
             .getChildFile("Application Support")
 #endif
-            .getChildFile("Rift Audio").getChildFile("RIFT").getChildFile("settings.xml");
+            .getChildFile("Rift Audio").getChildFile("RIFT Preview").getChildFile("settings.xml");
         std::unique_ptr<XmlElement> state;
         if(file.existsAsFile())state=parseXML(file);
         if(state){
@@ -362,7 +362,7 @@ public:
 };
 class MainWindow final : public DocumentWindow {
 public:
-    MainWindow():DocumentWindow("RIFT",dark,DocumentWindow::allButtons){
+    MainWindow():DocumentWindow("RIFT Preview",dark,DocumentWindow::allButtons){
         setUsingNativeTitleBar(true);
         auto* content=new DesktopAmp();
         int cap=990;
@@ -415,8 +415,8 @@ static bool checkAudio(){
 class Application final : public JUCEApplication {
     std::unique_ptr<MainWindow> window;
 public:
-    const String getApplicationName()override{return "RIFT";}
-    const String getApplicationVersion()override{return "0.13.0";}
+    const String getApplicationName()override{return "RIFT Preview";}
+    const String getApplicationVersion()override{return "0.14.0";}
     bool moreThanOneInstanceAllowed()override{return false;}
     void initialise(const String& args)override{
         if(args.contains("--self-test")){

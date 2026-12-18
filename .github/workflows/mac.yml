@@ -1,4 +1,4 @@
-name: Build and verify RIFT suite on macOS Universal
+name: RIFT Preview • isolated Mac app for Ironclad and TONE3000
 on:
   workflow_dispatch:
     inputs:
@@ -36,38 +36,34 @@ jobs:
           path: build-out/app-core
       - run: bash Build/fetch-juce.sh
         shell: bash
-      - name: Compile app and plug-ins and make the combined installer
+      - name: Create a separate preview app with independent audio settings
         run: |
-          bash Build/app-unix.sh suite
-          bash Build/pkg-mac.sh
-      - name: Install PKG and run the installed application, AU and VST3
-        run: |
-          sudo installer -pkg "$PWD/build-out/app/RIFT-0.13.0-macOS.pkg" -target /
-          codesign --verify --strict /Applications/RIFT.app
-          for bundle in /Applications/RIFT.app /Library/Audio/Plug-Ins/Components/RIFT.component /Library/Audio/Plug-Ins/VST3/RIFT.vst3; do
-            test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = 0.13.0
-            cmp Licences/MuldjordKit.txt "$bundle/Contents/Resources/MuldjordKit.txt"
-          done
-          /Applications/RIFT.app/Contents/MacOS/RIFT --self-test
-          mkdir -p build-native
-          bash Tests/validate-mac.sh
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Process test signal and drums in installed VST3
-        env:
-          RIFT_TEST_PLUGIN: /Library/Audio/Plug-Ins/VST3/RIFT.vst3
-        run: |
-          python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
-          python Tests/host_vst3.py
-      - name: Bundle signed executable inputs for optional local Developer ID signing
-        run: |
-          mkdir -p dist
-          cp build-out/app/*.pkg build-native/auval.txt dist/
-          cd build-out/app
-          zip -qr ../../dist/RIFT-0.13.0-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/integration/ironclad-catalog
+          bash Build/app-unix.sh preview
+          app="$PWD/build-out/RIFT Preview.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist
+          cp build-out/app/RIFT "$app/Contents/MacOS/RIFT"
+          cp Licences/MuldjordKit.txt Licences/TONE3000.txt LICENSE "$app/Contents/Resources/"
+          plist="$app/Contents/Info.plist"
+          python3 Build/metadata.py app "$plist"
+          plutil -replace CFBundleName -string "RIFT Preview" "$plist"
+          plutil -replace CFBundleDisplayName -string "RIFT Preview" "$plist"
+          plutil -replace CFBundleIdentifier -string audio.rift.RIFT.preview "$plist"
+          plutil -replace CFBundleVersion -string 0.14.0 "$plist"
+          plutil -replace CFBundleShortVersionString -string 0.14.0 "$plist"
+          codesign --force --sign - "$app"
+          codesign --verify --strict "$app"
+          lipo "$app/Contents/MacOS/RIFT" -verify_arch arm64 x86_64
+          "$app/Contents/MacOS/RIFT" --self-test
+          ditto -c -k --sequesterRsrc --keepParent "$app" dist/RIFT-Preview-macOS.zip
+          cp docs/TONE3000.md docs/IRONCLAD.md dist/
+          (cd dist && shasum -a 256 RIFT-Preview-macOS.zip > SHA256SUMS.txt)
+          ditto -x -k dist/RIFT-Preview-macOS.zip build-out/verify
+          codesign --verify --strict "build-out/verify/RIFT Preview.app"
+          "build-out/verify/RIFT Preview.app/Contents/MacOS/RIFT" --self-test
       - uses: actions/upload-artifact@v4
         with:
-          name: RIFT-mac
+          name: RIFT-Preview-Ironclad-TONE3000-macOS
           path: dist/*
           if-no-files-found: error
