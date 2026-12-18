@@ -9,7 +9,7 @@ enum ID {
     cabinet, cabType, mic, lowCut, highCut, space,
     eq, band0, band1, band2, band3, band4, band5, band6, band7, band8,
     chorus, chorusRate, chorusMix, delay, timeMs, feedback, delayMix, reverb, decay, damp, verbMix,
-    power, tightness, sensitivity, count
+    power, tightness, sensitivity, stringNoise, count
 };
 struct Spec {const char* key; const char* name; float lo,hi,def,step; const char* unit;};
 #define SWITCH(key,label,def) {#key,label,0,1,def,1,""}
@@ -37,7 +37,8 @@ inline constexpr Spec spec[] = {
     KNOB(damp,"Damping",5),KNOB(verbMix,"Reverb mix",2),
     SWITCH(power,"Power",1),
     {"tightness","Tight",0,10,5,.1f,""},
-    {"sensitivity","Sensitivity",0,10,5,.1f,""}
+    {"sensitivity","Sensitivity",0,10,5,.1f,""},
+    {"stringNoise","String Noise",0,10,5,.1f,""}
 };
 #undef SWITCH
 #undef KNOB

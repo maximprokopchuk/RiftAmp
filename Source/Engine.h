@@ -123,14 +123,19 @@ struct LeadInput {
         const float softNote=1.f/(1.f+note*72.f);
         const float attack=std::clamp((note-slow)/(slow+.011f),0.f,1.f);
         const float noise=std::max(scrape,bottom);
+        // Fade all three attenuation paths together, preserving the note
+        // detector even when attenuation is off. At 10 a residual remains.
+        const float u=(controls[stringNoise]-5.f)*.2f;
+        const float rejection=1.f+u*(.12f-.88f*std::min(u,0.f));
+        const float suppressed=noise*rejection;
         // Keep a little pick edge on the initial transient, rein in sustained
         // string friction, and lift quiet notes with energy in the mid band.
         const float finger=softNote*softNote*std::min(1.f,note*700.f)*(1.f-noise);
         // Keep sensitivity tied to quiet, pitched input. A little post-amp
         // gain maintains the effect when the preamp is already saturated.
         const float touch=(controls[sensitivity]-5.f)*finger;
-        drive+=smooth*((1.f+.77f*softNote)*(1.f+.14f*touch)*(1.f-.78f*noise)-drive);
-        texture+=smooth*((1.f-.82f*noise)*(1.f-.13f*softNote+.66f*finger+.12f*touch)-texture);
+        drive+=smooth*((1.f+.77f*softNote)*(1.f+.14f*touch)*(1.f-.78f*suppressed)-drive);
+        texture+=smooth*((1.f-.82f*suppressed)*(1.f-.13f*softNote+.66f*finger+.12f*touch)-texture);
         boost+=smooth*(attack-boost);
         // Reduce bass entering the clipping stages without thinning the
         // entire output. The original 175 Hz shelf sits at the midpoint.
@@ -138,7 +143,7 @@ struct LeadInput {
         const float depth=.31f+amount*(amount>0?.096f:.062f);
         const float tight=x-depth*low.lp(x,cut);
         const float rolled=soft.lp(tight,top);
-        return (rolled+(tight-rolled)*(.87f-.66f*scrape))*drive;
+        return (rolled+(tight-rolled)*(.87f-.66f*(scrape*rejection)))*drive;
     }
     float recover(float x){
         const float bodyBand=body.lp(x,thump);
