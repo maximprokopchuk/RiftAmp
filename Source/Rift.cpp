@@ -14,6 +14,9 @@ public:
     static constexpr int legacyCount=power+1;
     Engine engine;
     ExternalRig rig;
+    // Explicit, per-project bookmark. The signed URL, file, name and
+    // credentials never enter the bookmark. No network request on load.
+    std::atomic<int64> toneBookmark{0};
     AudioParameterFloat* cabBlend=nullptr;
     AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
     AudioParameterBool* lowTune=nullptr;
@@ -195,6 +198,9 @@ public:
         // Keep all 0.14 offsets intact, including the variable-size rig.
         stream.writeInt(0x48454144);
         stream.writeInt(ampModel->getIndex());
+        if(const auto pin=toneBookmark.load()){
+            stream.writeInt(0x54334b31);stream.writeInt64(pin);
+        }
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -237,9 +243,14 @@ public:
         }
         *lowTune=extraRig&&stream.readBool();
         rig.restore(extraRig?&stream:nullptr);syncLatency();
-        const bool hasHead=extraRig&&stream.getNumBytesRemaining()==8&&stream.readInt()==0x48454144;
+        const bool hasHead=extraRig&&stream.getNumBytesRemaining()>=8&&stream.readInt()==0x48454144;
         const int index=hasHead?stream.readInt():0;
         *ampModel=isPositiveAndBelow(index,headCount)?index:0;
+        toneBookmark=0;
+        if(hasHead&&stream.getNumBytesRemaining()>=12&&stream.readInt()==0x54334b31){
+            const auto pin=stream.readInt64();
+            if(pin>0&&(pin>>2)>0&&(pin>>2)<=0x7fffffff&&((pin&3)==1||(pin&3)==2))toneBookmark=pin;
+        }
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
