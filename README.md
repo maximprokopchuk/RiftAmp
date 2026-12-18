@@ -20,6 +20,12 @@ RIFT 0.11.0 Beta 1 lets you play through an amp on your desktop and use the same
 
 RIFT measures the louder channel in 20 ms windows and uses the 90th percentile of active RMS levels. It targets −24 dBFS with a trim range of −12 to +9 dB and limits boosts using the observed peak. Manual Input gain is separate. If the input clips, lower the interface gain and retry. The measurement requires at least 1.5 s of signal above −54 dBFS. RIFT keeps only level statistics during the scan.
 
+## Lead response · 0.12 preview
+
+Choose **Amp → Lead → Response**. Each control runs from 0 to 10. The midpoint 5.0 preserves the original 0.11 response.
+
+- **Tight** — Reduce low end before distortion for tighter palm mutes.
+
 ## What changed in 0.11
 
 - Start with **01 Tectonic Rhythm**. The Lead channel tightens the low end before distortion, brings out quiet notes and reduces string rub. The gate, Clean and Crunch channels are unchanged.

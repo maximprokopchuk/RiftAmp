@@ -8,6 +8,7 @@ namespace rift {
 using namespace juce;
 class Processor final: public AudioProcessor {
 public:
+    static constexpr int legacyCount=power+1;
     Engine engine;
     Drums drums;
     InputCalibration calibration;
@@ -29,7 +30,7 @@ public:
         const auto init=preset(0);
         for(int i=0;i<rift::count;i++){
             const auto& s=spec[i];
-            ParameterID id(s.key,1);
+            ParameterID id(s.key,i<legacyCount?1:4);
             if(i==channel || i==cabType)
                 pars[i]=new AudioParameterChoice(id,s.name,i==channel?StringArray(channels,3):StringArray(cabs,3),int(init[i]));
             else if(s.lo==0&&s.hi==1)
@@ -37,7 +38,7 @@ public:
             else
                 pars[i]=new AudioParameterFloat(id,s.name,NormalisableRange<float>(s.lo,s.hi,s.step),init[i],
                        AudioParameterFloatAttributes().withLabel(s.unit));
-            addParameter(pars[i]);
+            if(i<legacyCount)addParameter(pars[i]);
         }
         StringArray patterns;
         for(auto& g:grooves)patterns.add(g.name);
@@ -48,6 +49,7 @@ public:
         // Append parameters so older AU automation and program indices stay intact.
         addParameter(inputTrim=new AudioParameterFloat(ParameterID("inputCalibration",3),"Input calibration",
             NormalisableRange<float>(InputCalibration::minTenths*.1f,InputCalibration::maxTenths*.1f,.1f),0.f,AudioParameterFloatAttributes().withLabel("dB")));
+        for(int i=legacyCount;i<rift::count;i++)addParameter(pars[i]);
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -103,18 +105,22 @@ public:
     }
     void getStateInformation(MemoryBlock& out)override{
         MemoryOutputStream stream(out,false);stream.writeInt(0x52465431);stream.writeInt(program.load());
-        for(auto* par:pars)stream.writeFloat(par->getValue());
+        for(int i=0;i<legacyCount;i++)stream.writeFloat(pars[i]->getValue());
         stream.writeInt(beat->getIndex());stream.writeInt(bpm->get());stream.writeInt(kitVolume->get());
         stream.writeFloat(inputTrim->get());
+        stream.writeInt(rift::count-legacyCount);
+        for(int i=legacyCount;i<rift::count;i++)stream.writeFloat(pars[i]->getValue());
     }
     void setStateInformation(const void* data,int n)override{
-        if(!data || n<8+4*rift::count)return;
+        if(!data || n<8+4*legacyCount)return;
         MemoryInputStream stream(data,size_t(n),false);
         if(stream.readInt()!=0x52465431)return;
         int idx=stream.readInt();
         if(!isPositiveAndBelow(idx,numPresets))return;
         Values v;
-        for(auto& val:v){val=stream.readFloat();if(!std::isfinite(val)||val<0||val>1)return;}
+        for(int i=0;i<legacyCount;i++){
+            v[i]=stream.readFloat();if(!std::isfinite(v[i])||v[i]<0||v[i]>1)return;
+        }
         // Original 0.9 sessions end after the amp parameters. Never autoplay on restore.
         *drumPlay=false;
         if(stream.getNumBytesRemaining()>=12){
@@ -125,6 +131,11 @@ public:
         calibration.cancel();
         const float db=stream.getNumBytesRemaining()>=4?stream.readFloat():0.f;
         *inputTrim=std::isfinite(db)&&db>=-12.f&&db<=9.f?db:0.f;
+        const int extras=stream.getNumBytesRemaining()>=4?stream.readInt():0;
+        for(int i=legacyCount;i<rift::count;i++){
+            const float norm=i-legacyCount<extras && stream.getNumBytesRemaining()>=4?stream.readFloat():-1.f;
+            v[i]=(norm>=0&&norm<=1)?norm:pars[i]->convertTo0to1(spec[i].def);
+        }
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

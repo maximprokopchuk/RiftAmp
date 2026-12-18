@@ -29,6 +29,22 @@ int main(){
         juce::FileOutputStream stream(save);stream.setPosition(0);stream.truncate();
         CHECK(juce::PNGImageFormat().writeImageToStream(im,stream));
     }
+    auto* response=dynamic_cast<rift::LeadResponse*>(view.findChildWithID("response"));
+    CHECK(response!=nullptr);
+    response->open();
+    for(int k=rift::power+1;k<rift::count;k++){
+        auto* s=dynamic_cast<juce::Slider*>(response->findChildWithID(rift::spec[k].key));
+        CHECK(s!=nullptr && s->isEnabled());
+        s->setValue(8.5,juce::sendNotificationSync);
+        CHECK(std::abs(p.read(k)-8.5f)<.01f);
+    }
+    juce::MemoryBlock extended;p.getStateInformation(extended);
+    p.setCurrentProgram(0);
+    p.setStateInformation(extended.getData(),int(extended.getSize()));
+    for(int k=rift::power+1;k<rift::count;k++)CHECK(std::abs(p.read(k)-8.5f)<.01f);
+    p.setStateInformation(extended.getData(),8+4*(rift::power+1)+12);
+    for(int k=rift::power+1;k<rift::count;k++)CHECK(p.read(k)==5.f);
+    response->setVisible(false);
     auto* cal=dynamic_cast<rift::CalibrationView*>(view.findChildWithID("calibration"));
     CHECK(cal!=nullptr);
     auto press=[&](const char* id){
@@ -44,6 +60,7 @@ int main(){
     };
     view.setTab(1);
     p.setCurrentProgram(0);
+    response->open();CHECK(capture("response"));response->setVisible(false);
     cal->open();CHECK(press("primary"));
     // The dry channel reads -30 dBFS even while the drums play and the amp is bypassed.
     *p.drumPlay=true;
