@@ -25,3 +25,5 @@ headers 711206b2a759461fe27b86099c4b593cb80c1f558fa64dd92239706f8c2a43b3 pool/ma
 headers e408e4f8c77135725e9055d445635587225839a929d348c04b85adfa84bdefb1 pool/main/libx/libxrandr/libxrandr-dev_1.5.4-1+b3_amd64.deb
 headers 55121741c44e03cbeb03dabb5721ded1341c987f055d7cae991de7431c9edfa6 pool/main/libx/libxrender/libxrender-dev_0.9.12-1_amd64.deb
 headers 6a6764500eb8171d3cd6d793c09902974f8ea87bd20c68d9eac5f1eeaf3fc407 pool/main/x/xorgproto/x11proto-dev_2024.1-1_all.deb
+sysroot d8c9b5182768db2a7c5c73f1eed0b1be1431ae4f41084d502b325d06d5b0f648 pool/main/a/alsa-lib/libasound2_1.2.4-1.1_amd64.deb
+sysroot 73d8b3fa8d161c7a9f3dcb38718925eaf8dbd9d94c1d687087b23aa0719f53e5 pool/main/a/alsa-lib/libasound2-dev_1.2.4-1.1_amd64.deb

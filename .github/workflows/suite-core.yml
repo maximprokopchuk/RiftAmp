@@ -1,0 +1,31 @@
+name: Build framework for RIFT suite
+on: [workflow_dispatch, workflow_call]
+permissions:
+  contents: read
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash Build/fetch-juce.sh
+        shell: bash
+      - if: runner.os == 'Linux'
+        run: bash Build/linux-deps.sh
+      - if: runner.os != 'Windows'
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          bash Build/app-unix.sh core
+      - if: runner.os == 'Windows'
+        run: Build\app-windows.cmd core
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-${{ runner.os }}
+          path: build-out/app-core/
+          retention-days: 5
+          if-no-files-found: error

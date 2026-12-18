@@ -3,10 +3,10 @@ fmt=sys.argv[1]
 au=fmt=='component'
 info=dict(CFBundleName='RIFT',CFBundleDisplayName='RIFT',CFBundlePackageType='BNDL',CFBundleSignature='????',
           CFBundleExecutable='RIFT',CFBundleIdentifier='audio.rift.RIFT.'+fmt,CFBundleDevelopmentRegion='en',
-          CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.9.0',CFBundleVersion='0.9.0',
+          CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.10.0',CFBundleVersion='0.10.0',
           LSMinimumSystemVersion='11.0',NSHighResolutionCapable=True,NSHumanReadableCopyright='RIFT Audio')
 if au:
     info['AudioComponents']=[dict(name='Rift Audio: RIFT',description='Guitar amplifier and stereo effects',type='aufx',
-        subtype='Rft1',manufacturer='RftA',factoryFunction='RIFTAUFactory',version=0x900,sandboxSafe=True,
+        subtype='Rft1',manufacturer='RftA',factoryFunction='RIFTAUFactory',version=0xa00,sandboxSafe=True,
         tags=['Effects'])]
 with open(sys.argv[2],'wb') as f: plistlib.dump(info,f)
