@@ -1,4 +1,5 @@
 #pragma once
+#include "HeadArt.h"
 namespace rift {
 // All coordinates are in the same 1536 by 1024 design space as the original head.
 // Drawing and hit testing use the same geometry, including the narrowest editor.
@@ -64,6 +65,7 @@ class Console {
     Box meterArea(int i)const{return {82+432.f*i,146,410,228};}
     static constexpr float faderTop=527,faderHeight=232;
 public:
+    HeadArt art;
     explicit Console(Processor& p):proc(p){}
     static constexpr const char* names[]={"Original","Studio","Vector"};
     static constexpr int total=3;

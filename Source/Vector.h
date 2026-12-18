@@ -2,7 +2,8 @@
 namespace rift {
 // A decorative wireframe, generated once per accent colour on the message thread.
 inline void Console::mountain(Graphics& g){
-    const int c=proc.skin.load();
+    const auto model=tab==1?Head(proc.ampModel->getIndex()):Head::Rift;
+    const int c=proc.skin.load()+int(model)*Theme::count;
     if(terrainColour!=c||!terrain.isValid()){
         terrainColour=c;
         terrain=Image(Image::ARGB,700,287,true,SoftwareImageType{});
@@ -17,6 +18,24 @@ inline void Console::mountain(Graphics& g){
                     return std::exp(-t*t);
                 };
                 float h=139*ridge(.53f+.13f*z,.088f+.12f*z)+59*ridge(.34f-.14f*z,.119f)+92*ridge(.778f+.14f*z,.109f);
+                // Echo the physical head's silhouette on the wireframe.
+                if(model==Head::Crown){
+                    h=0;
+                    for(int t=-2;t<=2;t++)
+                        h+=(156-22*std::abs(t))*ridge(.52f+.116f*t+.05f*z,.038f+.06f*z);
+                }else if(model==Head::Caldera){
+                    h=137*ridge(.53f,.245f+.12f*z)-80*ridge(.53f,.07f+.05f*z)+37*ridge(.7f,.058f);
+                }else if(model==Head::Forge){
+                    h=0;
+                    for(float t:{.24f,.38f,.64f,.78f}){
+                        float w=(x-t-.045f*z)/(.055f+.055f*z);
+                        h+=119/(1+w*w*w*w*w*w);
+                    }
+                }else if(model==Head::Summit){
+                    h=0;
+                    for(int t=-1;t<=1;t++)
+                        h=jmax(h,165.f-48*std::abs(t)-std::abs(x-.52f-.06f*z-.186f*t)*(642-199*z));
+                }
                 h*=.86f+.12f*std::sin(x*42+z*8)+.059f*std::cos(x*79-z*6)+.051f*std::sin(x*132+z*11);
                 float y=174+104*z-h*(1-.5f*z)+6*std::cos(x*21+z*11);
                 if(!j)p.startNewSubPath(0,y);else p.lineTo(x*700,y);
@@ -87,7 +106,8 @@ inline void Console::vectorPanel(Graphics& g,const float* db){
     text(g,{283,137,518,39},String("VECTOR    /    ")+String(descriptions[tab]).toUpperCase(),22,accent,true,.14f,Justification::centredLeft);
     String title=tab==1?channels[int(proc.read(channel))]:tab==2?cabs[int(proc.read(cabType))]:
         tab==0?"Stompbox":tab==3?"9 bands":"Time & space";
-    text(g,{275,167,574,131},title,112,white,true,-.042f,Justification::centredLeft);
+    if(tab==1&&art.custom())art.logo(g,{278,180,505,118},white,accent,true);
+    else text(g,{275,167,574,131},title,112,white,true,-.042f,Justification::centredLeft);
     if(tab==1||tab==2)for(int j=0;j<3;j++){
         Box b=optionArea(j);
         bool active=j==int(proc.read(tab==1?channel:cabType));
