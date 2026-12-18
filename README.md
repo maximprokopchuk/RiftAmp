@@ -1,6 +1,6 @@
 # RIFT · гитарный усилитель и драм-машина
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
 **RIFT 0.10.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
 
@@ -12,22 +12,22 @@ RIFT обрабатывает гитару в реальном времени и
 
 ## Установка
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
 
 | Система | Файл | Что установится |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.10.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.10.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.10.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
+| Windows 10 или 11, x64 | [RIFT-0.10.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-amd64.deb) | Приложение и системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/RIFT-0.10.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
 
 > **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
 <details>
 <summary>Как проверить установщик перед запуском</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.10.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
 
 | Система | Команда |
 |---|---|
