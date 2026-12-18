@@ -1,0 +1,7 @@
+.section .rdata,"dr"
+.balign 16
+.globl riftArtBegin
+riftArtBegin:
+.incbin "Assets/Rift.png"
+.globl riftArtEnd
+riftArtEnd:

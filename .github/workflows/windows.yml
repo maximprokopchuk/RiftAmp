@@ -1,0 +1,51 @@
+name: Build and verify Windows x64 installer
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash Build/fetch-juce.sh
+      - run: bash Build/windows-installer.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RIFT-win
+          path: build-out/installers/*.exe
+          if-no-files-found: error
+  verify:
+    runs-on: windows-2022
+    needs: package
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: RIFT-win
+          path: installer
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install for all users
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem .\installer\*.exe).FullName
+          $proc = Start-Process -FilePath $exe -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "NSIS exited $($proc.ExitCode)" }
+          $bundle = "$env:CommonProgramFiles\VST3\RIFT.vst3"
+          if (!(Test-Path "$bundle\Contents\x86_64-win\RIFT.vst3")) { throw "Missing plugin" }
+          "RIFT_TEST_PLUGIN=$bundle" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Load installed plugin and process audio
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
+          python Tests/host_vst3.py
+      - name: Test uninstaller
+        if: always()
+        shell: pwsh
+        run: |
+          $un = "$env:ProgramFiles\Rift Audio\RIFT\Uninstall.exe"
+          $proc = Start-Process -FilePath $un -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Test-Path "$env:CommonProgramFiles\VST3\RIFT.vst3")) { throw "Failed to uninstall" }
