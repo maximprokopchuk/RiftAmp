@@ -4,13 +4,25 @@
 
 [Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-RIFT 0.13.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
+RIFT 0.14.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
+
+## What’s new in 0.14
+
+**09 Ironclad** is a factory Lead preset for heavy rhythm guitar. Select it from the preset menu and open **Amp → Lead → Response**. **Impact** emphasizes pick attacks and reduces sustained bass between notes. Try 8 instead of 5 for a sharper attack. The first eight presets and older projects use 0.
+
+![Ironclad with all four Lead response controls](docs/screens/rig/ironclad.png)
+
+[<img src="Assets/Tone3000.png" width="172" alt="TONE3000">](https://www.tone3000.com/)
+
+**Amp / NAM → Browse tones** opens the TONE3000 catalog. Enter only the **Publishable Key** from [TONE3000 settings](https://www.tone3000.com/settings) in RIFT, select **Connect** and confirm the code on the [activation page](https://www.tone3000.com/activate). Select a model and turn the volume down before choosing **Load model**. The built-in amp and local files work offline without an account.
+
+**Online models are session previews.** A project saved with an online model reopens with the built-in amp. To preserve the sound, print the processed track or use a local file whose license permits embedding. [Instructions and screenshots](docs/TONE3000.md) · [Ironclad and Guitarix comparison](docs/IRONCLAD.md) · [Rollback to 0.13](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1)
 
 ## What’s new in 0.13
 
@@ -23,7 +35,7 @@ RIFT 0.13.0 Beta 1 lets you play through an amp on your desktop and use the same
 
 [Walkthrough and screenshots](docs/RIG.md) · [NAM compatibility](docs/NAM.md)
 
-**Updating from 0.12** preserves the default sound. Save a copy before overwriting an old session. Imported files are embedded in project state. [Download 0.12 for rollback](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1).
+**Updating from 0.12** preserves the default sound. Save a copy before overwriting an old session. Imported local files are embedded in project state. [Download 0.12 for rollback](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1).
 
 ## What’s new in 0.12
 
@@ -48,42 +60,43 @@ RIFT measures the louder channel in 20 ms windows and uses the 90th percentile o
 
 ## Lead response
 
-Choose **Amp → Lead → Response**. Each control runs from 0 to 10. The midpoint 5.0 preserves the original 0.11 response.
+Choose **Amp → Lead → Response**. Each control runs from 0 to 10. Set Tight, Sensitivity and String Noise to 5 and Impact to 0 for the original 0.11 response.
 
 - **Tight** — Reduce low end before distortion for tighter palm mutes.
 - **Sensitivity** — Lift quiet notes for tapping and legato without changing the gate.
 - **String Noise** — Reduce string rub. Set to 0 to turn suppression off.
+- **Impact** shapes attack and bass sustain after clipping. It leaves the gate threshold unchanged.
 
 For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7.5 and String Noise 7. Double-click any of these controls to reset it.
 
 ![Lead response](docs/screens/preview/response.png)
 
-**Upgrading from 0.11** preserves the previous response at 0 dB calibration and 5/5/5. The installer replaces the previous version. The [0.11 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1) remains available for rollback. For projects from 0.10 or earlier, bounce critical Lead and drum parts first because 0.11 changed their sound.
+**Upgrading from 0.11** preserves the previous response at 0 dB calibration and 5/5/5/0. The installer replaces the previous version. The [0.11 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1) remains available for rollback. For projects from 0.10 or earlier, bounce critical Lead and drum parts first because 0.11 changed their sound.
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.13.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.13.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.13.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.14.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.14.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.14.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
@@ -194,7 +207,7 @@ Choose **TUNE** at the top and play one string, muting the rest. Enable Monitor 
 To keep a clean DI for reamping, record the track input with RIFT in an insert slot. In REAPER, choose *Record: input*. In Logic, record the input to an audio track and keep the plug-in on the channel strip. To print the amp sound, bounce or render with RIFT enabled.
 
 <a id="presets"></a>
-## Eight factory presets
+## Nine factory presets
 
 Click the preset name to open the list or use the arrows. Save any custom settings in your host before switching presets.
 
@@ -208,6 +221,7 @@ Click the preset name to open the list or use the arrows. Save any custom settin
 | 06 | Low Tide | Lead | Heavy riffs transposed down two semitones |
 | 07 | Orbital Fuzz | Crunch | Fuzz, low octave and a slow phaser |
 | 08 | Polar Lights | Clean | Long ambient lines with chorus, delay and reverb |
+| 09 | Ironclad | Lead | Fast palm-muted riffs with a pronounced attack |
 
 **Compare the same phrase** · [Dry DI](docs/audio/dry.mp3) · [Tectonic Rhythm](docs/audio/rhythm.mp3) · [Obsidian Lead](docs/audio/lead.mp3) · [Glass Shoals](docs/audio/clean.mp3)
 

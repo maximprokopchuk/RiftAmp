@@ -4,15 +4,27 @@
 
 [Цепочка эффектов, свои кабинеты, NAM и качество звука](docs/RIG.ru.md)
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
-**RIFT 0.13.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
+**RIFT 0.14.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
 
 RIFT обрабатывает гитару в реальном времени и работает с уже записанной чистой дорожкой. Внутри три канала усилителя, три кабинета, четыре педали перед усилителем, девятиполосный эквалайзер и три стереоэффекта. Усилитель открывается с пресетом **01 Tectonic Rhythm**.
 
 ![Окно RIFT на вкладке AMP. Чёрная голова усилителя с рисунком лавы, семь ручек и переключатель каналов.](docs/screens/amp.png)
 
 *Снимки в руководстве сделаны в приложении и в редакторе плагина на тестовой системе Linux. Рамка окна и меню самой DAW могут выглядеть иначе.*
+
+## Что нового в 0.14
+
+**09 Ironclad** — заводской пресет канала Lead для тяжёлого ритма. Выбери его в меню пресетов и открой **Amp → Lead → Response**. Ручка **Impact** подчёркивает начало удара и убирает затяжной низ между нотами. Для более резкой атаки попробуй 8 вместо 5. На первых восьми пресетах и в старых проектах Impact равен 0.
+
+![Настройки Ironclad с четырьмя ручками отклика](docs/screens/rig/ironclad.png)
+
+[<img src="Assets/Tone3000.png" width="172" alt="TONE3000">](https://www.tone3000.com/)
+
+**Amp / NAM → Browse tones** открывает каталог TONE3000. Введи только **Publishable Key** из [настроек TONE3000](https://www.tone3000.com/settings) в RIFT. Нажми **Connect** и подтверди код на [странице активации](https://www.tone3000.com/activate). Выбери модель и убавь громкость перед **Load model**. Для игры через встроенный усилитель и загрузки локальных файлов регистрация не нужна.
+
+**Онлайн-модель действует в текущем сеансе.** При повторном открытии проекта с онлайн-моделью включится встроенный усилитель. Если нужно сохранить точный звук, запиши обработанную дорожку или используй локальный файл, который разрешено встраивать. [Инструкция и скриншоты](docs/TONE3000.md#подключение) · [Сравнение Ironclad с Guitarix](docs/IRONCLAD.md) · [Откат на 0.13](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1)
 
 ## Что нового в 0.13
 
@@ -25,7 +37,7 @@ RIFT обрабатывает гитару в реальном времени и
 
 [Пошаговая настройка и скриншоты](docs/RIG.ru.md) · [Поддержка NAM](docs/NAM.md#поддержка-nam)
 
-**Обновление с 0.12** сохраняет прежний звук при исходных настройках. Перед пересохранением сделай копию проекта. Импортированные импульсы и модели встраиваются в сессию. [Версия 0.12 для отката](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1).
+**Обновление с 0.12** сохраняет прежний звук при исходных настройках. Перед пересохранением сделай копию проекта. Локальные импульсы и модели встраиваются в сессию. [Версия 0.12 для отката](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1).
 
 ## Что нового в 0.12
 
@@ -50,42 +62,43 @@ RIFT каждые 20 мс измеряет более громкий из кан
 
 ## Отклик Lead
 
-Открой **Amp → Lead → Response**. Диапазон ручек от 0 до 10. Значение 5,0 сохраняет исходный отклик версии 0.11.
+Открой **Amp → Lead → Response**. Диапазон ручек от 0 до 10. Для отклика версии 0.11 выставь 5 на первых трёх ручках и 0 на Impact.
 
 - **Tight** — Убирает часть низа перед перегрузом для более собранного палм-мьюта.
 - **Sensitivity** — Усиливает тихие ноты при тэппинге и легато без изменения порога гейта.
 - **String Noise** — Уменьшает шорох струн. При 0 подавление выключено.
+- **Impact** усиливает атаку и контролирует низ после перегруза. Порог гейта остаётся прежним.
 
 Для плотного ритма попробуй **01 Tectonic Rhythm** с Tight 8, Sensitivity 7,5 и String Noise 7. Двойной щелчок возвращает ручку в исходное положение.
 
 ![Настройки отклика Lead](docs/screens/preview/response.png)
 
-**Обновление с 0.11** сохраняет прежний отклик при нулевой поправке CAL и значениях 5/5/5. Установщик заменяет прежнюю версию. Если потребуется откат, доступен [установщик 0.11](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1). Для проектов 0.10 и старше сначала сохрани аудиокопии партий Lead и барабанов, поскольку в 0.11 изменилось их звучание.
+**Обновление с 0.11** сохраняет прежний отклик при нулевой поправке CAL и значениях 5/5/5/0. Установщик заменяет прежнюю версию. Если потребуется откат, доступен [установщик 0.11](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1). Для проектов 0.10 и старше сначала сохрани аудиокопии партий Lead и барабанов, поскольку в 0.11 изменилось их звучание.
 
 ## Установка
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
 
 | Система | Файл | Что установится |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.13.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.13.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-amd64.deb) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.14.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
+| Windows 10 или 11, x64 | [RIFT-0.14.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-amd64.deb) | Приложение и системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/RIFT-0.14.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
 
 > **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
 <details>
 <summary>Как проверить установщик перед запуском</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.14.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
 
 | Система | Команда |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.13.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.13.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.13.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.14.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.14.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.14.0-Linux-*` |
 
 Сравни все 64 символа полученной суммы со строкой своего файла. Регистр букв не важен. Если суммы отличаются, не запускай установщик.
 
@@ -197,7 +210,7 @@ RIFT каждые 20 мс измеряет более громкий из кан
 **Для записи с возможностью поменять звук позже** записывай обычный вход дорожки, а RIFT оставь в эффектах. В REAPER выбери *Record: input*, в Logic используй стандартную запись аудио без предварительного рендера. Чтобы получить готовый звук, выполни Bounce или Render с включённым плагином.
 
 <a id="presets"></a>
-## Восемь заводских пресетов
+## Девять заводских пресетов
 
 Нажми на название пресета сверху, чтобы открыть меню. Стрелки переключают варианты по порядку. Перед сменой пресета сохрани свои настройки средствами DAW.
 
@@ -211,6 +224,7 @@ RIFT каждые 20 мс измеряет более громкий из кан
 | 06 | Low Tide | Lead | Понижение на два полутона для тяжёлых риффов |
 | 07 | Orbital Fuzz | Crunch | Фузз с нижней октавой и медленным фейзером |
 | 08 | Polar Lights | Clean | Длинные атмосферные партии с хорусом, задержкой и реверберацией |
+| 09 | Ironclad | Lead | Быстрые риффы с палм-мьютом и подчёркнутой атакой |
 
 **Послушать одну партию** · [Сухой сигнал](docs/audio/dry.mp3) · [Tectonic Rhythm](docs/audio/rhythm.mp3) · [Obsidian Lead](docs/audio/lead.mp3) · [Glass Shoals](docs/audio/clean.mp3)
 

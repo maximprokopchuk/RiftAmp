@@ -36,7 +36,9 @@ Choose **Amp / NAM → Load .nam** at low monitoring volume. In Advanced, check 
 
 Compatible mono configurations include classic WaveNet, LSTM and Linear. The maximum file size is 8 MiB. Models run at their training rate. Rate conversion adds a small delay which the plug-in reports to the host. See [supported architectures and limits](NAM.md). The files shown in these screenshots are test fixtures. No third-party captures are bundled.
 
-**Session portability.** The app stores the loaded files in its settings and the plug-in embeds them in project state, even when switched off. Projects can grow. Use Remove to exclude a file before sharing the project and check its distribution terms.
+**Session portability.** The app stores locally imported files in its settings and the plug-in embeds them in project state, even when switched off. Projects can grow. Use Remove to exclude a file before sharing the project and check its distribution terms.
+
+Open [TONE3000](TONE3000.md) via **Browse tones**. Online previews are excluded from project state. The built-in amp will be active when you reopen the session.
 
 ## Playback, export and low strings
 
