@@ -9,7 +9,7 @@ enum ID {
     cabinet, cabType, mic, lowCut, highCut, space,
     eq, band0, band1, band2, band3, band4, band5, band6, band7, band8,
     chorus, chorusRate, chorusMix, delay, timeMs, feedback, delayMix, reverb, decay, damp, verbMix,
-    power, tightness, sensitivity, stringNoise, count
+    power, tightness, sensitivity, stringNoise, impact, count
 };
 struct Spec {const char* key; const char* name; float lo,hi,def,step; const char* unit;};
 #define SWITCH(key,label,def) {#key,label,0,1,def,1,""}
@@ -38,14 +38,15 @@ inline constexpr Spec spec[] = {
     SWITCH(power,"Power",1),
     {"tightness","Tight",0,10,5,.1f,""},
     {"sensitivity","Sensitivity",0,10,5,.1f,""},
-    {"stringNoise","String Noise",0,10,5,.1f,""}
+    {"stringNoise","String Noise",0,10,5,.1f,""},
+    {"impact","Impact",0,10,0,.1f,""}
 };
 #undef SWITCH
 #undef KNOB
 #undef BAND
 static_assert(sizeof(spec)/sizeof(Spec)==count);
 using Values=std::array<float,count>;
-inline constexpr const char* presets[]={"Tectonic Rhythm","Tidal Force","Obsidian Lead","Glass Shoals","Ash & Iron","Low Tide","Orbital Fuzz","Polar Lights"};
+inline constexpr const char* presets[]={"Tectonic Rhythm","Tidal Force","Obsidian Lead","Glass Shoals","Ash & Iron","Low Tide","Orbital Fuzz","Polar Lights","Ironclad"};
 inline constexpr int numPresets=int(sizeof(presets)/sizeof(*presets));
 inline constexpr float eqFreq[9]={65,125,250,500,1000,2000,4000,8000,12000};
 inline constexpr const char* channels[]={"Clean","Crunch","Lead"};
@@ -62,6 +63,12 @@ inline Values preset(int i){
       case 5:v[transpose]=-2;v[depth]=5.3f;v[gate]=-52;v[lowCut]=56;v[drive]=.6f;v[gain]=5.4f;v[mic]=2;v[band2]=-2;break;
       case 6:v[channel]=1;v[cabType]=1;v[boost]=0;v[fuzz]=v[oct]=v[phaser]=1;v[gain]=4.3f;v[fuzzAmount]=6.8f;v[octaveMix]=4;v[depth]=6;v[phaseSpeed]=.28f;v[gate]=-62;break;
       case 7:v[channel]=0;v[boost]=0;v[gate]=-80;v[cabType]=2;v[chorus]=v[delay]=v[reverb]=1;v[delayMix]=3.6f;v[timeMs]=495;v[feedback]=6.8f;v[decay]=6.5f;v[verbMix]=4.7f;v[master]=7;v[gain]=5;v[chorusRate]=.22f;v[highCut]=10900;break;
+      case 8:
+        v[tightness]=8.6f;v[sensitivity]=7.5f;v[stringNoise]=6.6f;v[impact]=5;
+        v[gain]=6.8f;v[drive]=.85f;v[level]=8;v[tone]=5.6f;
+        v[bass]=4.6f;v[mid]=5.3f;v[treble]=5.9f;v[depth]=5.5f;v[presence]=5.4f;
+        v[lowCut]=65;v[highCut]=8250;v[space]=.2f;
+        v[band1]=2.4f;v[band2]=-2.8f;v[band3]=-1;v[band5]=2;v[band7]=-2.2f;break;
     }
     return v;
 }

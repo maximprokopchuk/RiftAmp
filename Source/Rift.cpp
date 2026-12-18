@@ -84,7 +84,7 @@ public:
         const auto init=preset(0);
         for(int i=0;i<rift::count;i++){
             const auto& s=spec[i];
-            ParameterID id(s.key,i<legacyCount?1:4);
+            ParameterID id(s.key,i<legacyCount?1:(i==impact?6:4));
             if(i==channel || i==cabType)
                 pars[i]=new AudioParameterChoice(id,s.name,i==channel?StringArray(channels,3):StringArray(cabs,3),int(init[i]));
             else if(s.lo==0&&s.hi==1)
@@ -103,13 +103,14 @@ public:
         // Append parameters so older AU automation and program indices stay intact.
         addParameter(inputTrim=new AudioParameterFloat(ParameterID("inputCalibration",3),"Input calibration",
             NormalisableRange<float>(InputCalibration::minTenths*.1f,InputCalibration::maxTenths*.1f,.1f),0.f,AudioParameterFloatAttributes().withLabel("dB")));
-        for(int i=legacyCount;i<rift::count;i++)addParameter(pars[i]);
+        for(int i=legacyCount;i<impact;i++)addParameter(pars[i]);
         addParameter(cabBlend=new AudioParameterFloat(ParameterID("cabBlend",5),"Cab B blend",
             NormalisableRange<float>(0,100,.1f),50,AudioParameterFloatAttributes().withLabel("%")));
         const StringArray choices{"Eco 1x","Classic 2x","High 4x"};
         addParameter(liveQuality=new AudioParameterChoice(ParameterID("liveQuality",5),"Live quality",choices,1));
         addParameter(bounceQuality=new AudioParameterChoice(ParameterID("offlineQuality",5),"Offline quality",choices,1));
         addParameter(lowTune=new AudioParameterBool(ParameterID("lowTune",5),"Low Tune",false));
+        addParameter(pars[impact]);
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -209,7 +210,7 @@ public:
             const float norm=i-legacyCount<extras && stream.getNumBytesRemaining()>=4?stream.readFloat():-1.f;
             v[i]=(norm>=0&&norm<=1)?norm:pars[i]->convertTo0to1(spec[i].def);
         }
-        const bool hasSkin=extras==rift::count-legacyCount&&stream.getNumBytesRemaining()>=4;
+        const bool hasSkin=(extras==3||extras==rift::count-legacyCount)&&stream.getNumBytesRemaining()>=4;
         const int savedSkin=hasSkin?stream.readInt():0;
         skin=isPositiveAndBelow(savedSkin,Theme::count)?savedSkin:0;
         const int style=hasSkin&&stream.getNumBytesRemaining()>=4?stream.readInt():0;

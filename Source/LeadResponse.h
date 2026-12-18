@@ -10,7 +10,8 @@ class LeadResponse final: public Component {
     Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(508,174+rows*74);}
     const char* hints[rows]={"Reduce low end before distortion for tighter palm mutes.",
         "Lift quiet notes for tapping and legato without changing the gate.",
-        "Reduce string rub. Set to 0 to turn suppression off."};
+        "Reduce string rub. Set to 0 to turn suppression off.",
+        "Accentuate pick attacks and control bass between hits."};
     void setValue(int index,float value){
         auto* p=proc.pars[index];
         p->beginChangeGesture();proc.write(index,value,true);p->endChangeGesture();
@@ -81,7 +82,7 @@ public:
         };
         line("LEAD RESPONSE",20,452,20,accent,true);
         const Colour muted(0xffc6b6a7);
-        line(lead.isVisible()?"Select Lead to hear these controls.":"5.0 keeps the original response. Double-click to reset a control.",49,452,15,muted);
+        line(lead.isVisible()?"Select Lead to hear these controls.":"Original response at 5 / 5 / 5 / 0. Double-click to reset.",49,452,15,muted);
         for(int i=0;i<rows;++i){
             line(spec[first+i].name,87+i*74,148,17,Colour(0xfff9ead4),true);
             line(hints[i],117+i*74,452,15,muted);
