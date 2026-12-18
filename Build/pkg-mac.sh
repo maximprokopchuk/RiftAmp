@@ -8,7 +8,7 @@ plugins="$root/Library/Audio/Plug-Ins"
 mkdir -p "$plugins/Components" "$plugins/VST3" "$root/Applications"
 ditto "$dest/RIFT.app" "$root/Applications/RIFT.app"
 mkdir -p "$root/Library/Application Support/Rift Audio/RIFT"
-cp Licences/MuldjordKit.txt "$root/Library/Application Support/Rift Audio/RIFT/"
+cp Licences/MuldjordKit.txt Licences/TONE3000.txt "$root/Library/Application Support/Rift Audio/RIFT/"
 ditto "$dest/RIFT.component" "$plugins/Components/RIFT.component"
 ditto "$dest/RIFT.vst3" "$plugins/VST3/RIFT.vst3"
 pkgbuild --analyze --root "$root" "$dest/components.plist"
@@ -23,6 +23,6 @@ for item in rows:
 with open(path,'wb') as f: plistlib.dump(rows,f)
 PY
 pkgbuild --root "$root" --install-location / \
-    --identifier audio.rift.RIFT.plugins --version 0.13.0 --ownership recommended \
-    --component-plist "$dest/components.plist" "$dest/RIFT-0.13.0-macOS.pkg"
-pkgutil --payload-files "$dest/RIFT-0.13.0-macOS.pkg"
+    --identifier audio.rift.RIFT.plugins --version 0.14.0 --ownership recommended \
+    --component-plist "$dest/components.plist" "$dest/RIFT-0.14.0-macOS.pkg"
+pkgutil --payload-files "$dest/RIFT-0.14.0-macOS.pkg"

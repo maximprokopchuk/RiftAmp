@@ -77,7 +77,7 @@ if [[ "$1" == suite ]]; then
         component) clang++ "${arch[@]}" -bundle "${base[@]}" "$out"/AU_*.o "${extra[@]}" -o "$path/MacOS/RIFT" ;;
         vst3) clang++ "${arch[@]}" -bundle "${base[@]}" "$out/VST3.o" "${extra[@]}" -o "$path/MacOS/RIFT" ;;
       esac
-      cp Licences/MuldjordKit.txt "$path/Resources/"
+      cp Licences/MuldjordKit.txt Licences/TONE3000.txt "$path/Resources/"
       python3 Build/metadata.py "$fmt" "$path/Info.plist"
       codesign --force --sign - "build-out/app/RIFT.$fmt"
       codesign --verify --strict "build-out/app/RIFT.$fmt"

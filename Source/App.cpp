@@ -416,7 +416,7 @@ class Application final : public JUCEApplication {
     std::unique_ptr<MainWindow> window;
 public:
     const String getApplicationName()override{return "RIFT";}
-    const String getApplicationVersion()override{return "0.13.0";}
+    const String getApplicationVersion()override{return "0.14.0";}
     bool moreThanOneInstanceAllowed()override{return false;}
     void initialise(const String& args)override{
         if(args.contains("--self-test")){
