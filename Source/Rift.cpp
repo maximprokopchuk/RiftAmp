@@ -1,6 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
 #include "Drums.h"
+#include "Tuner.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -9,6 +10,7 @@ class Processor final: public AudioProcessor {
 public:
     Engine engine;
     Drums drums;
+    Tuner tuner;
     AudioParameterChoice* beat;
     AudioParameterInt *bpm,*kitVolume;
     AudioParameterBool* drumPlay;
@@ -65,7 +67,7 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
+    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
     void releaseResources()override{}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
@@ -75,6 +77,9 @@ public:
     void processBlock(AudioBuffer<float>& audio,MidiBuffer&) override{
         ScopedNoDenormals noDenormals;
         if(!audio.getNumChannels() || !audio.getNumSamples())return;
+        tuner.push(audio.getReadPointer(0),
+                   getTotalNumInputChannels()>1&&audio.getNumChannels()>1?audio.getReadPointer(1):nullptr,
+                   audio.getNumSamples());
         Values v;
         for(int i=0;i<rift::count;++i)v[i]=read(i);
         engine.process(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
