@@ -125,9 +125,12 @@ struct LeadInput {
         const float noise=std::max(scrape,bottom);
         // Keep a little pick edge on the initial transient, rein in sustained
         // string friction, and lift quiet notes with energy in the mid band.
-        drive+=smooth*((1.f+.77f*softNote)*(1.f-.78f*noise)-drive);
         const float finger=softNote*softNote*std::min(1.f,note*700.f)*(1.f-noise);
-        texture+=smooth*((1.f-.82f*noise)*(1.f-.13f*softNote+.66f*finger)-texture);
+        // Keep sensitivity tied to quiet, pitched input. A little post-amp
+        // gain maintains the effect when the preamp is already saturated.
+        const float touch=(controls[sensitivity]-5.f)*finger;
+        drive+=smooth*((1.f+.77f*softNote)*(1.f-.78f*noise)*(1.f+.14f*touch)-drive);
+        texture+=smooth*((1.f-.82f*noise)*(1.f-.13f*softNote+.66f*finger+.12f*touch)-texture);
         boost+=smooth*(attack-boost);
         // Reduce bass entering the clipping stages without thinning the
         // entire output. The original 175 Hz shelf sits at the midpoint.
