@@ -1,9 +1,17 @@
 name: Build and verify Windows x64 installer
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+    inputs:
+      existing_run:
+        description: Optional Windows run ID with an existing compiled MSVC binary to repackage
+        type: string
+        required: false
 permissions:
   contents: read
+  actions: read
 jobs:
   native:
+    if: inputs.existing_run == ''
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -20,12 +28,15 @@ jobs:
   package:
     runs-on: ubuntu-24.04
     needs: native
+    if: always() && !cancelled() && (needs.native.result == 'success' || inputs.existing_run != '')
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: RIFT-win-plugin
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.existing_run || github.run_id }}
           path: build-out/windows
       - run: bash Build/windows-installer.sh
       - uses: actions/upload-artifact@v4
@@ -36,6 +47,7 @@ jobs:
   verify:
     runs-on: windows-2022
     needs: package
+    if: always() && !cancelled() && needs.package.result == 'success'
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -53,13 +65,13 @@ jobs:
           $proc = Start-Process -FilePath $exe -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "NSIS exited $($proc.ExitCode)" }
           $bundle = "$env:CommonProgramFiles\VST3\RIFT.vst3"
-          if (!(Test-Path "$bundle\Contents\x86_64-win\RIFT.vst3")) { throw "Missing plugin" }
+          if (!(Test-Path "$bundle" -PathType Leaf)) { throw "Missing plugin" }
           "RIFT_TEST_PLUGIN=$bundle" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Load installed plugin and process audio
         shell: pwsh
         run: |
           python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy
-          python -c "import os,ctypes; print(ctypes.WinDLL(os.path.join(os.environ['RIFT_TEST_PLUGIN'],'Contents','x86_64-win','RIFT.vst3')).GetPluginFactory)"
+          python -c "import os,ctypes; print(ctypes.WinDLL(os.environ['RIFT_TEST_PLUGIN']).GetPluginFactory)"
           python Tests/host_vst3.py
       - name: Test uninstaller
         if: always()

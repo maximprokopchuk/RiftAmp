@@ -6,7 +6,7 @@ Target amd64-unicode
 !define VERSION "0.9.0"
 !define REGROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall\RiftAudio.RIFT"
 !define BUNDLE "$COMMONFILES64\VST3\RIFT.vst3"
-!define BIN "${BUNDLE}\Contents\x86_64-win"
+!define BIN "$COMMONFILES64\VST3"
 !define APP "$PROGRAMFILES64\Rift Audio\RIFT"
 Name "RIFT VST3"
 OutFile "..\build-out\installers\RIFT-${VERSION}-Windows-x64.exe"
@@ -57,6 +57,7 @@ Section "RIFT VST3"
   SetShellVarContext all
   SetOverwrite on
   ClearErrors
+  IfFileExists "${BUNDLE}\*.*" failed
   CreateDirectory "${BIN}"
   IfErrors failed
   SetOutPath "${BIN}"
@@ -95,9 +96,6 @@ Section "Uninstall"
   SetErrorLevel 1
   Abort
 success:
-  RMDir "${BIN}"
-  RMDir "${BUNDLE}\Contents"
-  RMDir "${BUNDLE}"
   Delete "${APP}\LICENSE.txt"
   Delete "${APP}\INSTALL-RU.txt"
   Delete "${APP}\Licences\AudioUnitSDK.txt"
