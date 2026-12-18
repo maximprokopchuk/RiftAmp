@@ -87,8 +87,17 @@ jobs:
         shell: pwsh
         run: |
           $app = "$env:ProgramFiles\Rift Audio\RIFT\RIFT.exe"
-          $check = Start-Process -FilePath $app -ArgumentList '--self-test' -Wait -PassThru
-          if ($check.ExitCode -ne 0) { throw "Standalone test failed" }
+          $check = Start-Process -FilePath $app -ArgumentList '--self-test' -PassThru -RedirectStandardOutput .\standalone.log -RedirectStandardError .\standalone.err
+          $finished = $check.WaitForExit(45000)
+          Get-Content .\standalone.log, .\standalone.err
+          if (!$finished) {
+            $check.Refresh()
+            $check | Select-Object ProcessName,CPU,MainWindowTitle,Responding | Format-List
+            $check.Threads | Select-Object Id,ThreadState,WaitReason,TotalProcessorTime | Format-Table
+            $check.Kill()
+            throw "Standalone self-test timed out"
+          }
+          if ($check.ExitCode -ne 0) { throw "Standalone test failed with exit code $($check.ExitCode)" }
           if (!(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\RIFT.lnk")) { throw "No app shortcut" }
       - name: Load installed plugin and process audio
         shell: pwsh

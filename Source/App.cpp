@@ -385,7 +385,8 @@ public:
     void closeButtonPressed()override{JUCEApplication::getInstance()->systemRequestedQuit();}
 };
 static bool checkAudio(){
-    LiveIO test;
+    auto session=std::make_unique<LiveIO>();
+    auto& test=*session;
     float in[1024],l[1024]{},r[1024]{};
     for(int i=0;i<1024;++i)in[i]=.06f*std::sin(.1f*i);
     float* out[2]={l,r};
@@ -419,12 +420,22 @@ public:
     bool moreThanOneInstanceAllowed()override{return false;}
     void initialise(const String& args)override{
         if(args.contains("--self-test")){
+            std::puts("Testing device callbacks and session recall");std::fflush(stdout);
             if(!checkAudio())setApplicationReturnValue(2);
-            else {DesktopAmp preview;auto im=preview.createComponentSnapshot(preview.getLocalBounds());if(!im.isValid())setApplicationReturnValue(3);}
+            else {
+                std::puts("Creating desktop editor");std::fflush(stdout);
+                auto preview=std::make_unique<DesktopAmp>();
+                std::puts("Rendering desktop editor");std::fflush(stdout);
+                auto im=preview->createComponentSnapshot(preview->getLocalBounds());
+                if(!im.isValid())setApplicationReturnValue(3);
+                std::puts("Closing desktop editor");std::fflush(stdout);
+            }
+            std::puts("Self-test finished");std::fflush(stdout);
             quit();return;
         }
         if(args.contains("--screens")){
-            DesktopAmp app;app.capture("standalone.png",false);app.capture("devices.png",true);
+            auto app=std::make_unique<DesktopAmp>();
+            app->capture("standalone.png",false);app->capture("devices.png",true);
             quit();return;
         }
         window=std::make_unique<MainWindow>();
