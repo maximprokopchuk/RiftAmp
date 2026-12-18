@@ -17,7 +17,7 @@ Follow the arrows across the top row, back across the middle, then along the bot
 | Space / Return | Toggle bypass / open the editor |
 | Esc | Cancel the drag or close the view |
 
-The chain has one instance each of Gate, Transpose, Octave, Phaser, Fuzz, Overdrive, Amp / NAM, Cab / IR, EQ, Chorus, Delay and Reverb. **Reset order** moves them back without resetting knobs or enabling bypassed effects. Input, output protection and drums stay fixed. The two cabinets mix inside the Cab block. This editor controls the main path. The preview adds independent [PRE and POST pedals](PEDALS.md) and a second [parallel amp](PARALLEL.md) under **Tools**. Third-party plug-ins must be hosted by your DAW.
+The chain has one instance each of Gate, Transpose, Octave, Phaser, Fuzz, Overdrive, Amp / NAM, Cab / IR, EQ, Chorus, Delay and Reverb. **Reset order** moves them back without resetting knobs or enabling bypassed effects. Input, output protection and drums stay fixed. The two cabinets mix inside the Cab block. This editor controls the main path. Open the independent [PRE and POST pedals](PEDALS.md) and a second [parallel amp](PARALLEL.md) under **Tools**. Third-party plug-ins must be hosted by your DAW.
 
 ## Load and blend cabinets
 

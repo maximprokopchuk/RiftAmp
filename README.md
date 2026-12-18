@@ -4,11 +4,11 @@
 
 [Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.15.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-## RIFT Next · branch preview
+## RIFT 0.16.0 Beta 1
 
-The installers linked above contain **0.15.0 Beta 1**. This branch adds the features below. Make a separate project copy before testing. The guide after this section covers the published build.
+One installer includes the standalone app and plug-ins. Close RIFT and your DAW before updating. Keep a project copy from the previous version so you can test the beta and still roll back.
 
 ![Forge 51 front panel in Original with the new A/B and Tools controls](docs/screens/next/forge.png)
 
@@ -50,13 +50,13 @@ Open [Practice](docs/PRACTICE.md) for WAV backing tracks with separate speed and
 
 ---
 
-RIFT 0.15.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have five amp models, three channels per model, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
+RIFT has five amp models, three channels per head, six factory cabinets, a nine-band EQ and stereo effects. The built-in drums include twelve grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
-## New in 0.15 · Five amp models
+## Five amp models
 
 Select a preset first, then open **Amp / NAM → Amp model**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp / NAM** in the bottom bar. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
 
@@ -70,7 +70,7 @@ Select a preset first, then open **Amp / NAM → Amp model**. Choose a head to h
 | Forge 51 | Peavey 5150 | Select Lead on a low-tuned guitar. Adjust Depth for the weight of the palm mute. |
 | Summit C | Mesa/Boogie Mark IIC+ | Start with Bass at 3. Bass, Mid and Treble feed the clipping stages before a fixed five-band contour. |
 
-These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while older sessions and the nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.14](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.14.0-beta.1)
+These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while sessions from before 0.15 and the first nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.15](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.15.0-beta.1)
 
 ## What’s new in 0.14
 
@@ -135,28 +135,28 @@ For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.15.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/RIFT-0.15.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.15.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.15.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.15.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.15.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.16.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.16.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.16.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
@@ -267,9 +267,9 @@ Choose **TUNE** at the top and play one string, muting the rest. Enable Monitor 
 To keep a clean DI for reamping, record the track input with RIFT in an insert slot. In REAPER, choose *Record: input*. In Logic, record the input to an audio track and keep the plug-in on the channel strip. To print the amp sound, bounce or render with RIFT enabled.
 
 <a id="presets"></a>
-## Nine factory presets
+## Factory presets
 
-Click the preset name to open the list or use the arrows. Save any custom settings in your host before switching presets.
+The table below covers the first nine programs. See the [25 additional presets by amp and genre](docs/TONES.md#factory-programs). Use the arrows to switch programs. Save edits in the library before switching.
 
 | # | Preset | Channel | Starting point |
 |---|---|---|---|
