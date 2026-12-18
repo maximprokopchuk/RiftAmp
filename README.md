@@ -130,6 +130,10 @@ Patterns loop over two bars of 4/4. RIFT plays 34 stereo samples from Lars Muldj
 
 **In a DAW**, the sequencer runs at its own tempo and starts manually. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
 
+### Chromatic tuner · 0.12 preview
+
+Choose **TUNE** at the top and play one string, muting the rest. Enable Monitor in standalone. The tuner reads the dry input before pitch shifting and effects, uses A4 = 440 Hz and turns green within ±3 cents. Monitoring stays audible. Select **Close** or press Esc to exit.
+
 <a id="start"></a>
 ## Recording your first take
 
