@@ -291,7 +291,7 @@ public:
         addChildComponent(settings);
         devices.onClick=[this]{settings.refresh();settings.setVisible(true);};
         monitor.onClick=[this]{live.monitor=!live.monitor.load();timerCallback();};
-        setSize(990,768);setOpaque(true);
+        setSize(990,814);setOpaque(true);
     }
     void open(bool allowed){
         if(opened)return;
@@ -368,9 +368,9 @@ public:
         int cap=990;
         if(auto* screen=Desktop::getInstance().getDisplays().getPrimaryDisplay()){
             auto area=screen->userArea;
-            cap=jlimit(720,990,jmin(area.getWidth()-28,int((area.getHeight()-110)*1536./1120.)));
+            cap=jlimit(720,990,jmin(area.getWidth()-28,int((area.getHeight()-110)*1536./1192.)));
         }
-        content->setSize(cap,roundToInt(cap*1120./1536.)+46);
+        content->setSize(cap,roundToInt(cap*1192./1536.)+46);
         setContentOwned(content,true);
         centreWithSize(getWidth(),getHeight());setVisible(true);
 #if JUCE_MAC
@@ -385,7 +385,8 @@ public:
     void closeButtonPressed()override{JUCEApplication::getInstance()->systemRequestedQuit();}
 };
 static bool checkAudio(){
-    LiveIO test;
+    auto session=std::make_unique<LiveIO>();
+    auto& test=*session;
     float in[1024],l[1024]{},r[1024]{};
     for(int i=0;i<1024;++i)in[i]=.06f*std::sin(.1f*i);
     float* out[2]={l,r};
@@ -415,16 +416,26 @@ class Application final : public JUCEApplication {
     std::unique_ptr<MainWindow> window;
 public:
     const String getApplicationName()override{return "RIFT";}
-    const String getApplicationVersion()override{return "0.12.0";}
+    const String getApplicationVersion()override{return "0.13.0";}
     bool moreThanOneInstanceAllowed()override{return false;}
     void initialise(const String& args)override{
         if(args.contains("--self-test")){
+            std::puts("Testing device callbacks and session recall");std::fflush(stdout);
             if(!checkAudio())setApplicationReturnValue(2);
-            else {DesktopAmp preview;auto im=preview.createComponentSnapshot(preview.getLocalBounds());if(!im.isValid())setApplicationReturnValue(3);}
+            else {
+                std::puts("Creating desktop editor");std::fflush(stdout);
+                auto preview=std::make_unique<DesktopAmp>();
+                std::puts("Rendering desktop editor");std::fflush(stdout);
+                auto im=preview->createComponentSnapshot(preview->getLocalBounds());
+                if(!im.isValid())setApplicationReturnValue(3);
+                std::puts("Closing desktop editor");std::fflush(stdout);
+            }
+            std::puts("Self-test finished");std::fflush(stdout);
             quit();return;
         }
         if(args.contains("--screens")){
-            DesktopAmp app;app.capture("standalone.png",false);app.capture("devices.png",true);
+            auto app=std::make_unique<DesktopAmp>();
+            app->capture("standalone.png",false);app->capture("devices.png",true);
             quit();return;
         }
         window=std::make_unique<MainWindow>();

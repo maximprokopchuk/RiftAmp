@@ -2,13 +2,28 @@
 
 **English** · [Русский](README.ru.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+[Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-RIFT 0.12.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+
+RIFT 0.13.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
+
+## What’s new in 0.13
+
+- **Simple** keeps the familiar processing order. In **Advanced**, drag twelve blocks into place, bypass individual effects and double-click to edit.
+- **Cab / IR** accepts two WAV responses of up to 200 ms each. Mix imported and factory cabinets, align their arrival times and correct polarity.
+- **Amp / NAM** replaces the amp with a compatible local `.nam` model. Try disabling Cabinet for a full rig capture. Third-party models are not bundled.
+- **Quality & pitch** sets separate playback and offline export quality. Both default to Classic 2x. Try Low Tune on sustained low notes.
+
+![Reorder and bypass effects in the signal chain editor](docs/screens/rig/chain-editor.png)
+
+[Walkthrough and screenshots](docs/RIG.md) · [NAM compatibility](docs/NAM.md)
+
+**Updating from 0.12** preserves the default sound. Save a copy before overwriting an old session. Imported files are embedded in project state. [Download 0.12 for rollback](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1).
 
 ## What’s new in 0.12
 
@@ -47,28 +62,28 @@ For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.13.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/RIFT-0.13.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.13.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.12.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.12.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.12.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.13.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.13.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.13.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 

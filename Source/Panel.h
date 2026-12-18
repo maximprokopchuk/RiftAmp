@@ -4,6 +4,8 @@
 #include "LeadResponse.h"
 #include "TunerView.h"
 #include "Console.h"
+#include "ChainView.h"
+#include "RigView.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
@@ -29,6 +31,51 @@ public:
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
+    RigView settings{proc};
+    ChainView chain;
+    TextButton simple{"Simple"},advanced{"Advanced"},routing{"Edit chain"},model{"Amp / NAM"},cabsButton{"Cab / IR"},quality{"Quality & pitch"};
+    int statusRevision=-1;
+    void updateRigBar(){
+        const auto r=proc.route();
+        simple.setToggleState(!r.advanced,dontSendNotification);
+        advanced.setToggleState(r.advanced,dontSendNotification);
+        routing.setEnabled(r.advanced);
+        if(!r.advanced&&chain.isVisible())chain.setVisible(false);
+        if(statusRevision!=proc.rig.revision.load()){
+            statusRevision=proc.rig.revision.load();
+            const auto s=proc.rig.setup();
+            const bool failed=proc.rig.status().error.isNotEmpty();
+            model.setButtonText(s.nam?(failed?"Check NAM":"NAM active"):"Amp / NAM");
+            cabsButton.setButtonText(s.dual?(failed?"Check IR":"Dual cab / IR"):"Cab / IR");
+        }
+        settings.refresh();
+    }
+    void installRig(){
+        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality}){
+            b->setComponentID(b->getButtonText());addAndMakeVisible(b);
+        }
+        addChildComponent(chain);addChildComponent(settings);
+        chain.setComponentID("chain");
+        simple.onClick=[this]{auto r=proc.route();r.advanced=false;proc.changeRoute(r);updateRigBar();};
+        advanced.onClick=[this]{auto r=proc.route();r.advanced=true;proc.changeRoute(r);updateRigBar();chain.open();};
+        routing.onClick=[this]{chain.open();};
+        model.onClick=[this]{settings.open(0);};
+        cabsButton.onClick=[this]{settings.open(1);};
+        quality.onClick=[this]{settings.open(2);};
+        chain.readOrder=[this]{return proc.route().order;};
+        chain.moveBlock=[this](int a,int b){auto r=proc.route();r.move(a,b);proc.changeRoute(r);};
+        chain.active=[this](int i){return proc.enabledBlock(i);};
+        chain.toggle=[this](int i){proc.toggleBlock(i);};
+        chain.reset=[this]{auto r=proc.route();r.order=Route::standard;proc.changeRoute(r);};
+        chain.edit=[this](int i){
+            constexpr int pages[]={1,1,0,0,0,0,1,2,3,4,4,4};
+            if(!isPositiveAndBelow(i,12))return;
+            setTab(pages[i]);
+            if(i==Route::Amplifier&&proc.rig.setup().nam)settings.open(0);
+            if(i==Route::Cabinet&&proc.rig.setup().dual)settings.open(1);
+        };
+        updateRigBar();
+    }
     Console console{proc};
     HeaderButton calibrate{"CAL"};
     CalibrationView calibration;
@@ -100,6 +147,13 @@ class Panel final: public AudioProcessorEditor,private Timer {
         skinButton.setTitle("Layout and colour, "+String(Console::names[style])+" / "+String(t.name));
         skinButton.setTooltip(skinButton.getTitle());
         bar.applyTheme(t);
+        chain.applyTheme(t);settings.applyTheme(t);
+        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality}){
+            b->setColour(TextButton::buttonColourId,t.tint(0xff262423));
+            b->setColour(TextButton::buttonOnColourId,t.accent);
+            b->setColour(TextButton::textColourOffId,t.text);
+            b->setColour(TextButton::textColourOnId,Colours::black);
+        }
         calibrate.applyTheme(t);
         responseButton.setColour(TextButton::buttonColourId,t.tint(0xff262423));
         responseButton.setColour(TextButton::textColourOffId,t.accent);
@@ -308,7 +362,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         }
     }
     void timerCallback()override{
-        refreshTheme();bar.animate();
+        refreshTheme();bar.animate();updateRigBar();
         bool refresh=false,moved=false;
         for(int i=0;i<rift::count;i++)if(shown[i]!=val(i)){shown[i]=val(i);refresh=true;}
         if(proc.getCurrentProgram()!=previousProgram){refresh=true;previousProgram=proc.getCurrentProgram();}
@@ -340,7 +394,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     }
 public:
     explicit Panel(Processor& p,const std::atomic<bool>* monitor=nullptr):AudioProcessorEditor(p),proc(p),bar(p),calibration(p,monitor){
-        addAndMakeVisible(bar);
+        addAndMakeVisible(bar);installRig();
         calibrate.setComponentID("cal");
         calibrate.setTitle("Calibrate guitar input");
         calibrate.onClick=[this]{calibration.open();};
@@ -358,14 +412,22 @@ public:
         originalFace=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
         refreshTheme();
         layoutControls();
-        setOpaque(true);setResizable(true,false);setResizeLimits(720,525,1536,1120);
-        if(auto* con=getConstrainer())con->setFixedAspectRatio(1536./1120.);
-        setSize(990,722);displayLevel[0]=displayLevel[1]=-70;
+        setOpaque(true);setResizable(true,false);setResizeLimits(720,559,1536,1192);
+        if(auto* con=getConstrainer())con->setFixedAspectRatio(1536./1192.);
+        setSize(990,768);displayLevel[0]=displayLevel[1]=-70;
         startTimerHz(30);
     }
     void resized()override{
         int top=roundToInt(getWidth()*2./3.);
-        bar.setBounds(0,top,getWidth(),jmax(0,getHeight()-top));
+        int split=roundToInt(1120*scale());
+        bar.setBounds(0,top,getWidth(),jmax(0,split-top));
+        int left=13;
+        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality}){
+            int width=b==&simple?174:b==&advanced?213:b==&routing?223:b==&quality?292:267;
+            b->setBounds((Rect(float(left),1130,float(width),51)*scale()).toNearestInt());
+            left+=width+10;
+        }
+        chain.setBounds(getLocalBounds());settings.setBounds(getLocalBounds());
         calibrate.setBounds((Rect(330,23,55,48)*scale()).toNearestInt());
         calibration.setBounds(getLocalBounds());
         responseButton.setBounds(((style?console.responseArea():Rect(1140,821,206,51))*scale()).toNearestInt());

@@ -1,5 +1,6 @@
 #pragma once
 #include "Parameters.h"
+#include "Route.h"
 #include "CabinetData.h"
 #include <vector>
 #include <numeric>
@@ -48,7 +49,90 @@ struct Line {
 struct Pitch {
     Line ring;
     float phase=0,window=0;
-    void prepare(float sr){window=sr*.044f;ring.size(int(window)+8);}
+    bool lowTune=false;
+private:
+    // The classic heads are 22 ms apart. At 68.18 Hz that is 1.5 periods,
+    // so the heads can cancel. Low Tune splices at a matching period instead.
+    // Analyse only a short low-passed history. The audio itself stays full rate.
+    std::array<float,256> history{};
+    int stride=1,substep=0,write=0,fadeLength=0,fade=0;
+    float rate=48000,filter=0,lp1=0,lp2=0,delay=0,destination=0;
+    int untilAnalysis=0;
+    float hop=0,blend=0;
+    bool tracking=false;
+    float period() const noexcept {
+        const float coarse=rate/stride;
+        const int length=int(.025f*coarse),first=int(.007f*coarse),last=int(.027f*coarse);
+        // <= 4 kHz after decimation. At most 100 samples x 83 lags per 10 ms update.
+        std::array<float,112> corr{};
+        double energy=0;
+        for(int i=1;i<=length;i++){
+            const double x=history[(write-i)&255];
+            energy+=x*x;
+        }
+        if(energy<1.e-10)return 0;
+        for(int lag=first-1;lag<=last+1;++lag){
+            double yy=0,xy=0;
+            for(int i=1;i<=length;i++){
+                double x=history[(write-i)&255],y=history[(write-i-lag)&255];
+                yy+=y*y;xy+=x*y;
+            }
+            if(yy>1.e-10)corr[lag]=float(xy/std::sqrt(energy*yy));
+        }
+        int peak=0;
+        for(int lag=first;lag<=last;++lag){
+            if(corr[lag]>.82f && corr[lag]>corr[lag-1] && corr[lag]>=corr[lag+1]
+               && corr[lag]>corr[peak]+.003f)peak=lag;
+        }
+        if(!peak)return 0;
+        const float l=corr[peak-1],r=corr[peak+1];
+        const float frac=.5f*(r-l)/std::max(1.e-8f,2*corr[peak]-l-r);
+        return (peak+frac)*stride;
+    }
+    float aligned(float x,float ratio,float legacy,float dominantDelay) noexcept {
+        if(!tracking){
+            tracking=true;history.fill(0);write=substep=0;lp1=lp2=0;
+            untilAnalysis=int(.03f*rate);hop=blend=0;
+        }
+        lp1+=filter*(x-lp1);lp2+=filter*(lp1-lp2);
+        if(++substep==stride){
+            substep=0;history[write]=lp2;write=(write+1)&255;
+        }
+        // Keep the original transient response on sparse or unpitched input.
+        if(--untilAnalysis<=0){untilAnalysis=int(.01f*rate);hop=period();}
+        const bool locked=lowTune && hop>0;
+        if(blend==0){
+            if(!locked)return legacy;
+            delay=dominantDelay;fade=0;
+        }
+        blend=std::clamp(blend+(locked?1.f:-1.f)/fadeLength,0.f,1.f);
+        const float step=1.f-ratio;
+        delay+=step;
+        // Each read head advances at the requested ratio. Move its starting
+        // point by one measured period to keep the reads inside the delay line.
+        if(fade)destination+=step;
+        else if(locked){
+            if(step>0 && delay>=rate*.029f){destination=delay-hop;fade=fadeLength;}
+            if(step<0 && delay<=rate*.006f){destination=delay+hop;fade=fadeLength;}
+        }
+        const float result=ring.tap(std::clamp(delay,2.f,window+2.f));
+        float shifted=result;
+        if(fade){
+            const float alt=ring.tap(std::clamp(destination,2.f,window+2.f));
+            const float w=1.f-float(--fade)/fadeLength;
+            if(!fade)delay=destination;
+            shifted=mix(result,alt,w*w*(3.f-2.f*w));
+        }
+        return mix(legacy,shifted,blend);
+    }
+public:
+    void prepare(float sr){
+        *this=Pitch{};
+        window=sr*.044f;ring.size(int(window)+8);rate=sr;
+        stride=std::max(1,int(std::ceil(sr/4000.f)));
+        fadeLength=std::max(1,int(.004f*sr));
+        filter=1.f-std::exp(-2*pi*920.f/sr);
+    }
     float tick(float x,float ratio){
         float out=x;
         if(ratio!=1){
@@ -56,7 +140,9 @@ struct Pitch {
             const float p2=phase+(phase<.5f?.5f:-.5f);
             float w=.5f-.5f*std::cos(2*pi*phase);
             out=mix(ring.tap(2+window*p2),ring.tap(2+window*phase),w);
-        }
+            if(lowTune||blend>0)out=aligned(x,ratio,out,2+window*(w>=.5f?phase:p2));
+            else tracking=false;
+        }else{tracking=false;blend=0;}
         ring.push(x);return out;
     }
 };
@@ -69,6 +155,19 @@ struct Halfband {
             const float out=x*poles[i]+state[i];state[i]=x-out*poles[i];x=out;
         }
         return x;
+    }
+};
+// Keep the two branches in chronological order. A nested pair runs at 4x.
+struct HalfbandPair {
+    Halfband up,down;
+    float previousOdd=0;
+    template<class Process>
+    float tick(float x,Process&& process){
+        const float even=process(up.step(x,0));
+        const float odd=process(up.step(x,1));
+        const float y=.5f*(down.step(even,0)+previousOdd);
+        previousOdd=down.step(odd,1);
+        return y;
     }
 };
 struct Verb {
@@ -151,14 +250,22 @@ struct LeadInput {
         return (voiced*(1.f+.20f*boost)+.68f*boost*bodyBand)*texture;
     }
 };
+struct ValveState {
+    One fuzzLP,preHP,bright,dc1,dc2,dc3,trim,roll,bite;
+    float sag=0;
+};
+struct ValvePath {
+    ValveState valves;
+    HalfbandPair outer,inner;
+};
 struct Amp {
     LeadInput lead;
-    Halfband up,down;
-    One fuzzLP,preHP,bright,dc1,dc2,dc3,trim,roll,bite,block,delHP,delLP;
+    ValvePath active,previous;
+    One soloFuzz,soloBright,soloTone;
+    One block,delHP,delLP;
     Filter stack[5],lo,hi,graphic[9],inputBlock;
     Pitch shift,octaver;
     Line room,mod,echo;
-    float prevDown=0,sag=0;
     float phaseMem[4]{};
     std::vector<float> history;
     int index=0;
@@ -166,16 +273,54 @@ struct Amp {
 class Engine {
     float sr=48000,env=0,gateGain=0,slow=0,rel=0,attack=0,gateClose=0;
     float phase=0,chorusPhase=0,echoSamples=0;
-    float kDC=0,kBite=0,kRoll=0,kBright=0,kSag=0,kHP=0,kLP=0,kPre=0,kTrim=0,kFuzz=0;
+    float kDC=0,kHP=0,kLP=0;
+    struct ValveRate {
+        int multiplier=2;
+        float dc=0,bite=0,roll=0,bright=0,sag=0,pre=0,trim=0,fuzz=0;
+    } rateNow,rateBefore;
+    int requestedRate=2,fadeLength=0,fadeLeft=0;
     Values v{};
     bool cold=true,open=false;
+    Route route;
+    bool bundle=true,custom=false;
+    ExternalPath* external=nullptr;
+    float balance=0;
+    ValveRate solo;
     Amp amp[2];
     Verb hall;
     std::vector<float> speakers[6],kernel;
     int length=0,lastCab=-1;
     float calibrated=0,lastMic=-1,ratio=1,preGain=0,outputGain=0,sens=0,stage=0,volume=0;
     float coeff(float hz){return 1-std::exp(-2*pi*hz/sr);}
+    void configureRate(int multiplier){
+        // Original voicing assumes two valve ticks per host sample.
+        const float scale=2.f/multiplier;
+        rateNow.multiplier=multiplier;
+        rateNow.dc=coeff(13*scale);rateNow.bite=coeff(4100*scale);
+        rateNow.roll=coeff(5800*scale);rateNow.bright=coeff(315*scale);
+        rateNow.sag=coeff(1.7f*scale);
+    }
+    void updateTone(ValveRate& k,int model){
+        const float scale=1.f/k.multiplier;
+        k.pre=coeff(scale*(model==2?138:model==1?76:40));
+        k.trim=coeff(scale*(820+v[tone]*610));
+        k.fuzz=coeff(scale*(750+v[fuzzTone]*570));
+    }
     void update(const Values& p,int n,float trimDb){
+        // A fresh bounce starts at the selected rate. Coalesce later requests
+        // during a transition so neither audible lane is reset mid-fade.
+        if(requestedRate!=rateNow.multiplier && !fadeLeft){
+            if(!cold){
+                rateBefore=rateNow;
+                for(auto& a:amp){
+                    a.previous=a.active;
+                    // Retain the operating point of the amp, including sag.
+                    a.active.outer={};a.active.inner={};
+                }
+                fadeLeft=fadeLength;
+            }
+            configureRate(requestedRate);
+        }
         const float k=cold?1:1-std::exp(-float(n)/(.009f*sr));
         for(int i=0;i<count;i++){
             const float target=std::isfinite(p[i])?std::clamp(p[i],spec[i].lo,spec[i].hi):spec[i].def;
@@ -192,9 +337,9 @@ class Engine {
         const int model=int(v[channel]);
         stage=lin((model==0?-5.f:model==1?4.f:15.4f)+v[gain]*(model==0?2.45f:2.9f));
         volume=.34f*std::pow(v[master]*.16f,1.35f)*(model==0?2.16f:1.f);
-        kPre=coeff(.5f*(model==2?138: model==1?76:40));
-        kTrim=coeff(.5f*(820+v[tone]*610));
-        kFuzz=coeff(.5f*(750+v[fuzzTone]*570));
+        updateTone(rateNow,model);
+        if(!bundle){solo.multiplier=1;solo.bright=coeff(630);updateTone(solo,model);}
+        if(fadeLeft)updateTone(rateBefore,model);
         const int cab=int(v[cabType]);
         if(cab!=lastCab || v[mic]!=lastMic){
             for(int i=0;i<length;i++)kernel[i]=mix(speakers[cab*2][i],speakers[cab*2+1][i],.1f*v[mic]);
@@ -211,56 +356,129 @@ class Engine {
         }
         hall.update(sr,v[decay],v[damp]);
     }
-    float valves(Amp& a,float x){
-        const float f=a.fuzzLP.lp(sat(x*(12+v[fuzzAmount]*13))*.55f,kFuzz);
-        x=mix(x,f,v[fuzz]);
-        const float boostIn=a.bright.hp(x,kBright);
-        const float od=a.trim.lp(sat((boostIn+.17f*x)*(2+v[drive]*1.65f)),kTrim)*(.18f+.13f*v[level]);
-        x=mix(x,od,v[boost]);
+    float valves(ValveState& a,float x,const ValveRate& k){
+        if(bundle){
+            const float f=a.fuzzLP.lp(sat(x*(12+v[fuzzAmount]*13))*.55f,k.fuzz);
+            x=mix(x,f,v[fuzz]);
+            const float boostIn=a.bright.hp(x,k.bright);
+            const float od=a.trim.lp(sat((boostIn+.17f*x)*(2+v[drive]*1.65f)),k.trim)*(.18f+.13f*v[level]);
+            x=mix(x,od,v[boost]);
+        }
         const int model=int(v[channel]);
-        float u=a.preHP.hp(x,kPre)*stage;
-        u=a.dc1.hp(sat(u+.13f)-sat(.13f),kDC);
-        u=a.bite.lp(u,kBite);
-        const float clip=a.dc2.hp(sat(u*(model==2?3.5f:2.0f)-.23f)+sat(.23f),kPre);
-        const float clip2=a.dc3.hp(sat(clip*2.35f+.16f)-sat(.16f),kDC);
+        float u=a.preHP.hp(x,k.pre)*stage;
+        u=a.dc1.hp(sat(u+.13f)-sat(.13f),k.dc);
+        u=a.bite.lp(u,k.bite);
+        const float clip=a.dc2.hp(sat(u*(model==2?3.5f:2.0f)-.23f)+sat(.23f),k.pre);
+        const float clip2=a.dc3.hp(sat(clip*2.35f+.16f)-sat(.16f),k.dc);
         u=model==0?u:(model==1?.88f*clip+.12f*u:.82f*clip2+.18f*clip);
-        a.sag+=kSag*(std::abs(u)-a.sag);
-        return a.roll.lp(sat(u*(.85f+.11f*v[master])/(1+.38f*a.sag)),kRoll);
+        a.sag+=k.sag*(std::abs(u)-a.sag);
+        return a.roll.lp(sat(u*(.85f+.11f*v[master])/(1+.38f*a.sag)),k.roll);
     }
-    float path(Amp& a,float x,int c,float apCoef,float modWave){
-        x=a.shift.tick(a.inputBlock.tick(x*preGain)*gateGain,ratio);
-        float sub=a.octaver.tick(x,.5f);
-        x=mix(x,sub,v[oct]*v[octaveMix]*.1f);
-        float ph=x;
-        for(auto& z:a.phaseMem){float y=apCoef*ph+z;z=ph-apCoef*y;ph=y;}
-        x=mix(x,ph,v[phaser]*v[phaseMix]*.09f);
-        const bool lead=int(v[channel])==2;
-        if(lead)x=a.lead.shape(x,v);
-        const float e=valves(a,a.up.step(x,0));
-        const float o=valves(a,a.up.step(x,1));
-        x=.5f*(a.down.step(e,0)+a.prevDown);
-        a.prevDown=a.down.step(o,1);
-        if(lead)x=a.lead.recover(x);
-        for(auto& b:a.stack)x=b.tick(x);
-        x=a.block.hp(x,2*kDC)*volume;
-        if(--a.index<0)a.index=length-1;
-        float* h=a.history.data()+a.index;
-        h[0]=h[length]=x;
+    float runValves(ValvePath& path,float x,const ValveRate& k){
+        auto tick=[&](float u){return valves(path.valves,u,k);};
+        if(k.multiplier==1)return tick(x);
+        if(k.multiplier==2)return path.outer.tick(x,tick);
+        return path.outer.tick(x,[&](float u){return path.inner.tick(u,tick);});
+    }
+    float amplify(Amp& a,float x){
+        const float y=runValves(a.active,x,rateNow);
+        if(!fadeLeft)return y;
+        const float old=runValves(a.previous,x,rateBefore);
+        const float t=float(fadeLength-fadeLeft)/float(fadeLength-1);
+        return mix(old,y,t*t*(3.f-2.f*t));
+    }
+    float cabinetBlock(Amp& a,float x,int c){
         float sum=0;
-        #if defined(__clang__)
-        #pragma clang loop vectorize(enable) interleave(enable)
-        #endif
-        for(int i=0;i<length;i++)sum+=kernel[i]*h[i];
+        if(external&&external->hasCab)sum=external->cabinetSignal(x,c,.1f*v[mic],balance);
+        else{
+            if(--a.index<0)a.index=length-1;
+            float* h=a.history.data()+a.index;
+            h[0]=h[length]=x;
+            #if defined(__clang__)
+            #pragma clang loop vectorize(enable) interleave(enable)
+            #endif
+            for(int i=0;i<length;i++)sum+=kernel[i]*h[i];
+        }
         sum=a.hi.tick(a.lo.tick(sum));
         const float refl=.27f*a.room.tap(sr*(c?.0129f:.0095f))-.18f*a.room.tap(sr*(c?.0182f:.022f))+.12f*a.room.tap(sr*(c?.0312f:.0281f));
         a.room.push(sum);
         x=mix(x,sum+v[space]*.1f*refl,v[cabinet]);
-        for(int b=0;b<9;++b)x=a.graphic[b].tick(x);
+        return x;
+    }
+    float nativeAmp(Amp& a,float x){
+        const bool lead=int(v[channel])==2;
+        if(lead)x=a.lead.shape(x,v);
+        x=amplify(a,x);
+        if(lead)x=a.lead.recover(x);
+        for(auto& b:a.stack)x=b.tick(x);
+        x=a.block.hp(x,2*kDC)*volume;
+        return x;
+    }
+    float modulation(Amp& a,float x,float modWave){
         float shifted=a.mod.tap(sr*(.012f+.0036f*modWave));
         a.mod.push(x);
         return mix(x,shifted,v[chorus]*v[chorusMix]*.065f);
     }
+    void echoPair(float& y,float& z){
+        echoSamples+=slow*(sr*.001f*v[timeMs]-echoSamples);
+        float d[2];
+        for(int c=0;c<2;c++){
+            auto& a=amp[c];d[c]=a.delLP.lp(a.delHP.hp(a.echo.tap(echoSamples),kHP),kLP);
+        }
+        const float fb=.086f*v[feedback];
+        amp[0].echo.push(v[delay]*sat(.95f*y+fb*d[1]));
+        amp[1].echo.push(v[delay]*sat(.56f*z+fb*d[0]));
+        y+=d[0]*v[delay]*v[delayMix]*.1f;
+        z+=d[1]*v[delay]*v[delayMix]*.1f;
+    }
+    void runGate(float peak){
+        env=std::max(peak,env*rel);
+        open=env>=sens*(open?.55f:1.f);
+        gateGain+=((open?1.f:0.f)-gateGain)*(open?attack:gateClose);
+    }
+    float insert(int id,Amp& a,float x,int c,float apCoef,float modWave){
+        switch(id){
+            case Route::Gate: return x*gateGain;
+            case Route::Shift: return a.shift.tick(x,ratio);
+            case Route::Octave:return mix(x,a.octaver.tick(x,.5f),v[oct]*v[octaveMix]*.1f);
+            case Route::Phaser:{
+                float ph=x;
+                for(auto& z:a.phaseMem){float y=apCoef*ph+z;z=ph-apCoef*y;ph=y;}
+                return mix(x,ph,v[phaser]*v[phaseMix]*.09f);
+            }
+            case Route::Fuzz:{
+                if(bundle)return x;
+                const float f=a.soloFuzz.lp(sat(x*(12+v[fuzzAmount]*13))*.55f,solo.fuzz);
+                return mix(x,f,v[fuzz]);
+            }
+            case Route::Drive:{
+                if(bundle)return x;
+                float high=a.soloBright.hp(x,solo.bright);
+                float y=a.soloTone.lp(sat((high+.17f*x)*(2+v[drive]*1.65f)),solo.trim)*(.18f+.13f*v[level]);
+                return mix(x,y,v[boost]);
+            }
+            case Route::Amplifier:return external&&external->hasModel?external->model(x,c):nativeAmp(a,x);
+            case Route::Cabinet:return cabinetBlock(a,x,c);
+            case Route::Equalizer:for(auto& filter:a.graphic)x=filter.tick(x);return x;
+            case Route::Chorus:return modulation(a,x,modWave);
+            default:return x;
+        }
+    }
+    float path(Amp& a,float x,int c,float apCoef,float modWave){
+        x=a.shift.tick(a.inputBlock.tick(x*preGain)*gateGain,ratio);
+        x=insert(Route::Octave,a,x,c,apCoef,modWave);
+        x=insert(Route::Phaser,a,x,c,apCoef,modWave);
+        x=nativeAmp(a,x);
+        x=cabinetBlock(a,x,c);
+        for(auto& b:a.graphic)x=b.tick(x);
+        return modulation(a,x,modWave);
+    }
 public:
+    // Call at the block boundary on the audio thread. The octave pedal retains
+    // the original two-head shifter regardless of the transpose mode.
+    void setLowTune(bool enabled) noexcept {
+        for(auto& a:amp)a.shift.lowTune=enabled;
+    }
     void prepare(double rate){
         *this=Engine{};
         sr=std::clamp(float(rate),8000.f,384000.f);
@@ -285,7 +503,27 @@ public:
         }
         hall.prepare(sr);
         slow=coeff(4);rel=std::exp(-1.f/(.026f*sr));attack=coeff(480);gateClose=coeff(8);
-        kDC=coeff(13);kBite=coeff(4100);kRoll=coeff(5800);kBright=coeff(315);kSag=coeff(1.7f);kHP=coeff(125);kLP=coeff(5400);
+        kDC=coeff(13);kHP=coeff(125);kLP=coeff(5400);
+        fadeLength=int(std::round(.006f*sr));
+        configureRate(2);
+    }
+    // Audio thread, before process(). Repeated calls at block boundaries are safe.
+    void setQuality(int multiplier) noexcept {
+        requestedRate=multiplier==1||multiplier==4?multiplier:2;
+    }
+    void setRoute(Route r,ExternalPath* pathPtr,float amount) noexcept{
+        route=r.advanced&&r.valid()?r:Route{};
+        external=pathPtr;
+        balance=amount;
+        const bool model=external&&external->hasModel;
+        custom=model||route.order!=Route::standard||route.skipped;
+        // The unmodified pedal pair shares the native amp oversampler. If
+        // separated, the pedals run exactly once at their chosen positions.
+        bundle=false;
+        if(!model&&!(route.skipped&(1<<Route::Amplifier))){
+            for(int i=2;i<12;i++)if(route.order[i]==Route::Amplifier)
+                bundle=route.order[i-2]==Route::Fuzz&&route.order[i-1]==Route::Drive;
+        }
     }
     void process(float* left,float* right,int frames,const Values& target,bool monoIn=false,float trimDb=0){
         if(!left || length==0)return;
@@ -295,26 +533,31 @@ public:
             for(int i=start;i<start+n;++i){
                 const float l=std::isfinite(left[i])?std::clamp(left[i],-16.f,16.f):0.f;
                 const float r=right&&!monoIn?(std::isfinite(right[i])?std::clamp(right[i],-16.f,16.f):0.f):l;
-                env=std::max(std::max(std::abs(l),std::abs(r))*preGain,env*rel);
-                open=env>=sens*(open?.55f:1.f);
-                gateGain+=((open?1.f:0.f)-gateGain)*(open?attack:gateClose);
+                const float peak=std::max(std::abs(l),std::abs(r))*preGain;
+                if(!custom)runGate(peak);
                 phase+=v[phaseSpeed]/sr;if(phase>=1)phase-=1;
                 chorusPhase+=v[chorusRate]/sr;if(chorusPhase>=1)chorusPhase-=1;
                 const float hz=260*std::exp2(1.65f*(1+std::sin(phase*2*pi)));
                 const float g=std::tan(pi*std::min(.41f,hz/sr)),ph=(g-1)/(g+1);
                 const float modWave=std::sin(chorusPhase*2*pi);
-                float y=path(amp[0],l,0,ph,modWave),z=path(amp[1],r,1,ph,-modWave);
-                echoSamples+=slow*(sr*.001f*v[timeMs]-echoSamples);
-                float d[2];
-                for(int c=0;c<2;c++){
-                    auto& a=amp[c];d[c]=a.delLP.lp(a.delHP.hp(a.echo.tap(echoSamples),kHP),kLP);
+                float y,z;
+                if(!custom){
+                    y=path(amp[0],l,0,ph,modWave);z=path(amp[1],r,1,ph,-modWave);
+                    echoPair(y,z);
+                    hall.tick(y,z,v[reverb]*v[verbMix]*.1f);
+                }else{
+                    y=amp[0].inputBlock.tick(l*preGain);
+                    z=amp[1].inputBlock.tick(r*preGain);
+                    for(int id:route.order){
+                        if(route.skipped&(1<<id))continue;
+                        if(id==Route::Delay){echoPair(y,z);continue;}
+                        if(id==Route::Reverb){hall.tick(y,z,v[reverb]*v[verbMix]*.1f);continue;}
+                        if(id==Route::Gate)runGate(route.order[0]==id?peak:std::max(std::abs(y),std::abs(z)));
+                        y=insert(id,amp[0],y,0,ph,modWave);
+                        z=insert(id,amp[1],z,1,ph,-modWave);
+                    }
                 }
-                const float fb=.086f*v[feedback];
-                amp[0].echo.push(v[delay]*sat(.95f*y+fb*d[1]));
-                amp[1].echo.push(v[delay]*sat(.56f*z+fb*d[0]));
-                y+=d[0]*v[delay]*v[delayMix]*.1f;
-                z+=d[1]*v[delay]*v[delayMix]*.1f;
-                hall.tick(y,z,v[reverb]*v[verbMix]*.1f);
+                if(fadeLeft)--fadeLeft;
                 auto finish=[this](float x,float dry){
                     float t=std::abs(x*outputGain);
                     const float limited=t<.8f?t:.8f+.17f*sat((t-.8f)/.17f);

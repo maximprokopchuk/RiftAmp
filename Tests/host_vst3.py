@@ -64,3 +64,14 @@ np.testing.assert_allclose([y.tight, y.sensitivity, y.string_noise, y.input_cali
 assert y.channel=='Lead' and y.power and not y.drum_play
 assert y.drum_tempo==174 and y.drum_pattern=='Djent'
 print("Lead controls, calibration, routing and drums restored across instances")
+
+# These parameters must keep the same names in the VST3 wrapper on each OS.
+assert x.live_quality=='Classic 2x' and x.offline_quality=='Classic 2x' and not x.low_tune
+x.live_quality='Eco 1x'
+x.offline_quality='High 4x'
+x.low_tune=True
+x.cab_b_blend=37.5
+y.raw_state=x.raw_state
+assert y.live_quality=='Eco 1x' and y.offline_quality=='High 4x' and y.low_tune
+assert abs(y.cab_b_blend-37.5)<.06
+print('Playback and bounce quality, Low Tune and cabinet blend restored')

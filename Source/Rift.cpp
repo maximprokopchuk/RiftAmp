@@ -4,6 +4,7 @@
 #include "Calibration.h"
 #include "Tuner.h"
 #include "Theme.h"
+#include "ExternalRig.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -12,6 +13,43 @@ class Processor final: public AudioProcessor {
 public:
     static constexpr int legacyCount=power+1;
     Engine engine;
+    ExternalRig rig;
+    AudioParameterFloat* cabBlend=nullptr;
+    AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
+    AudioParameterBool* lowTune=nullptr;
+    std::atomic<std::uint64_t> flow{Route{}.pack()};
+    Route route()const noexcept{return Route::unpack(flow.load());}
+    void syncLatency(){
+        const auto r=route();
+        const int samples=r.advanced&&(r.skipped&(1<<Route::Amplifier))?0:rig.latency.load();
+        if(getLatencySamples()!=samples)setLatencySamples(samples);
+    }
+    void dirty(){syncLatency();updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));}
+    void changeRoute(Route r){if(r.valid()){flow=r.pack();dirty();}}
+    bool configureRig(const RigSetup& setup){
+        if(!rig.configure(setup))return false;
+        dirty();return true;
+    }
+    static int switchFor(int id){
+        constexpr int ids[]={-1,-1,oct,phaser,fuzz,boost,-1,cabinet,eq,chorus,delay,reverb};
+        return isPositiveAndBelow(id,12)?ids[id]:-1;
+    }
+    bool enabledBlock(int id)const{
+        if(!isPositiveAndBelow(id,12))return false;
+        const int i=switchFor(id);
+        if(i>=0)return read(i)>.5f;
+        const auto r=route();
+        return !r.advanced||!(r.skipped&(1<<id));
+    }
+    void toggleBlock(int id){
+        if(!isPositiveAndBelow(id,12))return;
+        const int i=switchFor(id);
+        if(i>=0){
+            pars[i]->beginChangeGesture();write(i,!enabledBlock(id),true);pars[i]->endChangeGesture();
+        }else{
+            auto r=route();r.skipped^=1<<id;changeRoute(r);
+        }
+    }
     Drums drums;
     InputCalibration calibration;
     AudioParameterFloat* inputTrim;
@@ -66,6 +104,12 @@ public:
         addParameter(inputTrim=new AudioParameterFloat(ParameterID("inputCalibration",3),"Input calibration",
             NormalisableRange<float>(InputCalibration::minTenths*.1f,InputCalibration::maxTenths*.1f,.1f),0.f,AudioParameterFloatAttributes().withLabel("dB")));
         for(int i=legacyCount;i<rift::count;i++)addParameter(pars[i]);
+        addParameter(cabBlend=new AudioParameterFloat(ParameterID("cabBlend",5),"Cab B blend",
+            NormalisableRange<float>(0,100,.1f),50,AudioParameterFloatAttributes().withLabel("%")));
+        const StringArray choices{"Eco 1x","Classic 2x","High 4x"};
+        addParameter(liveQuality=new AudioParameterChoice(ParameterID("liveQuality",5),"Live quality",choices,1));
+        addParameter(bounceQuality=new AudioParameterChoice(ParameterID("offlineQuality",5),"Offline quality",choices,1));
+        addParameter(lowTune=new AudioParameterBool(ParameterID("lowTune",5),"Low Tune",false));
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -94,7 +138,7 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
+    void prepareToPlay(double sr,int)override{engine.prepare(sr);rig.prepare(sr);syncLatency();drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
     void releaseResources()override{calibration.cancel();}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
@@ -109,8 +153,12 @@ public:
         tuner.push(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
         Values v;
         for(int i=0;i<rift::count;++i)v[i]=read(i);
+        engine.setQuality(1<<(isNonRealtime()?bounceQuality:liveQuality)->getIndex());
+        engine.setLowTune(lowTune->get());
+        engine.setRoute(route(),rig.acquire(),cabBlend->get()*.01f);
         engine.process(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
                        audio.getNumSamples(),v,mono,calibration.gainDb(inputTrim->get()));
+        rig.release();
         drums.mixInto(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
                       audio.getNumSamples(),drumPlay->get()&&v[power]>.5f,beat->getIndex(),bpm->get(),kitVolume->get());
         drumStep.store(drums.position(),std::memory_order_relaxed);
@@ -128,6 +176,12 @@ public:
         stream.writeInt(rift::count-legacyCount);
         for(int i=legacyCount;i<rift::count;i++)stream.writeFloat(pars[i]->getValue());
         stream.writeInt(skin.load());stream.writeInt(displayStyle.load());
+        stream.writeInt(0x52494731);
+        stream.writeInt64(static_cast<int64>(flow.load()));
+        stream.writeFloat(cabBlend->get());
+        stream.writeInt(liveQuality->getIndex());stream.writeInt(bounceQuality->getIndex());
+        stream.writeBool(lowTune->get());
+        rig.write(stream);
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -160,6 +214,16 @@ public:
         skin=isPositiveAndBelow(savedSkin,Theme::count)?savedSkin:0;
         const int style=hasSkin&&stream.getNumBytesRemaining()>=4?stream.readInt():0;
         displayStyle=isPositiveAndBelow(style,styleCount)?style:0;
+        const bool extraRig=hasSkin&&stream.getNumBytesRemaining()>=25&&stream.readInt()==0x52494731;
+        flow=extraRig?Route::unpack(static_cast<std::uint64_t>(stream.readInt64())).pack():Route{}.pack();
+        const float blend=extraRig?stream.readFloat():50.f;
+        *cabBlend=std::isfinite(blend)?jlimit(0.f,100.f,blend):50.f;
+        for(auto* quality:{liveQuality,bounceQuality}){
+            const int index=extraRig?stream.readInt():1;
+            *quality=isPositiveAndBelow(index,3)?index:1;
+        }
+        *lowTune=extraRig&&stream.readBool();
+        rig.restore(extraRig?&stream:nullptr);syncLatency();
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

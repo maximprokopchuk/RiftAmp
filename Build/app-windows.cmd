@@ -24,8 +24,13 @@ if not exist "build-out\windows" mkdir "build-out\windows"
 clang -target x86_64-pc-windows-msvc -c Build/artwin.S -o build-out\app\Art.obj || exit /b 1
 cl %FLAGS% /EHsc /std:c++17 /Zc:__cplusplus /c /Fobuild-out\app\App.obj Source\App.cpp || exit /b 1
 set "LIBS=kernel32.lib user32.lib gdi32.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib winspool.lib winmm.lib version.lib ws2_32.lib shlwapi.lib iphlpapi.lib crypt32.lib setupapi.lib dsound.lib dxguid.lib"
-set "LINKFLAGS=/nologo /MACHINE:X64 /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT"
+rem JUCE FileChooser pulls in TaskDialogIndirect, which requires Common Controls v6.
+set "LINKFLAGS=/nologo /MANIFEST:EMBED /MACHINE:X64 /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT"
 link %LINKFLAGS% /SUBSYSTEM:WINDOWS /OUT:build-out\app\RIFT.exe build-out\app\App.obj build-out\app\Art.obj %OUT%\Bidi.obj %OUT%\juce_audio_processors.obj %OUT%\juce_audio_basics.obj %OUT%\juce_audio_devices.obj %OUT%\juce_c*.obj %OUT%\juce_d*.obj %OUT%\juce_e*.obj %OUT%\juce_g*.obj %LIBS% || exit /b 1
 cl %FLAGS% /EHsc /std:c++17 /Zc:__cplusplus /c /Fobuild-out\app\Rift.obj Source\Rift.cpp || exit /b 1
 link %LINKFLAGS% /DLL /OUT:build-out\windows\RIFT.vst3 build-out\app\Rift.obj build-out\app\Art.obj %OUT%\*.obj %LIBS% || exit /b 1
+mt -nologo -inputresource:build-out\app\RIFT.exe;#1 -out:build-out\app\app.manifest || exit /b 1
+mt -nologo -inputresource:build-out\windows\RIFT.vst3;#2 -out:build-out\app\plugin.manifest || exit /b 1
+findstr /i "Microsoft.Windows.Common-Controls" build-out\app\app.manifest || exit /b 1
+findstr /i "Microsoft.Windows.Common-Controls" build-out\app\plugin.manifest || exit /b 1
 dumpbin /exports build-out\windows\RIFT.vst3 | findstr GetPluginFactory || exit /b 1
