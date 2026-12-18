@@ -1,6 +1,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "Rift.cpp"
 #include "Monitoring.h"
+#include "PracticeView.h"
 #if JUCE_MAC
  #import <AVFoundation/AVFoundation.h>
 #endif
@@ -9,8 +10,8 @@ namespace rift {
 // Keep hardware management in the app. A plug-in always uses the host's buses.
 struct LiveIO final : AudioIODeviceCallback {
     Processor proc;
+    practice::Session practice;
     juce::AudioBuffer<float> block;
-    MidiBuffer midi;
     std::atomic<bool> monitor{false};
     std::atomic<float> inputPeak{0};
     float inputFade=0;
@@ -18,10 +19,11 @@ struct LiveIO final : AudioIODeviceCallback {
         monitor=false;inputFade=0;inputPeak=0;
         proc.setPlayConfigDetails(1,2,rate,size);
         proc.prepareToPlay(rate,size);
+        practice.prepare(roundToInt(rate));
         block.setSize(2,jmax(64,size));
     }
     void audioDeviceAboutToStart(AudioIODevice* d) override {start(d->getCurrentSampleRate(),d->getCurrentBufferSizeSamples());}
-    void audioDeviceStopped() override {monitor=false;proc.releaseResources();}
+    void audioDeviceStopped() override {monitor=false;practice.suspend();proc.releaseResources();}
     void render(const float* in,float* const* outputs,int channels,int frames){
         ScopedNoDenormals noDenormals;
         if(!channels||block.getNumSamples()<=0)return;
@@ -37,7 +39,12 @@ struct LiveIO final : AudioIODeviceCallback {
                 audio.setSample(0,i,x*inputFade);
             }
             audio.clear(1,0,n);
-            proc.processBlock(audio,midi);
+            proc.processGuitar(audio);
+            const bool mixed=practice.process(target>0?in+pos:nullptr,
+                                              audio.getWritePointer(0),audio.getWritePointer(1),n);
+            proc.mixDrums(audio);
+            if(mixed)for(int ch=0;ch<2;++ch)
+                FloatVectorOperations::clip(audio.getWritePointer(ch),audio.getReadPointer(ch),-1.f,1.f,n);
             for(int ch=0;ch<channels;++ch){
                 if(!outputs[ch])continue;
                 auto* out=outputs[ch]+pos;
@@ -266,6 +273,8 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
     LiveIO live;
     Panel panel{live.proc,&live.monitor};
     Settings settings{manager,live};
+    PracticeView tools{live.practice,live.monitor};
+    TextButton practiceButton{"PRACTICE"};
     TextButton devices{"AUDIO SETTINGS"},monitor{"MONITOR OFF"};
     File file;
     bool opened=false;
@@ -280,14 +289,25 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
         if(!available)live.monitor=false;
         monitor.setToggleState(live.monitor.load(),dontSendNotification);
         monitor.setButtonText(live.monitor?"MONITOR ON":"MONITOR OFF");
+        tools.refresh();
+        const auto indicator=tools.indicator();
+        practiceButton.setButtonText(indicator);
+        const bool active=live.practice.player.playing||live.practice.loop.mode==practice::Mode::playing;
+        practiceButton.setToggleState(tools.isVisible()||active||indicator!="PRACTICE",dontSendNotification);
         level=jmax(.82f*level,live.inputPeak.exchange(0));
         repaint(0,0,getWidth(),46);
     }
 public:
     DesktopAmp(){
         addAndMakeVisible(panel);
-        for(auto* b:{&devices,&monitor}){styleButton(*b);addAndMakeVisible(b);}
+        for(auto* b:{&devices,&monitor,&practiceButton}){styleButton(*b);addAndMakeVisible(b);}
         monitor.setEnabled(false);
+        addChildComponent(tools);
+        practiceButton.onClick=[this]{
+            tools.setVisible(!tools.isVisible());
+            if(tools.isVisible()){tools.applyTheme(live.proc.palette());tools.grabKeyboardFocus();}
+            timerCallback();
+        };
         addChildComponent(settings);
         devices.onClick=[this]{settings.refresh();settings.setVisible(true);};
         monitor.onClick=[this]{live.monitor=!live.monitor.load();timerCallback();};
@@ -333,28 +353,59 @@ public:
     void resized()override{
         int w=getWidth();devices.setBounds(12,7,153,32);
         monitor.setBounds(w-151,7,139,32);
+        practiceButton.setBounds(w-362,7,105,32);
         panel.setBounds(0,46,w,getHeight()-46);
+        tools.setBounds(panel.getBounds());
         settings.setBounds(getLocalBounds());
     }
     void paint(Graphics& g)override{
         g.fillAll(dark);auto* d=manager.getCurrentAudioDevice();
         String status="Choose an input and output in Audio Settings";
+        if(!d&&live.practice.rate>0)status="Offline preview   /   "+String(live.practice.rate.load())+" Hz";
         if(d){
             auto s=manager.getAudioDeviceSetup();
             String in=s.inputDeviceName.isEmpty()?String("No input"):s.inputDeviceName+"   #"+String(1+d->getActiveInputChannels().findNextSetBit(0));
             status=in+String::fromUTF8("   →   ")+s.outputDeviceName+"    /    "+String(int(s.sampleRate))+" Hz    /    "+String(s.bufferSize)+" smp";
         }
         g.setColour(ivory);g.setFont(FontOptions(14));
-        g.drawFittedText(status,178,0,getWidth()-439,46,Justification::centredLeft,1,.75f);
+        g.drawFittedText(status,176,2,getWidth()-548,42,Justification::centredLeft,2,.8f);
         float db=Decibels::gainToDecibels(level,-54.f);
         for(int i=0;i<12;i++){
             g.setColour(db>i*4.5f-54.f?(i>10?Colours::orangered:lava):Colour(0xff463d35));
             g.fillRoundedRectangle(float(getWidth()-247+7*i),18,5,10,1);
         }
     }
+    void practicePreview(){
+        // Deterministic generated riff for --screens. No hardware or files.
+        auto track=std::make_unique<practice::Track>();track->sr=48000;
+        const int length=48000*16;
+        track->data.resize(length);
+        for(int i=0;i<length;++i){
+            const auto bar=i/12000;
+            float hit=bar%8==0?.9f:bar%3?.4f:.16f;
+            float v=hit*std::exp(-float(i%12000)/7000)*std::sin(.036f*i);
+            track->data[i]={v,v};
+            auto& bin=track->peaks[i*512/length];bin=jmax(bin,std::abs(v));
+        }
+        live.practice.prepare(48000);
+        live.monitor=true;
+        monitor.setEnabled(true);monitor.setToggleState(true,dontSendNotification);
+        monitor.setButtonText("MONITOR ON");
+        tools.preview(std::move(track));
+        auto& p=live.practice;p.player.playing=true;
+        p.loop.request(practice::Action::pedal);
+        float raw[1024]{},l[1024]{},r[1024]{};
+        for(int block=0;block<264;++block){
+            if(block==188)p.loop.request(practice::Action::pedal);
+            std::fill_n(l,1024,0.f);std::fill_n(r,1024,0.f);
+            p.process(raw,l,r,1024);
+        }
+    }
     void capture(const String& name,bool showSettings){
         if(showSettings)settings.refresh();
         settings.setVisible(showSettings);
+        tools.setVisible(name.startsWith("practice"));
+        if(tools.isVisible()){tools.applyTheme(live.proc.palette());practiceButton.setToggleState(true,dontSendNotification);}
         auto snap=createComponentSnapshot(getLocalBounds());
         FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile(name));
         out.setPosition(0);out.truncate();PNGImageFormat().writeImageToStream(snap,out);
@@ -384,6 +435,56 @@ public:
     }
     void closeButtonPressed()override{JUCEApplication::getInstance()->systemRequestedQuit();}
 };
+static bool checkTakes(){
+    // Exercise the real callback, background writer and importer. Reference the
+    // unaccompanied guitar, then add a loop, drums and backing to the monitor mix.
+    auto live=std::make_unique<LiveIO>();
+    auto reference=std::make_unique<LiveIO>();
+    auto folder=File::getSpecialLocation(File::tempDirectory).getChildFile("RIFT-"+Uuid().toString());
+    auto& p=live->practice;
+    const int sr=48000;
+    live->start(sr,96);reference->start(sr,96);live->monitor=reference->monitor=true;
+    auto backing=std::make_unique<practice::Track>();
+    backing->sr=sr;backing->data.resize(10000,{.1f,-.2f});
+    p.player.load(std::move(backing));p.player.playing=true;
+    *live->proc.drumPlay=true;
+    p.loop.request(practice::Action::pedal);
+    if(!p.recorder.start(folder,sr))return false;
+    constexpr int n=997;
+    float raw[n],a[n],b[n],expectedL[n],expectedR[n];
+    float* mix[]={a,b};float* ref[]={expectedL,expectedR};
+    std::vector<std::array<float,3>> expected;
+    bool heard=false;
+    for(int block=0;block<8;++block){
+        if(block==2)p.loop.request(practice::Action::pedal);
+        for(int i=0;i<n;++i)raw[i]=.06f*std::sin(.1f*(block*n+i));
+        live->render(raw,mix,2,n);reference->render(raw,ref,2,n);
+        for(int i=0;i<n;++i){
+            expected.push_back({raw[i],expectedL[i],expectedR[i]});
+            heard|=std::abs(a[i]-expectedL[i])>.01f;
+        }
+    }
+    live->monitor=false;live->render(raw,mix,2,n);
+    const bool stopped=!p.recorder.recording();
+    p.recorder.close();
+    bool ok=heard&&stopped&&p.recorder.result==practice::Recorder::ResultCode::saved;
+    int mask=0;
+    for(auto& file:folder.findChildFiles(File::findFiles,false,"*.wav")){
+        const bool mono=file.getFileName().endsWith(" DI.wav");
+        MemoryBlock bytes;practice::Track t;std::string message;
+        if(!file.loadFileAsData(bytes)||!t.decode(bytes.getData(),bytes.getSize(),message)
+            ||t.sr!=sr||t.data.size()!=expected.size()||
+            ir::detail::read16(static_cast<const std::uint8_t*>(bytes.getData())+22)!=(mono?1:2))ok=false;
+        else{
+            mask|=mono?1:2;
+            for(size_t i=0;i<t.data.size();++i)
+                if(t.data[i].l!=expected[i][mono?0:1]||t.data[i].r!=expected[i][mono?0:2])ok=false;
+        }
+        file.deleteFile();
+    }
+    folder.deleteFile();
+    return ok&&mask==3;
+}
 static bool checkAudio(){
     auto session=std::make_unique<LiveIO>();
     auto& test=*session;
@@ -422,8 +523,9 @@ public:
         if(args.contains("--self-test")){
             std::puts("Testing device callbacks and session recall");std::fflush(stdout);
             if(!checkAudio())setApplicationReturnValue(2);
+            else if(!checkTakes()){std::puts("WAV take comparison failed");setApplicationReturnValue(4);}
             else {
-                std::puts("Creating desktop editor");std::fflush(stdout);
+                std::puts("DI and wet WAVs match their sources. Creating desktop editor");std::fflush(stdout);
                 auto preview=std::make_unique<DesktopAmp>();
                 std::puts("Rendering desktop editor");std::fflush(stdout);
                 auto im=preview->createComponentSnapshot(preview->getLocalBounds());
@@ -436,6 +538,10 @@ public:
         if(args.contains("--screens")){
             auto app=std::make_unique<DesktopAmp>();
             app->capture("standalone.png",false);app->capture("devices.png",true);
+            app->practicePreview();
+            app->capture("practice.png",false);
+            app->setSize(720,605);
+            app->capture("practice-small.png",false);
             quit();return;
         }
         window=std::make_unique<MainWindow>();
