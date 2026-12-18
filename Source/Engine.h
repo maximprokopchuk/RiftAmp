@@ -48,7 +48,90 @@ struct Line {
 struct Pitch {
     Line ring;
     float phase=0,window=0;
-    void prepare(float sr){window=sr*.044f;ring.size(int(window)+8);}
+    bool lowTune=false;
+private:
+    // The classic heads are 22 ms apart. At 68.18 Hz that is 1.5 periods,
+    // so the heads can cancel. Low Tune splices at a matching period instead.
+    // Analyse only a short low-passed history. The audio itself stays full rate.
+    std::array<float,256> history{};
+    int stride=1,substep=0,write=0,fadeLength=0,fade=0;
+    float rate=48000,filter=0,lp1=0,lp2=0,delay=0,destination=0;
+    int untilAnalysis=0;
+    float hop=0,blend=0;
+    bool tracking=false;
+    float period() const noexcept {
+        const float coarse=rate/stride;
+        const int length=int(.025f*coarse),first=int(.007f*coarse),last=int(.027f*coarse);
+        // <= 4 kHz after decimation. At most 100 samples x 83 lags per 10 ms update.
+        std::array<float,112> corr{};
+        double energy=0;
+        for(int i=1;i<=length;i++){
+            const double x=history[(write-i)&255];
+            energy+=x*x;
+        }
+        if(energy<1.e-10)return 0;
+        for(int lag=first-1;lag<=last+1;++lag){
+            double yy=0,xy=0;
+            for(int i=1;i<=length;i++){
+                double x=history[(write-i)&255],y=history[(write-i-lag)&255];
+                yy+=y*y;xy+=x*y;
+            }
+            if(yy>1.e-10)corr[lag]=float(xy/std::sqrt(energy*yy));
+        }
+        int peak=0;
+        for(int lag=first;lag<=last;++lag){
+            if(corr[lag]>.82f && corr[lag]>corr[lag-1] && corr[lag]>=corr[lag+1]
+               && corr[lag]>corr[peak]+.003f)peak=lag;
+        }
+        if(!peak)return 0;
+        const float l=corr[peak-1],r=corr[peak+1];
+        const float frac=.5f*(r-l)/std::max(1.e-8f,2*corr[peak]-l-r);
+        return (peak+frac)*stride;
+    }
+    float aligned(float x,float ratio,float legacy,float dominantDelay) noexcept {
+        if(!tracking){
+            tracking=true;history.fill(0);write=substep=0;lp1=lp2=0;
+            untilAnalysis=int(.03f*rate);hop=blend=0;
+        }
+        lp1+=filter*(x-lp1);lp2+=filter*(lp1-lp2);
+        if(++substep==stride){
+            substep=0;history[write]=lp2;write=(write+1)&255;
+        }
+        // Keep the original transient response on sparse or unpitched input.
+        if(--untilAnalysis<=0){untilAnalysis=int(.01f*rate);hop=period();}
+        const bool locked=lowTune && hop>0;
+        if(blend==0){
+            if(!locked)return legacy;
+            delay=dominantDelay;fade=0;
+        }
+        blend=std::clamp(blend+(locked?1.f:-1.f)/fadeLength,0.f,1.f);
+        const float step=1.f-ratio;
+        delay+=step;
+        // Each read head advances at the requested ratio. Move its starting
+        // point by one measured period to keep the reads inside the delay line.
+        if(fade)destination+=step;
+        else if(locked){
+            if(step>0 && delay>=rate*.029f){destination=delay-hop;fade=fadeLength;}
+            if(step<0 && delay<=rate*.006f){destination=delay+hop;fade=fadeLength;}
+        }
+        const float result=ring.tap(std::clamp(delay,2.f,window+2.f));
+        float shifted=result;
+        if(fade){
+            const float alt=ring.tap(std::clamp(destination,2.f,window+2.f));
+            const float w=1.f-float(--fade)/fadeLength;
+            if(!fade)delay=destination;
+            shifted=mix(result,alt,w*w*(3.f-2.f*w));
+        }
+        return mix(legacy,shifted,blend);
+    }
+public:
+    void prepare(float sr){
+        *this=Pitch{};
+        window=sr*.044f;ring.size(int(window)+8);rate=sr;
+        stride=std::max(1,int(std::ceil(sr/4000.f)));
+        fadeLength=std::max(1,int(.004f*sr));
+        filter=1.f-std::exp(-2*pi*920.f/sr);
+    }
     float tick(float x,float ratio){
         float out=x;
         if(ratio!=1){
@@ -56,7 +139,9 @@ struct Pitch {
             const float p2=phase+(phase<.5f?.5f:-.5f);
             float w=.5f-.5f*std::cos(2*pi*phase);
             out=mix(ring.tap(2+window*p2),ring.tap(2+window*phase),w);
-        }
+            if(lowTune||blend>0)out=aligned(x,ratio,out,2+window*(w>=.5f?phase:p2));
+            else tracking=false;
+        }else{tracking=false;blend=0;}
         ring.push(x);return out;
     }
 };
@@ -261,6 +346,11 @@ class Engine {
         return mix(x,shifted,v[chorus]*v[chorusMix]*.065f);
     }
 public:
+    // Call at the block boundary on the audio thread. The octave pedal retains
+    // the original two-head shifter regardless of the transpose mode.
+    void setLowTune(bool enabled) noexcept {
+        for(auto& a:amp)a.shift.lowTune=enabled;
+    }
     void prepare(double rate){
         *this=Engine{};
         sr=std::clamp(float(rate),8000.f,384000.f);
