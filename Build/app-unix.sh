@@ -40,10 +40,10 @@ elif [[ "$1" == unit ]]; then
   exit
 fi
 clang "${arch[@]}" -c Build/Artwork.S -o build-out/app/Art.o
-if [[ "$1" == host ]]; then
-  clang++ "${common[@]}" "${flags[@]}" -O2 -c Tests/host.cpp -o build-out/app/host.o
-  clang++ "${arch[@]}" -fuse-ld=lld -Wl,--gc-sections "$out"/juce_*.o build-out/app/{Art,host}.o -o build-out/app/host -l:libpthread.so.0 -l:libdl.so.2 -l:librt.so.1 -l:libfontconfig.so.1 -l:libfreetype.so.6 -l:libX11.so.6 -l:libXext.so.6 -l:libasound.so.2
-  XDG_CACHE_HOME="$PWD/build-out/cache" build-out/app/host
+if [[ "$1" == host || "$1" == chain_view || "$1" == nam ]]; then
+  clang++ "${common[@]}" "${flags[@]}" -O2 -c "Tests/$1.cpp" -o "build-out/app/$1.o"
+  clang++ "${arch[@]}" -fuse-ld=lld -Wl,--gc-sections "$out"/juce_*.o build-out/app/Art.o "build-out/app/$1.o" -o "build-out/app/$1" -l:libpthread.so.0 -l:libdl.so.2 -l:librt.so.1 -l:libfontconfig.so.1 -l:libfreetype.so.6 -l:libX11.so.6 -l:libXext.so.6 -l:libasound.so.2
+  XDG_CACHE_HOME="$PWD/build-out/cache" "build-out/app/$1"
   exit
 fi
 extra=()

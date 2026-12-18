@@ -291,7 +291,7 @@ public:
         addChildComponent(settings);
         devices.onClick=[this]{settings.refresh();settings.setVisible(true);};
         monitor.onClick=[this]{live.monitor=!live.monitor.load();timerCallback();};
-        setSize(990,768);setOpaque(true);
+        setSize(990,814);setOpaque(true);
     }
     void open(bool allowed){
         if(opened)return;
@@ -368,9 +368,9 @@ public:
         int cap=990;
         if(auto* screen=Desktop::getInstance().getDisplays().getPrimaryDisplay()){
             auto area=screen->userArea;
-            cap=jlimit(720,990,jmin(area.getWidth()-28,int((area.getHeight()-110)*1536./1120.)));
+            cap=jlimit(720,990,jmin(area.getWidth()-28,int((area.getHeight()-110)*1536./1192.)));
         }
-        content->setSize(cap,roundToInt(cap*1120./1536.)+46);
+        content->setSize(cap,roundToInt(cap*1192./1536.)+46);
         setContentOwned(content,true);
         centreWithSize(getWidth(),getHeight());setVisible(true);
 #if JUCE_MAC

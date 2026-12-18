@@ -3,6 +3,24 @@
 #define CHECK(v) do{if(!(v)){std::cerr<<"Check failed, line "<<__LINE__<<std::endl;return 1;}}while(false)
 int main(){
     juce::ScopedJuceInitialiser_GUI gui;
+    auto qualityRender=[](bool offline,int live,int bounce){
+        auto instance=std::make_unique<rift::Processor>();
+        instance->setNonRealtime(offline);
+        *instance->liveQuality=live;*instance->bounceQuality=bounce;
+        instance->prepareToPlay(48000,512);
+        juce::AudioBuffer<float> data(2,512);
+        juce::MidiBuffer midi;
+        for(int block=0;block<8;++block){
+            for(int i=0;i<512;++i)for(int c=0;c<2;++c)
+                data.setSample(c,i,.13f*std::sin((block*512+i)*.45f));
+            instance->processBlock(data,midi);
+        }
+        return std::vector<float>(data.getReadPointer(0),data.getReadPointer(0)+512);
+    };
+    auto live=qualityRender(false,0,2),bounce=qualityRender(true,0,2);
+    CHECK(live!=bounce&&live==qualityRender(true,2,0)&&bounce==qualityRender(false,2,0));
+    CHECK(qualityRender(false,1,1)==qualityRender(true,1,1));
+    std::cout<<"Live and offline host render flags select independent quality settings OK\n";
     rift::Processor p;
     p.prepareToPlay(48000,512);
     juce::MidiBuffer midi;
@@ -76,7 +94,7 @@ int main(){
     }
     // Dispatch scaled JUCE events to the same editor used by the plug-in.
     for(int width:{720,990,1536}){
-        view.setSize(width,juce::roundToInt(width*1120./1536.));
+        view.setSize(width,juce::roundToInt(width*1192./1536.));
         for(int style:{1,2}){
             const bool vector=style==2;
             view.setStyle(style);
@@ -110,7 +128,7 @@ int main(){
         }
     }
     std::cout<<"Both console layouts accept scaled gestures at 720, 990 and 1536 px\n";
-    view.setSize(990,722);view.setTab(1);p.setCurrentProgram(0);
+    view.setSize(990,768);view.setTab(1);p.setCurrentProgram(0);
     view.setStyle(0);
     p.chooseSkin(-1);
     CHECK(p.skin.load()==rift::Theme::count-1);
@@ -119,7 +137,7 @@ int main(){
     p.getStateInformation(dataBlock);
     const int size=int(dataBlock.getSize());
     constexpr int ampBytes=8+4*rift::Processor::legacyCount;
-    const int skinOffset=size-8;
+    const int skinOffset=ampBytes+12+4+4+4*(rift::count-rift::Processor::legacyCount);
     CHECK(size>=skinOffset+4);
     for(int n=ampBytes;n<skinOffset+4;n++){
         p.chooseSkin(2);
@@ -132,10 +150,10 @@ int main(){
     p.setStateInformation(dataBlock.getData(),size);
     CHECK(p.skin.load()==0);
     view.setSkin(0);
-    view.setSize(720,525);
+    view.setSize(720,559);
     CHECK(button->getWidth()>=28 && button->getHeight()>=23);
     std::cout<<"Program changes, audio, project restore and all 60 layout and colour renders OK\n";
-    view.setSize(990,722);view.setTab(1);p.setCurrentProgram(0);
+    view.setSize(990,768);view.setTab(1);p.setCurrentProgram(0);
     auto* response=dynamic_cast<rift::LeadResponse*>(view.findChildWithID("response"));
     CHECK(response!=nullptr);
     response->open();
@@ -228,7 +246,7 @@ int main(){
     CHECK(p.tuner.read().midi==45 && std::abs(p.tuner.read().hz-110.1f)<.1f);
     overlay->refresh();
     for(int width:{990,720}){
-        view.setSize(width,juce::roundToInt(width*1120./1536.));
+        view.setSize(width,juce::roundToInt(width*1192./1536.));
         auto image=view.createComponentSnapshot(view.getLocalBounds());
         juce::File save=juce::File::getCurrentWorkingDirectory().getChildFile("build-out/tuner"+juce::String(width)+".png");
         juce::FileOutputStream stream(save);stream.setPosition(0);stream.truncate();
@@ -238,6 +256,85 @@ int main(){
     CHECK(!overlay->isVisible() && !p.tuner.enabled());
     open->onClick();
     CHECK(p.tuner.read().hz==0);
+    close->onClick();
+    view.setSize(990,768);view.setTab(1);p.setCurrentProgram(0);
+    p.prepareToPlay(48000,512);*p.drumPlay=false;*p.kitVolume=38;
+    auto* rack=dynamic_cast<rift::RigView*>(view.findChildWithID("rigView"));
+    auto* flow=dynamic_cast<rift::ChainView*>(view.findChildWithID("chain"));
+    auto click=[&](const char* id){
+        auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
+        if(!b||!b->isEnabled())return false;
+        b->onClick();return true;
+    };
+    CHECK(rack&&flow&&!p.route().advanced&&!click("Edit chain"));
+    juce::MemoryBlock initial;p.getStateInformation(initial);
+    CHECK(click("Advanced")&&flow->isVisible());
+    CHECK(capture("chain-editor"));
+    flow->moveBlock(3,8);flow->toggle(rift::Route::Gate);
+    CHECK(!p.enabledBlock(0)&&p.route().order[8]==3);
+    flow->setVisible(false);
+    CHECK(click("Simple")&&p.enabledBlock(0));
+    CHECK(click("Advanced")&&!p.enabledBlock(0)&&p.route().order[8]==3);
+    flow->setVisible(false);
+    auto dir=juce::File::getCurrentWorkingDirectory().getChildFile("build-out");
+    auto fixture=dir.getChildFile("reference.nam");
+    // Minimal linear capture. No artist model or external paths in the fixture.
+    CHECK(fixture.replaceWithText(R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.5]})"));
+    CHECK(click("Amp / NAM")&&rack->loadFile(2,fixture));
+    CHECK(capture("nam-loader")&&fixture.deleteFile());
+    auto makeWave=[&](int at,const char* name,int value){
+        juce::MemoryOutputStream w;
+        w.write("RIFF",4);w.writeInt(36+1024);w.write("WAVEfmt ",8);w.writeInt(16);
+        w.writeShort(1);w.writeShort(1);w.writeInt(48000);w.writeInt(96000);
+        w.writeShort(2);w.writeShort(16);w.write("data",4);w.writeInt(1024);
+        for(int i=0;i<512;i++)w.writeShort(i==at?short(value):0);
+        auto file=dir.getChildFile(name);
+        return file.replaceWithData(w.getData(),w.getDataSize())&&rack->loadFile(at==0?0:1,file)&&file.deleteFile();
+    };
+    rack->open(1);
+    CHECK(makeWave(0,"Close.wav",8192)&&makeWave(24,"Room.wav",-4096));
+    auto files=p.rig.setup();
+    CHECK(files.a==3&&files.b==3&&files.nam&&files.dual);
+    files.align=true;CHECK(p.configureRig(files));
+    *p.cabBlend=37.f;*p.lowTune=true;*p.liveQuality=0;*p.bounceQuality=2;
+    auto report=p.rig.status();CHECK(report.shift==-24&&report.inverted&&report.alignment.confidence>.99f);
+    rack->open(1);CHECK(capture("ir-loader"));
+    rack->open(2);CHECK(capture("quality"));
+    juce::MemoryBlock custom;p.getStateInformation(custom);
+    rift::Processor restored;
+    restored.setStateInformation(custom.getData(),int(custom.getSize()));
+    restored.prepareToPlay(48000,512);
+    CHECK(restored.rig.status().shift==-24&&restored.route().pack()==p.route().pack());
+    CHECK(restored.lowTune->get()&&restored.liveQuality->getIndex()==0&&restored.bounceQuality->getIndex()==2);
+    CHECK(std::abs(restored.cabBlend->get()-37.f)<.01f);
+    CHECK(restored.rig.setup().files[2].name=="reference.nam");
+    double total=0;
+    for(int k=0;k<8;++k){
+        data.clear();data.setSample(0,0,.125f);other.makeCopyOf(data);
+        p.processBlock(data,midi);restored.processBlock(other,midi);
+        for(int c=0;c<2;++c)for(int j=0;j<512;++j){
+            CHECK(data.getSample(c,j)==other.getSample(c,j));
+            total+=std::abs(data.getSample(c,j));
+        }
+    }
+    CHECK(total>.02);
+    auto* removeA=dynamic_cast<juce::TextButton*>(rack->findChildWithID("removeA"));
+    CHECK(removeA&&removeA->isEnabled());removeA->onClick();
+    CHECK(p.rig.setup().a==0&&!p.rig.setup().files[0].bytes.getSize()&&p.rig.setup().b==3);
+    files.files[2].bytes.reset();
+    CHECK(!restored.configureRig(files)&&restored.rig.setup().files[2].bytes.getSize()>0);
+    restored.prepareToPlay(96000,64);
+    CHECK(restored.getLatencySamples()==48&&restored.rig.status().shift==-48);
+    restored.toggleBlock(rift::Route::Amplifier);CHECK(restored.getLatencySamples()==0);
+    restored.setStateInformation(initial.getData(),skinOffset+8);
+    CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual&&!restored.route().advanced);
+    CHECK(restored.liveQuality->getIndex()==1&&!restored.lowTune->get());
+    restored.setStateInformation(custom.getData(),int(custom.getSize()-1));
+    CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual);
+    p.setStateInformation(initial.getData(),int(initial.getSize()));
+    rack->setVisible(false);
+    open->onClick();
+    std::cout<<"Embedded IRs and capture, alignment, delayed model, advanced order and legacy recall OK\n";
     editor.reset();CHECK(!p.tuner.enabled());
     std::cout<<"Dry tuner, transparent output, monitor lifecycle and tuner snapshots OK\n";
     std::cout<<"Program changes, audio, project restore and all five renders OK\n";
