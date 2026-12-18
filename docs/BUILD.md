@@ -84,7 +84,7 @@ build-out/app/RIFT --self-test
 mkdir -p build-out
 c++ -std=c++17 -O3 Tests/engine.cpp -o build-out/test-engine
 ./build-out/test-engine
-c++ -std=c++17 -O2 Tests/drums.cpp -o build-out/test-drums
+c++ -std=c++17 -O2 Tests/drums.cpp Build/MetalKit.S -o build-out/test-drums
 ./build-out/test-drums
 ```
 
@@ -102,3 +102,15 @@ RIFT_TEST_PLUGIN="$PWD/build-out/linux-release/RIFT.vst3" python Tests/host_vst3
 Сначала запусти сборки для трёх платформ из `main`. Проверь результаты тестов в Actions. Создай черновик релиза с тегом `v0.10.0-beta.1`. В [release.yml](../.github/workflows/release.yml) передай ID трёх успешных запусков из URL вида `actions/runs/123456`. Используй только доверенные сборки из своего репозитория.
 
 Сценарий проверяет ветку, исходный код плагина и результат тестов, переносит пакеты в черновик, добавляет инструкцию, полные исходники и файл SHA-256. Перед публикацией сверь список файлов и убедись, что целевой коммит релиза совпадает с коммитом упаковки. Для следующего релиза обнови версию, тег и имена файлов в конфигурации, сценариях и документации.
+
+### Audio review branch
+
+The test kit contains 34 hits in 12 independent round-robin pools. The source recordings are [MuldjordKit](https://github.com/sfzinstruments/DrumGizmo.MuldjordKit) by Lars Muldjord, converted by kinwie, under [CC BY 4.0](../Licences/MuldjordKit.txt). The packed 16-bit stereo PCM data at 48 kHz is checked in. To rebuild the kit, install NumPy, SciPy and FFmpeg, check out the upstream source named in the notice and run `python3 Build/drumkit.py /path/to/DrumGizmo/MuldjordKit/Samples`.
+
+Use `c++ -std=c++17 -O3 Tests/articulation.cpp -o build-out/test-articulation && build-out/test-articulation` to check a quiet harmonic note and high-band friction noise. The test uses synthetic stimuli. No private performance is included.
+
+The A/B player uses this small WebAssembly bridge. Build once per version using the relevant Source directory, Zig 0.14.1 and the same Tests/preview.cpp.
+
+```bash
+zig c++ -target wasm32-wasi -O3 -fno-exceptions -std=c++17 -mexec-model=reactor -Wl,--export=setup -Wl,--export=render -ISource Tests/preview.cpp -o build-out/preview.wasm
+```

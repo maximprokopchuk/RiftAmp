@@ -18,3 +18,4 @@ riftArtBegin:
 riftArtEnd:
 .section .note.GNU-stack,"",@progbits
 #endif
+#include "MetalKit.S"

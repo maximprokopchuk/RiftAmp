@@ -92,7 +92,55 @@ struct Verb {
         l+=wet*(y[0]-y[1]+y[2]); r+=wet*(y[1]+y[2]-y[3]);
     }
 };
+// Level and tone are shaped before the Lead channel clips. A broadband
+// threshold cannot distinguish a quiet fretted note from a louder rub.
+struct LeadInput {
+    Filter rumble,midHP,midLP,edgeHP,weight,bark,fizz;
+    One low,soft,body;
+    float note=0,base=0,edge=0,slow=0,drive=1,texture=1,boost=0;
+    float rise=0,fall=0,average=0,smooth=0,cut=0,top=0,thump=0;
+    void prepare(float sr){
+        auto k=[sr](float sec){return 1.f-std::exp(-1.f/(sec*sr));};
+        rise=k(.0017f);fall=k(.011f);average=k(.048f);smooth=k(.0018f);
+        cut=k(1/(2*pi*175));top=k(1/(2*pi*1520));thump=k(1/(2*pi*162));
+        rumble.design(sr,178,.68f,0,1);
+        midHP.design(sr,300,.82f,0,-1);midLP.design(sr,1550,.70f,0,1);
+        edgeHP.design(sr,2440,.74f,0,-1);
+        weight.design(sr,130,.94f,5.8f);bark.design(sr,394,.86f,-2.5f);
+        fizz.design(sr,3260,1.3f,-1.7f);
+    }
+    void follow(float& value,float sample){
+        float mag=std::abs(sample);
+        value+=(mag-value)*(mag>value?rise:fall);
+    }
+    float shape(float x){
+        follow(base,rumble.tick(x));follow(edge,edgeHP.tick(x));
+        follow(note,midLP.tick(midHP.tick(x)));
+        slow+=average*(note-slow);
+        const float support=note+.000012f;
+        const float scrape=std::clamp((edge/support-.52f)*1.58f,0.f,1.f);
+        const float bottom=std::clamp((base/support-1.45f)*.40f,0.f,1.f);
+        const float softNote=1.f/(1.f+note*72.f);
+        const float attack=std::clamp((note-slow)/(slow+.011f),0.f,1.f);
+        const float noise=std::max(scrape,bottom);
+        // Keep a little pick edge on the initial transient, rein in sustained
+        // string friction, and lift quiet notes with energy in the mid band.
+        drive+=smooth*((1.f+.77f*softNote)*(1.f-.78f*noise)-drive);
+        const float finger=softNote*softNote*std::min(1.f,note*700.f)*(1.f-noise);
+        texture+=smooth*((1.f-.82f*noise)*(1.f-.13f*softNote+.66f*finger)-texture);
+        boost+=smooth*(attack-boost);
+        const float tight=x-.31f*low.lp(x,cut);
+        const float rolled=soft.lp(tight,top);
+        return (rolled+(tight-rolled)*(.87f-.66f*scrape))*drive;
+    }
+    float recover(float x){
+        const float bodyBand=body.lp(x,thump);
+        float voiced=fizz.tick(bark.tick(weight.tick(x)));
+        return (voiced*(1.f+.20f*boost)+.68f*boost*bodyBand)*texture;
+    }
+};
 struct Amp {
+    LeadInput lead;
     Halfband up,down;
     One fuzzLP,preHP,bright,dc1,dc2,dc3,trim,roll,bite,block,delHP,delLP;
     Filter stack[5],lo,hi,graphic[9],inputBlock;
@@ -127,9 +175,9 @@ class Engine {
         preGain=lin(v[input]);outputGain=lin(v[output]);
         sens=v[gate]<=-89.99f?0:lin(v[gate]);
         const int model=int(v[channel]);
-        stage=lin((model==0?-5.f:model==1?4.f:11.f)+v[gain]*(model==0?2.45f:2.9f));
+        stage=lin((model==0?-5.f:model==1?4.f:15.4f)+v[gain]*(model==0?2.45f:2.9f));
         volume=.34f*std::pow(v[master]*.16f,1.35f)*(model==0?2.16f:1.f);
-        kPre=coeff(.5f*(model==2?112: model==1?76:40));
+        kPre=coeff(.5f*(model==2?138: model==1?76:40));
         kTrim=coeff(.5f*(820+v[tone]*610));
         kFuzz=coeff(.5f*(750+v[fuzzTone]*570));
         const int cab=int(v[cabType]);
@@ -171,10 +219,13 @@ class Engine {
         float ph=x;
         for(auto& z:a.phaseMem){float y=apCoef*ph+z;z=ph-apCoef*y;ph=y;}
         x=mix(x,ph,v[phaser]*v[phaseMix]*.09f);
+        const bool lead=int(v[channel])==2;
+        if(lead)x=a.lead.shape(x);
         const float e=valves(a,a.up.step(x,0));
         const float o=valves(a,a.up.step(x,1));
         x=.5f*(a.down.step(e,0)+a.prevDown);
         a.prevDown=a.down.step(o,1);
+        if(lead)x=a.lead.recover(x);
         for(auto& b:a.stack)x=b.tick(x);
         x=a.block.hp(x,2*kDC)*volume;
         if(--a.index<0)a.index=length-1;
@@ -215,7 +266,7 @@ public:
         }
         for(auto& a:amp){
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
-            a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
+            a.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
         }
         hall.prepare(sr);
         slow=coeff(4);rel=std::exp(-1.f/(.026f*sr));attack=coeff(480);gateClose=coeff(8);

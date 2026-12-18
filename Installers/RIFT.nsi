@@ -106,6 +106,7 @@ success:
   Delete "${APP}\Licences\GPL-3.txt"
   Delete "${APP}\Licences\HarfBuzz.txt"
   Delete "${APP}\Licences\JPEG.txt"
+  Delete "${APP}\Licences\MuldjordKit.txt"
   Delete "${APP}\Licences\JUCE.md"
   Delete "${APP}\Licences\LLVM.txt"
   Delete "${APP}\Licences\PNG.txt"

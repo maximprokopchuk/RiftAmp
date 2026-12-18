@@ -42,7 +42,7 @@ jobs:
           export PATH="$PWD/../cross/bin:/usr/lib/llvm-18/bin:$PATH"
           clang++ --version
           ld.lld --version
-          c++ -O2 -std=c++17 Tests/drums.cpp -o build-out/drums
+          c++ -O2 -std=c++17 Tests/drums.cpp Build/MetalKit.S -o build-out/drums
           build-out/drums
           c++ -O2 -std=c++17 Tests/engine.cpp -o build-out/engine
           build-out/engine

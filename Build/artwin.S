@@ -5,3 +5,4 @@ riftArtBegin:
 .incbin "Assets/Rift.png"
 .globl riftArtEnd
 riftArtEnd:
+#include "MetalKit.S"
