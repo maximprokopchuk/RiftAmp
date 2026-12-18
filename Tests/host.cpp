@@ -282,6 +282,74 @@ int main(){
     CHECK(fixture.replaceWithText(R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.5]})"));
     CHECK(click("Amp / NAM")&&rack->loadFile(2,fixture));
     CHECK(capture("nam-loader")&&fixture.deleteFile());
+    auto* entry=dynamic_cast<juce::TextButton*>(rack->findChildWithID("browseTones"));
+    auto* browser=rack->findChildWithID("toneView");
+    CHECK(entry&&browser);entry->onClick();CHECK(browser->isVisible());
+    CHECK(capture("tone-signin"));
+    browser->setVisible(false);
+    {
+        auto setup=p.rig.setup();
+        setup.files[2].online=true;
+        CHECK(p.configureRig(setup));
+        juce::MemoryBlock data;
+        p.getStateInformation(data);
+        rift::Processor clean;
+        clean.setStateInformation(data.getData(),int(data.getSize()));
+        CHECK(!clean.rig.setup().nam&&clean.rig.setup().files[2].bytes.isEmpty());
+        setup.files[2].online=false;CHECK(p.configureRig(setup));
+    }
+    {
+        // Inject an offline device flow. These captures show fixture data only.
+        auto fake=[](const rift::t3k::Request& req)->rift::t3k::Reply{
+            auto body=[](juce::String s){return rift::t3k::Reply{200,{s.toRawUTF8(),s.getNumBytesAsUTF8()},{}};};
+            auto tail=req.address.fromFirstOccurrenceOf("/api/v1/",false,false);
+            if(tail=="oauth/device_authorization")return body(R"({"device_code":"test","user_code":"TEST-CODE","interval":5,"expires_in":600})");
+            if(tail=="oauth/token")return body(R"({"access_token":"example"})");
+            if(tail=="user")return body(R"({"username":"demo"})");
+            if(tail.startsWith("tones/"))return body(R"({"data":[
+            {"id":22,"title":"Studio lead / Fixture 01","gear":"amp","format":"nam","user":{"username":"demo_creator"},"license":"Test only","description":"An offline test pack for checking the interface. This is not a real TONE3000 listing."},
+            {"id":23,"title":"Crunch / Fixture 02","gear":"amp-cab","format":"nam","user":{"username":"demo_creator"},"license":"Test only"},
+            {"id":24,"title":"Boost / Fixture 03","gear":"pedal","format":"nam","user":{"username":"demo_creator"},"license":"Test only"},
+            {"id":25,"title":"Clean / Fixture 04","gear":"amp","format":"nam","user":{"username":"demo_creator"},"license":"Test only"}]})");
+            if(tail.startsWith("models?"))return body(R"({"data":[{"name":"Demo linear","size":"test","tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/5"}]})");
+            if(tail=="models/5")return body(R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.7]})");
+            return {};
+        };
+        rift::Processor audition;
+        rift::ToneView demo(audition,rift::t3k::Client(fake));
+        demo.setSize(990,768);demo.open(juce::Colours::orange);
+        auto clickDemo=[&](juce::String id){
+            auto* b=dynamic_cast<juce::Button*>(demo.findChildWithID(id));
+            if(!b||!b->isVisible()||!b->isEnabled())return false;
+            b->onClick();return true;
+        };
+        auto waitUntil=[](auto predicate){
+            for(int i=0;i<100;++i){
+                juce::Thread::sleep(80);juce::Timer::callPendingTimersSynchronously();
+                if(predicate())return true;
+            }
+            return false;
+        };
+        auto shot=[&](juce::String name){
+            auto image=demo.createComponentSnapshot(demo.getLocalBounds());
+            auto file=dir.getChildFile(name+".png");
+            juce::MemoryOutputStream stream;
+            return juce::PNGImageFormat().writeImageToStream(image,stream)&&file.replaceWithData(stream.getData(),stream.getDataSize());
+        };
+        auto* field=dynamic_cast<juce::TextEditor*>(demo.findChildWithID("clientId"));
+        CHECK(field);field->setText("test-public");CHECK(clickDemo("Connect"));
+        CHECK(waitUntil([&]{return demo.findChildWithID("Open activation page")->isVisible();}));
+        CHECK(shot("tone-code"));
+        CHECK(waitUntil([&]{return demo.findChildWithID("pack0")->isVisible();}));
+        CHECK(shot("tone-list")&&clickDemo("pack0"));
+        CHECK(waitUntil([&]{return demo.findChildWithID("Load model")->isEnabled();}));
+        CHECK(shot("tone-details")&&clickDemo("Load model"));
+        CHECK(waitUntil([&]{return audition.rig.setup().nam;}));
+        CHECK(audition.rig.setup().files[2].online);
+        CHECK(clickDemo("Sign out"));
+        CHECK(waitUntil([&]{return !audition.rig.setup().nam;}));
+        std::cout<<"Embedded catalog sign-in, user selection, model application and sign-out OK\n";
+    }
     auto makeWave=[&](int at,const char* name,int value){
         juce::MemoryOutputStream w;
         w.write("RIFF",4);w.writeInt(36+1024);w.write("WAVEfmt ",8);w.writeInt(16);

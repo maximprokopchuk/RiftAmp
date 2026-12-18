@@ -282,7 +282,9 @@ class ChainView final : public juce::Component, private juce::Timer {
         ring.addCentredArc(power.x,power.y,7.3f,7.3f,0,.62f,5.663185f,true);
         ring.startNewSubPath(power.x,power.y-9);ring.lineTo(power.x,power.y);
         stroke(g,ring,2.1f);
-        icon(g,id,{b.getCentreX(),b.getY()+43},fg);
+        if(id==6&&originMark.isValid())
+            g.drawImageWithin(originMark,int(b.getCentreX())-37,int(b.getY())+30,74,26,juce::RectanglePlacement::centred);
+        else icon(g,id,{b.getCentreX(),b.getY()+43},fg);
         label(g,{b.getX()+4,b.getY()+68,b.getWidth()-8,32},names[id],21,
               current||lit||over?c.ink:c.muted);
     }
@@ -330,6 +332,7 @@ class ChainView final : public juce::Component, private juce::Timer {
     }
 public:
     std::function<Order()> readOrder;
+    juce::Image originMark;
     std::function<void(int,int)> moveBlock;
     std::function<bool(int)> active;
     std::function<void(int)> toggle,edit;
