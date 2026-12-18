@@ -268,6 +268,40 @@ int main(){
     };
     CHECK(rack&&flow&&!p.route().advanced&&!click("Edit chain"));
     juce::MemoryBlock initial;p.getStateInformation(initial);
+    CHECK(click("Amp / NAM"));
+    auto headButton=[&](int i){
+        return dynamic_cast<juce::TextButton*>(rack->findChildWithID("head"+juce::String(i)));
+    };
+    for(int i=0;i<rift::headCount;++i){
+        auto* button=headButton(i);
+        CHECK(button&&button->isVisible()&&button->isEnabled());
+        button->onClick();
+        CHECK(button->getToggleState()&&p.ampModel->getIndex()==i);
+        juce::MemoryBlock saved;p.getStateInformation(saved);
+        p.setCurrentProgram(0);
+        CHECK(p.ampModel->getIndex()==0);
+        p.setStateInformation(saved.getData(),int(saved.getSize()));
+        CHECK(p.ampModel->getIndex()==i);
+    }
+    for(int style=0;style<3;++style){
+        view.setStyle(style);
+        for(int width:{720,990,1536}){
+            view.setSize(width,juce::roundToInt(width*1192./1536.));
+            rack->open(0);
+            for(int i=0;i<rift::headCount;++i)
+                CHECK(rack->getLocalBounds().contains(headButton(i)->getBounds()));
+            if(style==0&&width==990)CHECK(capture("amp-models"));
+        }
+    }
+    view.setSize(990,768);view.setStyle(0);
+    // A real 0.14 session ends after the IR and NAM payloads.
+    p.setStateInformation(initial.getData(),int(initial.getSize())-8);
+    rack->refresh();
+    CHECK(p.ampModel->getIndex()==0&&headButton(0)->getToggleState());
+    *p.ampModel=3;
+    rack->refresh();CHECK(headButton(3)->getToggleState());
+    rack->setVisible(false);
+    std::cout<<"Five native amps, UI selection, state, old projects and program changes OK\n";
     CHECK(click("Advanced")&&flow->isVisible());
     CHECK(capture("chain-editor"));
     flow->moveBlock(3,8);flow->toggle(rift::Route::Gate);
@@ -281,6 +315,7 @@ int main(){
     // Minimal linear capture. No artist model or external paths in the fixture.
     CHECK(fixture.replaceWithText(R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.5]})"));
     CHECK(click("Amp / NAM")&&rack->loadFile(2,fixture));
+    CHECK(!headButton(3)->isEnabled()&&!headButton(3)->getToggleState());
     CHECK(capture("nam-loader")&&fixture.deleteFile());
     auto* entry=dynamic_cast<juce::TextButton*>(rack->findChildWithID("browseTones"));
     auto* browser=rack->findChildWithID("toneView");
@@ -372,6 +407,7 @@ int main(){
     {
         // A 0.13 state has three Lead controls before the appearance and rig.
         auto old=custom;
+        old.setSize(old.getSize()-8);
         old.removeSection(skinOffset-4,4);
         auto* raw=static_cast<unsigned char*>(old.getData());
         raw[skinOffset-20]=3;
@@ -383,6 +419,7 @@ int main(){
     rift::Processor restored;
     restored.setStateInformation(custom.getData(),int(custom.getSize()));
     restored.prepareToPlay(48000,512);
+    CHECK(restored.ampModel->getIndex()==3);
     CHECK(restored.rig.status().shift==-24&&restored.route().pack()==p.route().pack());
     CHECK(restored.lowTune->get()&&restored.liveQuality->getIndex()==0&&restored.bounceQuality->getIndex()==2);
     CHECK(std::abs(restored.cabBlend->get()-37.f)<.01f);
@@ -408,7 +445,11 @@ int main(){
     restored.setStateInformation(initial.getData(),skinOffset+8);
     CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual&&!restored.route().advanced);
     CHECK(restored.liveQuality->getIndex()==1&&!restored.lowTune->get());
+    // Losing the trailer must not throw away a complete rig. Truncating
+    // the actual capture must still invalidate the rig.
     restored.setStateInformation(custom.getData(),int(custom.getSize()-1));
+    CHECK(restored.ampModel->getIndex()==0&&restored.rig.setup().nam&&restored.rig.setup().dual);
+    restored.setStateInformation(custom.getData(),int(custom.getSize()-9));
     CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual);
     p.setStateInformation(initial.getData(),int(initial.getSize()));
     rack->setVisible(false);

@@ -17,6 +17,7 @@ public:
     AudioParameterFloat* cabBlend=nullptr;
     AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
     AudioParameterBool* lowTune=nullptr;
+    AudioParameterChoice* ampModel=nullptr;
     std::atomic<std::uint64_t> flow{Route{}.pack()};
     Route route()const noexcept{return Route::unpack(flow.load());}
     void syncLatency(){
@@ -111,6 +112,8 @@ public:
         addParameter(bounceQuality=new AudioParameterChoice(ParameterID("offlineQuality",5),"Offline quality",choices,1));
         addParameter(lowTune=new AudioParameterBool(ParameterID("lowTune",5),"Low Tune",false));
         addParameter(pars[impact]);
+        addParameter(ampModel=new AudioParameterChoice(ParameterID("ampModel",7),"Amp model",
+            StringArray(headNames,headCount),0));
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -131,6 +134,11 @@ public:
         if(!isPositiveAndBelow(p,numPresets))return;
         program=p;
         auto settings=preset(p);
+        if(send){
+            ampModel->beginChangeGesture();
+            ampModel->setValueNotifyingHost(0.f);
+            ampModel->endChangeGesture();
+        }else static_cast<RangedAudioParameter*>(ampModel)->setValue(0.f);
         for(int i=0;i<rift::count;i++){
             if(i==power)continue;
             if(send)pars[i]->beginChangeGesture();
@@ -154,6 +162,7 @@ public:
         tuner.push(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
         Values v;
         for(int i=0;i<rift::count;++i)v[i]=read(i);
+        engine.setHead(ampModel->getIndex());
         engine.setQuality(1<<(isNonRealtime()?bounceQuality:liveQuality)->getIndex());
         engine.setLowTune(lowTune->get());
         engine.setRoute(route(),rig.acquire(),cabBlend->get()*.01f);
@@ -183,6 +192,9 @@ public:
         stream.writeInt(liveQuality->getIndex());stream.writeInt(bounceQuality->getIndex());
         stream.writeBool(lowTune->get());
         rig.write(stream);
+        // Keep all 0.14 offsets intact, including the variable-size rig.
+        stream.writeInt(0x48454144);
+        stream.writeInt(ampModel->getIndex());
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -225,6 +237,9 @@ public:
         }
         *lowTune=extraRig&&stream.readBool();
         rig.restore(extraRig?&stream:nullptr);syncLatency();
+        const bool hasHead=extraRig&&stream.getNumBytesRemaining()==8&&stream.readInt()==0x48454144;
+        const int index=hasHead?stream.readInt():0;
+        *ampModel=isPositiveAndBelow(index,headCount)?index:0;
         program=idx;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

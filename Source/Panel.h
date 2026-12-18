@@ -34,20 +34,22 @@ class Panel final: public AudioProcessorEditor,private Timer {
     RigView settings{proc};
     ChainView chain;
     TextButton simple{"Simple"},advanced{"Advanced"},routing{"Edit chain"},model{"Amp / NAM"},cabsButton{"Cab / IR"},quality{"Quality & pitch"};
-    int statusRevision=-1;
+    int statusRevision=-1,shownHead=-1;
     void updateRigBar(){
         const auto r=proc.route();
         simple.setToggleState(!r.advanced,dontSendNotification);
         advanced.setToggleState(r.advanced,dontSendNotification);
         routing.setEnabled(r.advanced);
         if(!r.advanced&&chain.isVisible())chain.setVisible(false);
-        if(statusRevision!=proc.rig.revision.load()){
+        if(statusRevision!=proc.rig.revision.load()||shownHead!=proc.ampModel->getIndex()){
+            shownHead=proc.ampModel->getIndex();
             statusRevision=proc.rig.revision.load();
             const auto s=proc.rig.setup();
             const bool failed=proc.rig.status().error.isNotEmpty();
             chain.originMark=s.nam&&s.files[2].online?toneLogo(true):Image{};
             chain.repaint();
-            model.setButtonText(s.nam&&s.files[2].online?"TONE3000":s.nam?(failed?"Check NAM":"NAM active"):"Amp / NAM");
+            model.setButtonText(s.nam&&s.files[2].online?"TONE3000":s.nam?(failed?"Check NAM":"NAM active"):
+                                shownHead?headNames[shownHead]:"Amp / NAM");
             cabsButton.setButtonText(s.dual?(failed?"Check IR":"Dual cab / IR"):"Cab / IR");
         }
         settings.refresh();
