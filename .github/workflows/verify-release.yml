@@ -1,0 +1,29 @@
+name: Download and verify published RIFT packages
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check README download links and verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.9.0-beta.1
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+          jq -e '(.draft == false) and (.assets | length == 10)' release.json
+          grep -oE 'https://github.com/[^) ]+/releases/download/[^) ]+' README.md | while read -r url; do
+            jq -e --arg url "$url" '.assets[] | select(.browser_download_url == $url and .state == "uploaded") | .name' release.json
+          done
+          gh release download "$TAG" --dir downloads
+          cd downloads
+          sha256sum --strict -c SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" = 9
+          test "$(head -c 4 RIFT-0.9.0-macOS.pkg)" = xar!
+          test "$(head -c 2 RIFT-0.9.0-Windows-x64.exe)" = MZ
