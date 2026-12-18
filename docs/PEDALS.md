@@ -1,0 +1,51 @@
+# Pedalboard
+
+Choose **PRE** or **POST** below the library, then click any of the 13 pedals to add it. The list reads from top to bottom. PRE receives the guitar before the main RIFT processing. POST receives the completed rig, including its cabinet and any built-in effects. The main rig keeps its own internal routing. The practice drums sit outside the pedalboard.
+
+A board holds **12 instances total**. Use **Duplicate** to copy a sound with independent controls. Drag a row above or below the main rig to change the order. The **Earlier**, **Later** and **Move to PRE/POST** buttons work too. Click a row to edit it, drag a knob vertically and double-click to reset that knob. Click a row LED or the metal footswitch to bypass one pedal. Closing the board leaves the effects running.
+
+With the board focused, Space toggles the selected effect, Up and Down move it within its section, Delete removes it and Escape closes the panel. During a drag, Escape cancels the move.
+
+## Starting points
+
+- **Tight rhythm** — put Razor in PRE. Start at Drive 12%, Attack 55%, Level +3 dB. Reduce the built-in boost if the pick gets harsh. Add Latch before Razor only if needed. Lower its threshold until quiet taps open it reliably.
+- **Singing lead** — use Press before Amber. Set the compressor to 3:1 with a 16 ms attack. Put Spool at 340 ms, 26% Feedback and 18% Mix in POST, followed by Alloy at 14% Mix.
+- **Wide ambient** — add Twin in PRE at +7 and −5 semitones. Start with Blend 25%. Put Halo in POST with Glow 35% and Mix 24%. Reduce the rig's own reverb when stacking tails.
+
+## Circuits
+
+| Pedal | Controls and behavior |
+|---|---|
+| Moss | A soft, mid-focused drive with a parallel clean component. Tone shapes the upper roll-off. |
+| Amber | A fuller, asymmetric drive that emphasizes even harmonics. Start with a low Drive setting. |
+| Razor | A tighter drive with a bass cut before clipping. Attack moves the cut from 95 to 405 Hz. |
+| Latch | A stereo-linked gate with separate open and close thresholds. Hold waits before Release begins. Range sets maximum attenuation. |
+| Press | A linked compressor with Threshold, Ratio, Attack and Makeup. Release is about 110 ms. |
+| Vault | A linked sample-peak limiter with Input, Ceiling, Release and Warmth. It uses no lookahead. |
+| Lift | Whammy sweep up or down one octave. Interval sets the full travel, Sweep scales it and Glide controls the time response. A host expression value can scale all Lift instances together. |
+| Twin | Two independent fixed semitone intervals. Balance travels from voice A to B. Blend mixes both with the guitar. It does not infer a key. |
+| Atlas | Independent lower and upper octaves, filtered together with Tone. Dry controls the original note. |
+| Halo | A modulated reverb with octave-up feedback. Glow controls how much signal enters the pitched path. |
+| Canyon | A hall with eight long, damped feedback paths. Pre-delay separates pick attack from the first reflections. |
+| Alloy | A brighter plate with shorter paths, stronger diffusion and less pitch modulation than Canyon. |
+| Spool | Stereo tape echoes from 35 to 800 ms. Age adds saturation, darker repeats, wow and flutter. Time changes bend the repeats. |
+
+The three drives oversample the nonlinear stage at 2× and include output Level and Blend controls. Each active POST chain has an output guard that starts at 0.94 linear amplitude. It protects sample peaks before drums. Inter-sample peaks and the final drum mix can still exceed that level.
+
+## Sessions and limits
+
+New boards start empty. Session state stores the order, bypass switches and four controls for each slot. Audio in the delay lines is transient. Bypassing, deleting or moving an effect between PRE and POST clears that effect's tail. These are immediate edits and can click during sustained notes. The pitch effects work best with one note at a time and introduce their own shifting delay. Complex chords and sharp attacks can produce modulation.
+
+## Regression tests
+
+From the repository root, run the generated-signal suite with a C++17 compiler.
+
+```sh
+mkdir -p build-out
+c++ -O3 -std=c++17 -pthread Tests/pedals.cpp -o build-out/pedals
+./build-out/pedals
+```
+
+The suite checks the three clipping responses, linked dynamics, fixed intervals, tape timing, reverb tails, order, state validation, bypass identity, mono-to-stereo routing through the complete engine, host block sizes and concurrent changes. It traps ordinary C++ allocations on the test audio thread. With a 110 Hz sine, the default Lift produced a 220 Hz line. Twin added lines at 164.81 and 82.41 Hz and Atlas added 55 Hz.
+
+`Tests/pedal_view.cpp` uses JUCE to exercise the editor at 720, 990 and 1536 pixels wide, validate a state round trip and render every pedal. The tests use generated input and do not assess feel on a physical guitar.
