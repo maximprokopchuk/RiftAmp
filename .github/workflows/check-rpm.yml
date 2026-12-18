@@ -26,9 +26,12 @@ jobs:
           docker run --rm -v "$PWD/packages:/packages:ro" fedora:43 bash -euxc '
             dnf -y install /packages/*.rpm python3 diffutils
             rpm -V rift-vst3
+            cmp /usr/bin/rift /packages/RIFT/rift
+            /usr/bin/rift --self-test
             so=/usr/lib/vst3/RIFT.vst3/Contents/x86_64-linux/RIFT.so
             cmp "$so" /packages/RIFT/RIFT.vst3/Contents/x86_64-linux/RIFT.so
             python3 -c "import ctypes, sys; print(ctypes.CDLL(sys.argv[1]).GetPluginFactory)" "$so"
             rpm -e rift-vst3
             test ! -f "$so"
+            test ! -f /usr/bin/rift
           '
