@@ -1,8 +1,8 @@
-# RIFT 0.12 · Preview gallery
+# RIFT 0.12 · Interface gallery
 
 [English guide](../README.md) · [Руководство на русском](../README.ru.md)
 
-These are screenshots of the plug-in editor in the development branch. The current 0.11 installer does not include these changes. CI packages still use 0.11 identifiers and will replace an existing installation.
+Screenshots of the 0.12 plug-in editor on Linux. New instances start with the Original layout in Lava. Click any screenshot for a larger view.
 
 ## Layouts
 
@@ -63,5 +63,6 @@ Select **AMP → LEAD → RESPONSE**. All three controls default to 5.0 to prese
 | Standalone buffer selection and device latency estimate | [#5](https://github.com/maximprokopchuk/RiftAmp/issues/5) | [#11](https://github.com/maximprokopchuk/RiftAmp/pull/11) |
 | Tuner | [#6](https://github.com/maximprokopchuk/RiftAmp/issues/6) | [#12](https://github.com/maximprokopchuk/RiftAmp/pull/12) |
 | Themes | [#7](https://github.com/maximprokopchuk/RiftAmp/issues/7) | [#13](https://github.com/maximprokopchuk/RiftAmp/pull/13) |
+| Studio and Vector layouts | [#15](https://github.com/maximprokopchuk/RiftAmp/issues/15) | [#16](https://github.com/maximprokopchuk/RiftAmp/pull/16) |
 
-The Lead reviews build on the calibration branch in order. The integrated branch includes their changes and resolves the shared header and session layout. The standalone latency estimate uses the driver's reports. It does not measure a round trip or diagnose timing differences between recorded tracks.
+The standalone latency estimate uses the driver's reports. It does not measure a round trip or diagnose timing differences between recorded tracks.

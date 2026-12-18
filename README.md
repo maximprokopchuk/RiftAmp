@@ -2,16 +2,26 @@
 
 **English** · [Русский](README.ru.md)
 
-> **[0.12 preview gallery](docs/PREVIEW.md)** · These features are in development. The installers below contain 0.11.
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-RIFT 0.11.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
+RIFT 0.12.0 Beta 1 lets you play through an amp on your desktop and use the same sounds in a DAW. One installer includes the app and plug-ins. Both have three amp channels, three cabinets, four pedals, a nine-band EQ, stereo effects, twelve drum grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
-## Input calibration · 0.12 preview
+## What’s new in 0.12
+
+- **[Three layouts and four colours](docs/PREVIEW.md#layouts)**. Use the three stripes next to the preset to choose Original, Studio or Vector. Select the colour separately. New sessions start with Original and Lava.
+- **CAL** measures the input level over ten seconds. **TUNE** reads pitch before transposition and effects.
+- **AMP → LEAD → RESPONSE** gives you separate control over palm mutes, softer notes and string friction.
+- **Audio Settings → Low latency** helps select a smaller supported buffer in standalone. In the plug-in, choose a buffer in your DAW.
+
+| Studio · moving peak meters | Vector · faders |
+|---|---|
+| ![Studio](docs/screens/preview/Studio-Lava-1.png) | ![Vector](docs/screens/preview/Vector-Glacier-1.png) |
+
+## Input calibration
 
 **CAL** in the top bar measures the signal entering RIFT. In standalone, enable **Monitor** first. In a DAW, monitor your guitar or play a dry recording with RIFT first in the effects chain.
 
@@ -21,7 +31,7 @@ RIFT 0.11.0 Beta 1 lets you play through an amp on your desktop and use the same
 
 RIFT measures the louder channel in 20 ms windows and uses the 90th percentile of active RMS levels. It targets −24 dBFS with a trim range of −12 to +9 dB and limits boosts using the observed peak. Manual Input gain is separate. If the input clips, lower the interface gain and retry. The measurement requires at least 1.5 s of signal above −54 dBFS. RIFT keeps only level statistics during the scan.
 
-## Lead response · 0.12 preview
+## Lead response
 
 Choose **Amp → Lead → Response**. Each control runs from 0 to 10. The midpoint 5.0 preserves the original 0.11 response.
 
@@ -29,37 +39,36 @@ Choose **Amp → Lead → Response**. Each control runs from 0 to 10. The midpoi
 - **Sensitivity** — Lift quiet notes for tapping and legato without changing the gate.
 - **String Noise** — Reduce string rub. Set to 0 to turn suppression off.
 
-## What changed in 0.11
+For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7.5 and String Noise 7. Double-click any of these controls to reset it.
 
-- Start with **01 Tectonic Rhythm**. The Lead channel tightens the low end before distortion, brings out quiet notes and reduces string rub. The gate, Clean and Crunch channels are unchanged.
-- Try **Double Kick** for the ride bell and **Breakdown** for China accents. The drum machine now uses a sampled acoustic kit.
+![Lead response](docs/screens/preview/response.png)
 
-**Updating an existing project?** Bounce any parts that need the exact previous Lead or drum sound before installing. The update replaces the previous RIFT plug-ins. The [0.10 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.10.0-beta.1) remains available.
+**Upgrading from 0.11** preserves the previous response at 0 dB calibration and 5/5/5. The installer replaces the previous version. The [0.11 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1) remains available for rollback. For projects from 0.10 or earlier, bounce critical Lead and drum parts first because 0.11 changed their sound.
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.12.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/RIFT-0.11.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/RIFT-0.12.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.11.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.12.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.11.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.11.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.11.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.12.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.12.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.12.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
@@ -122,7 +131,7 @@ This screenshot was taken without an attached interface. Use **Rescan** if you c
 
 RIFT saves settings when you quit. Monitoring starts off and turns off when you switch devices to reduce feedback risk. In plug-in mode, use your DAW's audio and monitoring settings.
 
-### Low latency · 0.12 preview
+### Low latency
 
 On first use the app requests 128 samples when supported. Saved settings take priority. In **Audio Settings**, select **Low latency** to try a smaller supported buffer. Enable monitoring again after changing settings. If you hear clicks, raise the buffer one step.
 
@@ -155,7 +164,7 @@ Patterns loop over two bars of 4/4. RIFT plays 34 stereo samples from Lars Muldj
 
 **In a DAW**, the sequencer runs at its own tempo and starts manually. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
 
-### Chromatic tuner · 0.12 preview
+### Chromatic tuner
 
 Choose **TUNE** at the top and play one string, muting the rest. Enable Monitor in standalone. The tuner reads the dry input before pitch shifting and effects, uses A4 = 440 Hz and turns green within ±3 cents. Monitoring stays audible. Select **Close** or press Esc to exit.
 
@@ -189,7 +198,7 @@ Click the preset name to open the list or use the arrows. Save any custom settin
 
 These examples use a synthesized guitar phrase with peak levels matched for comparison. On GitHub, choose **Download raw file** if the MP3 does not play inline.
 
-### Appearance · 0.12 preview
+### Appearance
 
 Click **the three stripes** to the right of the preset. Choose a [layout](docs/PREVIEW.md#layouts) under **Layout**.
 
