@@ -1,66 +1,186 @@
-# RIFT 0.9.0 beta
+# RIFT · гитарный усилитель для DAW
 
-Self-contained stereo guitar effect for Logic Pro and REAPER. Original signal path,
-speaker models, artwork and presets. RIFT does not use or load Neural DSP software,
-its presets or its model weights. See INSTALL-RU.txt for the user guide.
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.9.0-beta.1)** · [Первый звук](#start) · [Пресеты](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
-## Native Universal 2 build
+RIFT обрабатывает гитару в реальном времени и работает с уже записанной чистой дорожкой. Внутри три канала усилителя, три кабинета, четыре педали перед усилителем, девятиполосный эквалайзер и три стереоэффекта. Усилитель открывается с пресетом **01 Tectonic Rhythm**.
 
-Use a Mac with Xcode command line tools, the macOS 14.5 SDK or newer and Python 3.
-Unpack the included JUCE archive into the parent directory of this folder.
-You can also set JUCE_DIR to an existing JUCE 8.0.10 tree.
+![Окно RIFT на вкладке AMP. Чёрная голова усилителя с рисунком лавы, семь ручек и переключатель каналов.](docs/screens/amp.png)
 
-```sh
-tar xzf ../juce-8.0.10.tar.gz -C ..
-bash Build/native-mac.sh
-```
+*Снимки в этом руководстве сделаны из работающего редактора RIFT в тестовом хосте. Рамка окна и меню самой DAW могут выглядеть иначе.*
 
-Install build-native/RIFT.component and verify with
-`auval -v aufx Rft1 RftA`. The VST3 bundle is in build-native/RIFT.vst3.
-The manual GitHub Actions workflow runs the native build and AU validation on
-a macOS runner. It has not been run as part of this cross-build.
+## Установка
 
-## Reproducing the Linux cross-build
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.9.0-beta.1). Архивы Source code нужны для разработки. Закрой DAW перед установкой и обновлением.
 
-The supplied binaries use Clang/LLD 19.1.7, llvm-lipo, an external macOS 14.5
-SDK, Python 3 and apple-codesign 0.29.0 (ad hoc). Set SDKROOT and JUCE_DIR.
-Place rcodesign under ../tools, and put LLVM tools on PATH. From this folder run
+| Система | Файл | Что установится |
+|---|---|---|
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.9.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.9.0-beta.1/RIFT-0.9.0-macOS.pkg) | AU для Logic Pro и VST3 для совместимых DAW |
+| Windows 10 или 11, x64 | [RIFT-0.9.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.9.0-beta.1/RIFT-0.9.0-Windows-x64.exe) | VST3 для всех пользователей |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.9.0-beta.1/RIFT-0.9.0-Linux-amd64.deb) | Системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.9.0-beta.1/RIFT-0.9.0-Linux-x86_64.rpm) | Системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.9.0-beta.1/RIFT-0.9.0-Linux-x86_64.tar.gz) | VST3 для текущего пользователя |
 
-```sh
-bash Build/modules.sh
-for a in x86_64 arm64; do bash Build/compile.sh "$a" Rift; done
-bash Build/link.sh
-python3 Tests/verify.py build-out/RIFT.component build-out/RIFT.vst3
-```
+> **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
-Use a fresh build directory after changing compiler flags or JUCE.
-The compiler runtime availability shim in Build/os_version_check.c comes
-from LLVM compiler-rt 19.1.7. Native builds use Apple's compiler runtime.
-The embedded cabinet kernels can be regenerated with Python, SciPy and NumPy
-using `python3 Build/cabinets.py`. The supplied PNG is the UI art source.
-Knob rotations, metering, readouts and controls are drawn at run time.
+### macOS и Logic Pro
 
-## Tests
+1. Дважды щёлкни по `.pkg`. Нажми «Продолжить» → «Установить» и подтверди установку в системном окне.
+2. Запусти Logic Pro и создай **аудиодорожку** для гитары.
+3. В слоте **Audio FX** выбери **Audio Units → Rift Audio → RIFT**. Для одного входа и пространственных эффектов выбери **Mono → Stereo**, если доступно.
+4. Для проверки сыграй несколько нот с пресетом 01 и посмотри на индикаторы L/R.
 
-```sh
-c++ -std=c++17 -O3 Tests/engine.cpp -o test && ./test
-```
+Пакет устанавливает сразу оба формата. Выбирать папку вручную не нужно.
 
-The optional Linux checks use X11 headers, Fontconfig and FreeType. With the JUCE
-tree adjacent to this folder, run `bash Build/linux-test.sh`, then
-`bash Build/vst-test.sh` and `python3 Tests/host_vst3.py` (pedalboard 0.9.26,
-NumPy). The Linux test build is separate from the Mac release. Screen captures
-are drawn by the editor running under the test host.
+- AU находится в `/Library/Audio/Plug-Ins/Components/RIFT.component`.
+- VST3 находится в `/Library/Audio/Plug-Ins/VST3/RIFT.vst3`.
 
-The independent Mach-O verifier checks exported factories, architectures,
-minimum target, Info.plist, resource seal and all SHA-256 code pages. The
-ad hoc signatures carry no certificate. rcodesign verify 0.29.0 reports an empty
-CMS field for these signatures. No Apple trust, Gatekeeper or auval validation
-was performed in Linux.
+Если раньше устанавливал RIFT вручную, проверь одноимённые пользовательские папки в `~/Library/Audio/Plug-Ins/`. Вынеси старую копию RIFT за пределы папок сканирования, чтобы не было двух экземпляров одного формата. Для ручной установки доступны отдельные ZIP в релизе.
 
-## Licence
+### Windows и REAPER
 
-RIFT is released under GNU AGPL version 3. JUCE 8.0.10 is used under AGPLv3,
-and the embedded VST3 SDK under GPLv3. See LICENSE, Licences and the bundled JUCE
-source archive for notices and full dependency sources. JUCE source archive SHA-256
-is a84149d99dbb7ac04c0fc9a87ef0e61155416d6e13e09ae34bc7e829e1f650fd.
+1. Запусти `.exe` и подтверди системный запрос прав администратора.
+2. Нажми **Установить** и дождись завершения. Плагин попадёт в `C:\Program Files\Common Files\VST3\RIFT.vst3`.
+3. В REAPER создай дорожку, нажми **FX** и найди `RIFT` в списке **VST3**. Выбери эффект **Rift Audio**.
+4. Если он не появился, открой **Options → Preferences → Plug-ins → VST → Re-scan**.
+
+### Где искать в других DAW
+
+| DAW | Где открыть RIFT |
+|---|---|
+| REAPER на Mac | FX → VST3 или AU → поиск RIFT |
+| Ableton Live | Settings → Plug-ins → Use VST3 Plug-In System Folders, затем Browser → Plug-ins |
+| FL Studio | Options → Manage plugins → Find installed plugins, затем слот эффекта микшера |
+| Cubase | Studio → VST Plug-in Manager, затем Inserts на аудиодорожке |
+| Studio One | Browser → Effects → поиск RIFT |
+| GarageBand на Mac | Smart Controls → Plug-ins → Audio Units → Rift Audio |
+
+Это ориентиры для поиска в хостах, поддерживающих соответствующий формат. Для Pro Tools без сторонних обёрток требуется AAX. В этом выпуске нет AAX, VST2, 32-битных версий и мобильных форматов.
+
+### Linux
+
+Открой DEB или RPM в менеджере пакетов и нажми **Установить**. Плагин появится в `/usr/lib/vst3/RIFT.vst3`. Если DAW не сканирует этот каталог, добавь `/usr/lib/vst3` в настройки VST3. Для графического интерфейса нужны X11 или XWayland, Fontconfig и FreeType. Сборка рассчитана на x86_64 с glibc 2.31 или новее.
+
+Для установки без прав администратора распакуй TAR.GZ, открой терминал в распакованной папке `RIFT` и выполни `sh install.sh`. Установщик положит плагин в `~/.vst3/RIFT.vst3`. Если в системе уже есть копия, скрипт остановится и сохранит её.
+
+<a id="start"></a>
+## Первый звук и запись
+
+1. Подключи гитару к инструментальному входу **Hi-Z**. Уменьши громкость в наушниках или мониторах.
+2. Выбери аудиоинтерфейс в DAW. В Windows используй его драйвер ASIO, если он доступен. Для старта попробуй 48 кГц и буфер 128 сэмплов.
+3. Выбери на дорожке тот же **монофонический вход**, к которому подключена гитара. Включи мониторинг. В Logic это кнопка **I**, в REAPER включи запись дорожки и **Record Monitoring**.
+4. Сыграй самую громкую часть риффа. До обработки выставь вход на интерфейсе так, чтобы пики были примерно от −12 до −6 dBFS.
+5. Поставь RIFT в слот эффекта и выбери **01 Tectonic Rhythm**. Регулятором **Output** выровняй громкость с остальными дорожками.
+
+**Для записи с возможностью поменять звук позже** записывай обычный вход дорожки, а RIFT оставь в эффектах. В REAPER выбери *Record: input*, в Logic используй стандартную запись аудио без предварительного рендера. Чтобы получить готовый звук, выполни Bounce или Render с включённым плагином.
+
+<a id="presets"></a>
+## Восемь заводских пресетов
+
+Нажми на название пресета сверху, чтобы открыть меню. Стрелки переключают варианты по порядку. Перед сменой пресета сохрани свои настройки средствами DAW.
+
+| № | Название | Канал | Для чего попробовать |
+|---|---|---|---|
+| 01 | Tectonic Rhythm | Lead | Плотные риффы с глушением ладонью, овердрайв перед усилителем |
+| 02 | Tidal Force | Lead | Более глубокий низ и немного меньше середины, кабинет 4×12 Vintage |
+| 03 | Obsidian Lead | Lead | Соло с выраженной серединой, эхо и реверберацией |
+| 04 | Glass Shoals | Clean | Чистые переборы, открытый 2×12, хорус и реверберация |
+| 05 | Ash & Iron | Crunch | Аккорды и динамичная атака без педали Overdrive |
+| 06 | Low Tide | Lead | Понижение на два полутона для тяжёлых риффов |
+| 07 | Orbital Fuzz | Crunch | Фузз с нижней октавой и медленным фейзером |
+| 08 | Polar Lights | Clean | Длинные атмосферные партии с хорусом, задержкой и реверберацией |
+
+**Послушать одну партию** · [Сухой сигнал](docs/audio/dry.mp3) · [Tectonic Rhythm](docs/audio/rhythm.mp3) · [Obsidian Lead](docs/audio/lead.mp3) · [Glass Shoals](docs/audio/clean.mp3)
+
+В примерах использована синтезированная гитарная партия. Для сравнения выровнены пиковые уровни. При открытии MP3 на GitHub может потребоваться нажать **Download raw file**.
+
+<a id="controls"></a>
+## Управление
+
+Тяни ручку вверх или вниз. Удерживай **Shift** для точной регулировки. Работает и колесо мыши. Двойной щелчок или правая кнопка возвращает значение из стартового пресета. Кнопка питания справа сверху включает обход всего эффекта.
+
+| Регулятор | Диапазон | Что меняет |
+|---|---|---|
+| Input | −24…+24 дБ | Уровень до перегруза и гейта |
+| Gate | −90…−20 дБ | Порог подавления шума. Крайнее левое положение выключает гейт |
+| Transpose | −12…+12 полутонов | Высоту звучания. В позиции 0 сигнал идёт без транспонирования |
+| Output | −36…+12 дБ | Выходной уровень после всех эффектов |
+
+Сигнал проходит от входа через гейт и транспонирование, затем **Pedals → Amp → Cab → EQ → FX** и выходит через **Output**. Состояние параметров сохраняется вместе с проектом.
+
+### 1. Pedals — педали перед усилителем
+
+![Четыре педали RIFT. Включён Overdrive, под каждой педалью видна кнопка включения.](docs/screens/pedals.png)
+
+Нажми круглую кнопку под педалью. Оранжевый индикатор показывает, что эффект включён.
+
+- **Octave** добавляет нижнюю октаву. Blend задаёт её долю. Начни с 2–3 на одиночных нотах.
+- **Fuzz** даёт плотный шероховатый перегруз. Gain управляет насыщением, Tone — яркостью.
+- **Overdrive** помогает подчеркнуть атаку. Начни с Drive 1,3, Tone 5 и Level 7,5. Если атака слишком резкая, снизь Tone.
+- **Phaser** создаёт движение в тембре. Rate задаёт скорость, Mix — долю обработанного сигнала.
+
+### 2. Amp — усилитель
+
+На [главном экране](docs/screens/amp.png) переключай **Clean**, **Crunch** и **Lead** под усилителем. Смена канала сохраняет текущие положения ручек.
+
+| Ручка | Что слушать при настройке |
+|---|---|
+| Gain | Плотность перегруза. Если ноты в аккорде сливаются, немного убавь |
+| Bass | Основной низ гитары |
+| Mid | Насколько хорошо гитара слышна на фоне баса и барабанов |
+| Treble | Яркость и щелчок медиатора |
+| Presence | Резкость верхней середины и читаемость атаки |
+| Depth | Глубину и резонанс нижних частот |
+| Master | Насыщение и уровень выходной ступени усилителя. После настройки выровняй Output |
+
+### 3. Cab — кабинет и микрофоны
+
+![Кабинет 4×12 Modern и настройки Ribbon Blend, Room, Low Cut и High Cut.](docs/screens/cab.png)
+
+Стрелки под кабинетом выбирают **4×12 Modern**, **4×12 Vintage** или **2×12 Open**. Положение Ribbon Blend ближе к нулю даёт более яркий звук, ближе к десяти — более мягкий. Room добавляет ранние отражения.
+
+**Low Cut** срезает низ в диапазоне 30–220 Гц, **High Cut** ограничивает верх в диапазоне 2,5–14 кГц. Для первой пробы оставь 72 Гц и 8,5 кГц. Если используешь внешний загрузчик кабинетных импульсов, выключи **Cabinet** и поставь загрузчик после RIFT.
+
+### 4. EQ — графический эквалайзер
+
+![Девятиполосный эквалайзер RIFT с настройками ритм-пресета.](docs/screens/eq.png)
+
+Каждая полоса регулируется на ±12 дБ. Нажатие **Graphic EQ** включает или отключает секцию целиком. Для сравнения начни с изменений на 1–2 дБ.
+
+- **65 / 125 Гц** отвечают за низ и удар при глушении струн.
+- **250 / 500 Гц** полезны, если гитара гудит или звучит глухо.
+- **1 / 2 кГц** помогают выделить ноты в плотном миксе.
+- **4 / 8 / 12 кГц** меняют атаку и шипение. При низкой настройке High Cut верхние полосы будут менее заметны.
+
+### 5. FX — эффекты после кабинета и EQ
+
+![Стереоэффекты RIFT. Хорус, задержка и реверберация с независимыми кнопками включения.](docs/screens/fx.png)
+
+- **Chorus** расширяет чистые партии. Rate меняет скорость модуляции, Mix — глубину эффекта.
+- **Delay** задаёт время повторов от 30 до 1200 мс. Feedback регулирует количество повторов. Для восьмых при 120 BPM поставь 250 мс.
+- **Reverb** добавляет пространство. Decay регулирует длительность хвоста от 0,3 до 9 секунд. Чем выше Damp, тем темнее хвост.
+
+Для широкой стереокартины выбери стереовыход дорожки. В моно левая и правая стороны эффекта суммируются.
+
+<a id="help"></a>
+## Если что-то пошло не так
+
+| Симптом | Что проверить |
+|---|---|
+| Logic не видит RIFT | Перезапусти Logic или Mac. В **Settings → Plug-in Manager** выдели RIFT и нажми **Reset & Rescan Selection**. Команда для проверки в Терминале — `auval -v aufx Rft1 RftA` |
+| macOS блокирует установщик | Проверь источник и контрольную сумму. Если система предлагает разрешение для RIFT, открой «Конфиденциальность и безопасность» и подтверди только этот пакет |
+| В Windows плагин не появился | Проверь 64-битную версию хоста и поддержку VST3. Просканируй общую папку VST3 заново |
+| Слышен чистый сигнал вместе с обработанным | Выключи Direct Monitor на интерфейсе, оставив мониторинг дорожки |
+| Ноты резко обрываются | Опусти Gate с −58 до −65 дБ или временно выключи гейт |
+| Гитара запаздывает | Поставь Transpose в 0 и отключи Octave. Попробуй буфер 64–128 сэмплов. При треске увеличь буфер |
+| На аккордах слышны призвуки | Проверь транспонирование и нижнюю октаву по отдельности. Алгоритм может давать артефакты на сложных аккордах |
+| Linux-хост не видит эффект | Проверь каталог VST3, архитектуру хоста и доступ к каталогу при запуске DAW через Flatpak |
+
+**Удаление.** В Windows открой «Установленные приложения» → **RIFT VST3 (x64)**. На Mac закрой DAW и перемести в Корзину два объекта RIFT из путей выше. В Linux удали пакет `rift-vst3` через менеджер пакетов или пользовательскую копию `~/.vst3/RIFT.vst3`. Сохрани проекты и пресеты перед удалением.
+
+## Разработка
+
+- [Сборка, зависимости и тесты](docs/BUILD.md)
+- [Автоматические проверки](https://github.com/maximprokopchuk/RiftAmp/actions)
+- [Сообщить о проблеме](https://github.com/maximprokopchuk/RiftAmp/issues/new) — укажи ОС, модель процессора, DAW, версию RIFT, формат плагина и шаги для воспроизведения.
+
+RIFT — самостоятельная разработка. Звуковая цепочка, кабинетные импульсы и пресеты созданы для этого проекта. Плагин не загружает модели, банки или пресеты Neural DSP. Лицензия проекта — [AGPL-3.0](LICENSE). Уведомления о сторонних компонентах находятся в [Licences](Licences).
