@@ -42,7 +42,7 @@ jobs:
           bash Build/pkg-mac.sh
       - name: Install PKG and run the installed application, AU and VST3
         run: |
-          sudo installer -pkg "$PWD/build-out/app/RIFT-0.10.0-macOS.pkg" -target /
+          sudo installer -pkg "$PWD/build-out/app/RIFT-0.11.0-macOS.pkg" -target /
           codesign --verify --strict /Applications/RIFT.app
           /Applications/RIFT.app/Contents/MacOS/RIFT --self-test
           mkdir -p build-native
@@ -61,7 +61,7 @@ jobs:
           mkdir -p dist
           cp build-out/app/*.pkg build-native/auval.txt dist/
           cd build-out/app
-          zip -qr ../../dist/RIFT-0.10.0-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
+          zip -qr ../../dist/RIFT-0.11.0-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
       - uses: actions/upload-artifact@v4
         with:
           name: RIFT-mac

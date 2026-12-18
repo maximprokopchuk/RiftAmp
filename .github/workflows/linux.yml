@@ -44,6 +44,8 @@ jobs:
           ld.lld --version
           c++ -O2 -std=c++17 Tests/drums.cpp Build/MetalKit.S -o build-out/drums
           build-out/drums
+          c++ -O2 -std=c++17 Tests/articulation.cpp -o build-out/articulation
+          build-out/articulation
           c++ -O2 -std=c++17 Tests/engine.cpp -o build-out/engine
           build-out/engine
           bash Build/app-unix.sh suite
