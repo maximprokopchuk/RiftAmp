@@ -4,11 +4,26 @@
 
 [Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.17.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.18.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-## RIFT 0.17.0 Beta 1
+## RIFT 0.18.0 Beta 1
 
-Start with **Tools**. Arrange two amp paths, build a drum part and switch four guitar sounds on stage. Simple mode stays on by default. The new processing starts off for existing projects.
+Open **EQ** in Simple or Advanced. Click **EQ off** to listen, then try **Example**. The white line shows the combined response of the filters. **Undo** restores your previous settings.
+
+![RIFT EQ with four bands, a hand-drawn high end and live spectra](docs/screens/eq-draw.png)
+
+| Choose | Use it for |
+|---|---|
+| **Graphic** | Adjust nine fixed frequencies in the guitar chain. Select **Master EQ / Draw** to return. |
+| **Parametric → Points** | Place up to 12 bands on the master output. Drag a point for frequency and gain. Scroll over it to set width. |
+| **Dynamic** | Control loud resonances. New points start with a −6 dB range. Use **Threshold** to choose when they react. |
+| **Draw** | Draw up to four independent contours. Return to **Points**, choose **C1–C4** and drag the white handles. |
+
+[Full EQ guide](docs/MASTER_EQ.md) · [Русский](docs/MASTER_EQ.ru.md). The master stage follows the guitar paths and leaves the practice drums alone. It starts off in new sessions. RIFT reads 0.17 sessions and presets. Save a copy before upgrading because older builds cannot restore the new EQ data.
+
+### More controls in Tools
+
+Use **Tools** to arrange two amp paths, build a drum part and switch four guitar sounds on stage.
 
 Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Room.rift) on the same riff. Download the raw files, then use **Tools → Preset library → Import** and select a tone under **My tones**. Drag [the MIDI example](docs/examples/DrumSong.mid) into a drum instrument track at 168 BPM in 4/4.
 
@@ -17,7 +32,7 @@ Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Roo
 | Try it | Start here |
 |---|---|
 | Blend two paths | Open [Signal graph](docs/GRAPH.md) and choose **Go Advanced**. Drag a cable from IN to B, drag blocks to reorder them and bring in the second amp with Blend. |
-| Tighten palm mutes | Enable [Master EQ](docs/MASTER_EQ.md). Try a negative Range on band 2 near 155 Hz. Adjust Threshold until loud hits trigger the cut. Use the analyzer and three-band compressor to check the low end. |
+| Tighten palm mutes | Enable [Master EQ](docs/MASTER_EQ.md). Add a point in Dynamic near 155 Hz and try a negative Range. Adjust Threshold until loud hits trigger the cut. Use the analyzer and three-band compressor to check the low end. |
 | Change the amp response | In [Iron](docs/POWER.md#iron), try 47% Grid drive, 38% Supply drop, 100 ms Recovery and 42% Transformer. Pick and position two [microphones](docs/POWER.md#cabinet), then add early reflections in [Room](docs/POWER.md#room). |
 | Compare captures | Add a folder in [NAM library](docs/NAM-LIBRARY.md), star favorites and compare models using Store A and Store B. Connected TONE3000 packs also support filtering by model name. |
 | Investigate latency | Open [Diagnostics](docs/DIAGNOSTICS.md), reset the counters and play a demanding passage. Check peak processing time against the block duration. Full round-trip latency requires a separate measurement. |
@@ -162,28 +177,28 @@ For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.17.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.18.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.17.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.17.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.17.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.18.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.18.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.18.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 

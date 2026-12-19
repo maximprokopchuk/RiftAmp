@@ -4,11 +4,26 @@
 
 [Цепочка эффектов, свои кабинеты, NAM и качество звука](docs/RIG.ru.md)
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.17.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.18.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
-## RIFT 0.17.0 Beta 1
+## RIFT 0.18.0 Beta 1
 
-Открой **Tools**, чтобы собрать две цепочки усилителей, написать партию барабанов и подготовить четыре звука для сцены. По умолчанию включён режим Simple. При открытии старых проектов новая обработка выключена.
+Открой **EQ** в Simple или Advanced. Нажми **RU** для русского интерфейса эквалайзера. Включи звук кнопкой **EQ выкл.** и нажми **Пример**. Белая линия показывает суммарный отклик фильтров. Кнопка **Назад** вернёт прежние настройки.
+
+![Четыре полосы и нарисованная кривая поверх спектра](docs/screens/eq-draw-ru.png)
+
+| Режим | Как пользоваться |
+|---|---|
+| **Графич.** | Меняй девять фиксированных частот в гитарной цепочке. Для возврата нажми **Master EQ / Draw**. |
+| **Параметр. → Точки** | Добавь до 12 полос на общем выходе гитары. Потяни точку для выбора частоты и усиления. Колесо меняет ширину. |
+| **Динамич.** | Новые точки приглушают громкие выбросы до 6 дБ. Настрой порог по ударам медиатора. |
+| **Рисовать** | Нарисуй до четырёх независимых кривых. Вернись в **Точки**, выбери **К1–К4** и двигай белые маркеры. |
+
+[Руководство по EQ](docs/MASTER_EQ.ru.md). Мастер обрабатывает сумму гитарных веток до подмешивания барабанов. В новых сессиях он выключен. Версия 0.18 читает проекты и пресеты 0.17. Перед обновлением сохрани копию проекта, поскольку предыдущая версия не прочитает новые данные EQ.
+
+### Другие возможности в Tools
+
+Открой **Tools**, чтобы собрать две цепочки усилителей, написать партию барабанов и подготовить четыре звука для сцены.
 
 Сравни [Pulse](docs/examples/Pulse.rift) и [Pulse Room](docs/examples/Pulse%20Room.rift) на одном риффе. Скачай оба файла через **Download raw file**. В RIFT выбери **Tools → Preset library → Import**, затем открой звук в **My tones**. [Пример MIDI](docs/examples/DrumSong.mid) можно перетащить в Logic на дорожку с барабанами. Задай 168 BPM и размер 4/4.
 
@@ -17,7 +32,7 @@
 | Что попробовать | Как начать |
 |---|---|
 | Собрать две цепочки | В [Signal graph](docs/GRAPH.ru.md) включи **Go Advanced**. Протяни кабель от IN к B, перетащи блоки и подмешай вторую ветку через Blend. |
-| Подтянуть низ на палм-мьютах | В [Master EQ](docs/MASTER_EQ.md) включи EQ, выбери вторую полосу и задай отрицательный Range около 155 Гц. Настрой порог на громкие удары. Есть анализатор и трёхполосный компрессор. |
+| Подтянуть низ на палм-мьютах | В [Master EQ](docs/MASTER_EQ.ru.md) включи EQ, выбери Dynamic и поставь точку около 155 Гц. Настрой порог на громкие удары. Есть анализатор и трёхполосный компрессор. |
 | Сменить характер усилителя | В [Iron](docs/POWER.md#iron) попробуй Grid drive 47%, Supply drop 38%, Recovery 100 мс и Transformer 42%. В [Microphones](docs/POWER.md#cabinet) выбери два микрофона и подвигай их. В [Room](docs/POWER.md#room) добавь ранние отражения. |
 | Сравнить NAM | В [NAM library](docs/NAM-LIBRARY.md) добавь папку с моделями. Пометь избранное, сохрани две модели в Store A и Store B. В подключённом TONE3000 можно искать варианты внутри пака. |
 | Проверить задержку | В [Diagnostics](docs/DIAGNOSTICS.ru.md) нажми **Reset stats** и сыграй сложный фрагмент. Сравни пиковую нагрузку и размер блока. Задержку от гитары до наушников нужно измерять отдельно. |
@@ -77,7 +92,7 @@
 
 ---
 
-**RIFT 0.17.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
+**RIFT 0.18.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
 
 RIFT обрабатывает гитару в реальном времени и работает с уже записанной чистой дорожкой. Внутри пять усилителей с тремя каналами у каждого, шесть заводских кабинетов, девятиполосный эквалайзер и стереоэффекты. Усилитель открывается с пресетом **01 Tectonic Rhythm**.
 
@@ -164,28 +179,28 @@ RIFT каждые 20 мс измеряет более громкий из кан
 
 ## Установка
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.17.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.18.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
 
 | Система | Файл | Что установится |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.17.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.17.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-amd64.deb) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.18.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
+| Windows 10 или 11, x64 | [RIFT-0.18.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-amd64.deb) | Приложение и системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
 
 > **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
 <details>
 <summary>Как проверить установщик перед запуском</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
 
 | Система | Команда |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.17.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.17.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.17.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.18.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.18.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.18.0-Linux-*` |
 
 Сравни все 64 символа полученной суммы со строкой своего файла. Регистр букв не важен. Если суммы отличаются, не запускай установщик.
 
