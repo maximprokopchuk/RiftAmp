@@ -66,13 +66,15 @@ jobs:
           done
           c++ -std=c++17 -O3 -pthread Tests/drum_phrase.cpp Build/MetalKit.S -o build-out/drum_phrase
           build-out/drum_phrase
-          for test in pedals power practice parallel onsets; do
+          for test in pedals power practice parallel onsets speed studio master_eq; do
             c++ -std=c++17 -O3 -pthread "Tests/$test.cpp" -o "build-out/$test"
             "build-out/$test"
           done
-          for test in nam chain_view tone host library foot faces power_view parallel_view drum_view pedal_view next; do
-            xvfb-run -a bash Build/app-unix.sh "$test"
-          done
+          # Isolate test objects and X sessions. The release binaries below
+          # are compiled separately with the shipping optimizations.
+          printf '%s\n' nam chain_view tone host library foot faces power_view parallel_view drum_view pedal_view next \
+            diagnostics song scenes graph_view master_eq_view nam_library stage integration | \
+            xargs -P2 -n1 xvfb-run -a bash Build/app-unix.sh
           bash Build/app-unix.sh suite
           bash Build/linux-installer.sh
       - uses: actions/setup-python@v5

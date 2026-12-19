@@ -10,6 +10,7 @@
 #include "ExternalRig.h"
 #include "Library.h"
 #include "Scenes.h"
+#include "MasterEq.h"
 #include "Diagnostics.h"
 #include "SwitchFade.h"
 
@@ -27,6 +28,7 @@ public:
     ParallelRig parallel;
     AudioParameterFloat* pedalExpression=nullptr;
     Library library;
+    MasterEq masterEq;
     Scenes scenes;
     CompareLevels compareLevels;
     bool hasScene(int idx)const{return scenes.read(idx).isObject();}
@@ -61,6 +63,8 @@ public:
         MemoryOutputStream extra;
         pedals.write(extra);parallel.write(extra);
         result.getDynamicObject()->setProperty("rack",extra.getMemoryBlock().toBase64Encoding());
+        MemoryOutputStream eq;masterEq.write(eq);
+        result.getDynamicObject()->setProperty("masterEq",eq.getMemoryBlock().toBase64Encoding());
         if(includeBank)scenes.attach(result);
         return result;
     }
@@ -76,9 +80,20 @@ public:
             MemoryInputStream input(bytes,false);
             if(!PedalRack::readPatch(&input,board)||!ParallelRig::decode(&input,lane)||!input.isExhausted())return false;
         }
+        MasterEqState eq;
+        if(data.hasProperty("masterEq")){
+            MemoryBlock bytes;
+            const auto code=data["masterEq"].toString();
+            if(code.length()>2048||!code.startsWith(String(MasterEq::bytes)+".")||
+               !bytes.fromBase64Encoding(code))return false;
+            MemoryInputStream input(bytes,false);
+            if(!MasterEq::readPatch(&input,eq)||!input.isExhausted())return false;
+        }
         SwitchFade::Edit edit(transitions);
+        masterEq.set(eq);
         pedals.set(board,true);parallel.configure(lane);
         auto* values=data["values"].getDynamicObject();
+        if(!values->hasProperty("micTypeA"))powerStage.studio.reset(true);
         program=int(data["program"]);
         for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p)){
             auto key=par->getParameterID();
@@ -246,6 +261,7 @@ public:
         powerStage.attach(*this);
         addParameter(pedalExpression=new AudioParameterFloat(ParameterID("pedalExpression",8),"Pedal expression",
             NormalisableRange<float>(0,100,.1f),100.f));
+        powerStage.studio.attach(*this);
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -283,7 +299,7 @@ public:
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
     void prepareToPlay(double sr,int)override{
-        engine.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();
+        engine.prepare(sr);masterEq.prepare(sr);compareLevels.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();
         drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;
         cold=true;transitions.prepare(sr);diagnostics.prepare(sr);
     }
@@ -323,6 +339,8 @@ public:
                          getLatencySamples(),routing.advanced);
         rig.release();
         pedals.post(left,right,n);
+        masterEq.process(left,right,n,v[power]>.5f);
+        compareLevels.process(left,right,n,v[power]>.5f);
         // Entering the advanced editor alone need not disturb the signal.
         const bool reordered=routing.advanced&&(routing.skipped||routing.order!=Route::standard);
         transitions.finish(left,right,n,playing.epoch,pedals.topology(),v,reordered?playing.routing:0);
@@ -330,6 +348,7 @@ public:
     void mixDrums(AudioBuffer<float>& audio){
         ScopedNoDenormals noDenormals;
         if(!audio.getNumChannels()||!audio.getNumSamples())return;
+        drums.setHost(getPlayHead());
         drums.mixInto(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
                       audio.getNumSamples(),drumPlay->get()&&read(power)>.5f,beat->getIndex(),bpm->get(),kitVolume->get());
         drumStep.store(drums.position(),std::memory_order_relaxed);
@@ -361,7 +380,7 @@ public:
         stream.writeInt(0x584e5431);
         stream.writeFloat(pedalExpression->get());
         powerStage.write(stream);pedals.write(stream);parallel.write(stream);drums.write(stream);
-        scenes.write(stream);
+        drums.writeSong(stream);powerStage.studio.write(stream);masterEq.write(stream);scenes.write(stream);
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -418,7 +437,8 @@ public:
         const auto expression=ext?stream.readFloat():100.f;
         *pedalExpression=expression>=0.f&&expression<=100.f?expression:100.f;
         powerStage.restore(ext);pedals.restore(ext);parallel.restore(ext);drums.restore(ext);
-        scenes.restore(ext);
+        drums.restoreSong(ext);powerStage.studio.restore(ext);masterEq.restore(ext);scenes.restore(ext);
+        compareLevels.arm(false);
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
     bool hasEditor()const override{return true;}

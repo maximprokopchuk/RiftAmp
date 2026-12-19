@@ -42,19 +42,21 @@ fi
 if [[ "$ext" == cpp ]]; then
   # Isolate distribution curl headers from the pinned sysroot and use the
   # system's libcurl at runtime. No link dependency for offline operation.
-  mkdir -p build-out/includes
+  mkdir -p "build-out/includes/$1"
   headers="$PWD/../cross/curl-headers/usr/include/x86_64-linux-gnu/curl"
   [[ -f "$headers/curl.h" ]] || headers=/usr/include/x86_64-linux-gnu/curl
-  cp -R "$headers" build-out/includes/
-  flags+=(-Ibuild-out/includes)
+  cp -R "$headers" "build-out/includes/$1/"
+  flags+=("-Ibuild-out/includes/$1")
 fi
-clang "${arch[@]}" -c Build/Artwork.S -o build-out/app/Art.o
-if [[ "$1" =~ ^(library|host|tone|chain_view|nam|foot|faces|power_view|parallel_view|drum_view|pedal_view|trained|next)$ ]]; then
-  clang++ "${common[@]}" "${flags[@]}" -O2 -c "Tests/$1.cpp" -o "build-out/app/$1.o"
-  clang++ "${arch[@]}" -fuse-ld=lld -Wl,--gc-sections "$out"/juce_*.o build-out/app/Art.o "build-out/app/$1.o" -o "build-out/app/$1" -l:libpthread.so.0 -l:libdl.so.2 -l:librt.so.1 -l:libfontconfig.so.1 -l:libfreetype.so.6 -l:libX11.so.6 -l:libXext.so.6 -l:libasound.so.2
+
+if [[ "$1" =~ ^(library|host|tone|chain_view|nam|foot|faces|power_view|parallel_view|drum_view|pedal_view|trained|next|diagnostics|song|scenes|graph_view|master_eq_view|nam_library|stage|integration)$ ]]; then
+  clang "${arch[@]}" -c Build/Artwork.S -o "build-out/app/$1-Art.o"
+  clang++ "${common[@]}" "${flags[@]}" -O0 -c "Tests/$1.cpp" -o "build-out/app/$1.o"
+  clang++ "${arch[@]}" -fuse-ld=lld -Wl,--gc-sections "$out"/juce_*.o "build-out/app/$1-Art.o" "build-out/app/$1.o" -o "build-out/app/$1" -l:libpthread.so.0 -l:libdl.so.2 -l:librt.so.1 -l:libfontconfig.so.1 -l:libfreetype.so.6 -l:libX11.so.6 -l:libXext.so.6 -l:libasound.so.2
   XDG_CACHE_HOME="$PWD/build-out/cache" "build-out/app/$1"
   exit
 fi
+clang "${arch[@]}" -c Build/Artwork.S -o build-out/app/Art.o
 extra=()
 if [[ "$ext" == mm ]]; then
   for f in Cocoa Foundation IOKit Security QuartzCore Metal MetalKit Accelerate CoreAudio CoreMIDI AudioToolbox AudioUnit CoreVideo CoreGraphics CoreText CoreFoundation SystemConfiguration ImageIO Carbon AVFoundation; do extra+=(-framework "$f"); done

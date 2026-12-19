@@ -285,7 +285,7 @@ public:
                 autoAlign.getToggleState()&&data.confidence<=0?"No reliable match. Only manual settings are active.":
                 "B polarity: "+String(info.inverted?"inverted":"normal")+"     /     "+
                     (data.confidence>0?"Correlation: "+String(data.confidence,2):String("Manual alignment")),29,377,630,17,true);
-            title("Mono or stereo WAV, up to 200 ms. Ribbon Blend affects factory slots only.",29,409,630,16);
+            title("Mono or stereo WAV, up to 200 ms. Mic B blend affects factory slots only.",29,409,630,16);
         }else{
             title("NATIVE AMP OVERSAMPLING",29,85,600,20,true);
             title("Live playback",29,134,160);title("Offline export",29,181,160);

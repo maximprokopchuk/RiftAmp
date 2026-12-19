@@ -383,7 +383,7 @@ int main(){
         CHECK(waitUntil([&]{return demo.findChildWithID("pack0")->isVisible();}));
         CHECK(shot("tone-list")&&clickDemo("pack0"));
         CHECK(waitUntil([&]{return demo.findChildWithID("Load model")->isEnabled();}));
-        auto* filter=dynamic_cast<TextEditor*>(demo.findChildWithID("modelFilter"));CHECK(filter);
+        auto* filter=dynamic_cast<juce::TextEditor*>(demo.findChildWithID("modelFilter"));CHECK(filter);
         filter->setText("not found",false);filter->onTextChange();CHECK(!demo.findChildWithID("Load model")->isEnabled());
         filter->setText("linear",false);filter->onTextChange();CHECK(demo.findChildWithID("Load model")->isEnabled());
         CHECK(shot("tone-details")&&clickDemo("Load model"));

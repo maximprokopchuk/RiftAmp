@@ -23,7 +23,10 @@ struct LiveIO final : AudioIODeviceCallback {
         practice.prepare(roundToInt(rate));
         block.setSize(2,jmax(64,size));
     }
-    void audioDeviceAboutToStart(AudioIODevice* d) override {start(d->getCurrentSampleRate(),d->getCurrentBufferSizeSamples());}
+    void audioDeviceAboutToStart(AudioIODevice* d) override {
+        start(d->getCurrentSampleRate(),d->getCurrentBufferSizeSamples());
+        proc.diagnostics.device(d->getInputLatencyInSamples(),d->getOutputLatencyInSamples());
+    }
     void audioDeviceStopped() override {monitor=false;practice.suspend();proc.releaseResources();}
     void render(const float* in,float* const* outputs,int channels,int frames){
         ScopedNoDenormals noDenormals;
@@ -41,6 +44,7 @@ struct LiveIO final : AudioIODeviceCallback {
             }
             audio.clear(1,0,n);
             proc.processGuitar(audio);
+            practice.loop.setBarOffset(proc.drumPlay->get()&&proc.read(power)>.5f?proc.drums.framesToBar(proc.bpm->get()):-1);
             const bool mixed=practice.process(target>0?in+pos:nullptr,
                                               audio.getWritePointer(0),audio.getWritePointer(1),n);
             proc.mixDrums(audio);
@@ -326,6 +330,7 @@ public:
             if(cc==25)panel.compareFromController();
             if(cc==26||cc==27)p.applyPreset((p.getCurrentProgram()+numPresets+(cc==26?-1:1))%numPresets,true);
             if(cc>=31&&cc<=34)p.recallScene(cc-31);
+            if(cc==35||cc==36)panel.songFromController(cc==35?-1:1);
             if(cc==37||cc==38){
                 auto* param=p.pars[cc==37?gain:output];
                 param->setValueNotifyingHost(value/127.f);
