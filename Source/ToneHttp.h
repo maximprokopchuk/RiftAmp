@@ -57,7 +57,7 @@ public:
         if(req.bearer.isNotEmpty())headers=append(headers,("Authorization: Bearer "+req.bearer).toRawUTF8());
         set(handle,CURLOPT_URL,req.address.toRawUTF8());
         set(handle,CURLOPT_HTTPHEADER,headers);
-        set(handle,CURLOPT_USERAGENT,"RIFT/0.19");
+        set(handle,CURLOPT_USERAGENT,"RIFT/0.20");
         set(handle,CURLOPT_CONNECTTIMEOUT,5L);set(handle,CURLOPT_TIMEOUT,12L);
         set(handle,CURLOPT_NOSIGNAL,1L);
         set(handle,CURLOPT_WRITEFUNCTION,&collect);set(handle,CURLOPT_WRITEDATA,&body);
