@@ -8,7 +8,25 @@
 
 ## RIFT 0.18.0 Beta 1
 
-Open **EQ** in Simple or Advanced. Click **EQ off** to listen, then try **Example**. The white line shows the combined response of the filters. **Undo** restores your previous settings.
+Choose **Simple** for direct access to Pedals, Amp, Cab, EQ and FX. Click the model name in Amp to switch heads or open a NAM capture. The gear opens quality, pitch, appearance and diagnostics. English is the default. **EN / RU** saves your language on this computer, independently of presets.
+
+![Original skin with the section controls and the practice strip](docs/screens/amp.png)
+
+**Advanced** activates the saved route. Follow the signal from IN on the left to OUT on the right. Drag a block along the cable to move it. Drop it into the bank below to bypass it. Click an active block in A to open its editor. **Full chain** returns to the map. Switching back to Simple keeps your order and the second path for later.
+
+![Two parallel amp paths with an effects bank underneath](docs/screens/rig/graph.png)
+
+### Build a stereo delay and chorus sound
+
+1. Open **FX → Catalog**. Each of the 31 models includes an explanation, a playing tip and starting settings.
+2. Select **Ping Pong** and start with 375 ms. Choose **POST** and click **Add**. Use a stereo output to hear the repeats alternate.
+3. Try **Analog**, **Tri** or **Dimension** for chorus. The nine path effects change the sound immediately. You can adjust any of the 22 board pedals before inserting it. PRE and POST share 12 slots.
+
+![The delay family with the Ping Pong model selected](docs/screens/ui/delay.png)
+
+### Draw an EQ curve
+
+Choose **EQ** in Simple or **Master EQ** above the map in Advanced. Click **EQ off** to listen, then try **Example**. The white line shows the combined filter response. **Undo** restores your previous settings.
 
 ![RIFT EQ with four bands, a hand-drawn high end and live spectra](docs/screens/eq-draw.png)
 
@@ -21,17 +39,17 @@ Open **EQ** in Simple or Advanced. Click **EQ off** to listen, then try **Exampl
 
 [Full EQ guide](docs/MASTER_EQ.md) · [Русский](docs/MASTER_EQ.ru.md). The master stage follows the guitar paths and leaves the practice drums alone. It starts off in new sessions. RIFT reads 0.17 sessions and presets. Save a copy before upgrading because older builds cannot restore the new EQ data.
 
-### More controls in Tools
+### Mix, practise and perform
 
-Use **Tools** to arrange two amp paths, build a drum part and switch four guitar sounds on stage.
+Choose **Drums** for the step editor, **Scenes** to save four sounds and **Stage** to prepare a set list.
 
-Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Room.rift) on the same riff. Download the raw files, then use **Tools → Preset library → Import** and select a tone under **My tones**. Drag [the MIDI example](docs/examples/DrumSong.mid) into a drum instrument track at 168 BPM in 4/4.
+Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Room.rift) on the same riff. Download the raw files, then use **preset name → Import** and select a tone under **My tones**. Drag [the MIDI example](docs/examples/DrumSong.mid) into a drum instrument track at 168 BPM in 4/4.
 
-![Tools with signal, amp, room and performance controls](docs/screens/live/tools.png)
+![Pedal catalog](docs/screens/ui/catalog.png)
 
 | Try it | Start here |
 |---|---|
-| Blend two paths | Open [Signal graph](docs/GRAPH.md) and choose **Go Advanced**. Drag a cable from IN to B, drag blocks to reorder them and bring in the second amp with Blend. |
+| Blend two paths | Open [Signal graph](docs/GRAPH.md) and choose **Advanced**. Drag a cable from IN to B, drag blocks to reorder them and bring in the second amp with Blend. |
 | Tighten palm mutes | Enable [Master EQ](docs/MASTER_EQ.md). Add a point in Dynamic near 155 Hz and try a negative Range. Adjust Threshold until loud hits trigger the cut. Use the analyzer and three-band compressor to check the low end. |
 | Change the amp response | In [Iron](docs/POWER.md#iron), try 47% Grid drive, 38% Supply drop, 100 ms Recovery and 42% Transformer. Pick and position two [microphones](docs/POWER.md#cabinet), then add early reflections in [Room](docs/POWER.md#room). |
 | Compare captures | Add a folder in [NAM library](docs/NAM-LIBRARY.md), star favorites and compare models using Store A and Store B. Connected TONE3000 packs also support filtering by model name. |
@@ -52,23 +70,23 @@ In [Stage → Edit set](docs/STAGE.md), select **Use current**, enter a title an
 
 One installer includes the standalone app and plug-ins. Close RIFT and your DAW before updating. Keep a project copy from the previous version so you can test the beta and still roll back.
 
-![Forge 51 front panel in Original with the new A/B and Tools controls](docs/screens/next/forge.png)
+![Advanced mode with the active signal path](docs/screens/ui/advanced.png)
 
 ### Try two sounds on the same guitar part
 
-1. Select **09 Ironclad**, open **Amp / NAM** and pick **Forge 51**. This is sound A.
-2. Click **A > B** once. B starts as a copy. Switch the model to **Caldera** and adjust Output until the perceived loudness matches.
-3. Click **B > A** to hear the first sound again. Switch back and forth during the same passage. Use **Save new** in the [preset library](docs/TONES.md) for each sound you want to keep. Only the active tone is stored in the project.
+1. Select **09 Ironclad**, open **Amp → model name** and pick **Forge 51**. This is sound A.
+2. Click **A Compare** once. B starts as a copy. Switch the model to **Caldera** and adjust Output until the perceived loudness matches.
+3. Click **B Compare** to hear the first sound again. Switch back and forth during the same passage. Use **Save new** in the [preset library](docs/TONES.md) for each sound you want to keep. Only the active tone is stored in the project.
 
 Open the preset name to search **34 factory tones**, including five new sounds for each amp. Try **26 Piston** for tight rhythm guitar or **29 Velocity** for tapping. The original nine program numbers stay in place.
 
 ![Preset browser with search, amp filter, favourites and local tones](docs/screens/next/library.png)
 
-### What's in Tools
+### Explore the rig
 
 | Menu | What to try |
 |---|---|
-| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 13 available effects. |
+| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 22 board models. |
 | [Power stage](docs/POWER.md) | Compare the stock output stage with EL34, 6L6 and KT88. Adjust sag, bias, resonance and response. |
 | [Microphones](docs/POWER.md#cabinet) | Choose two microphones from four types. Move one at a time to hear how distance changes the blend. |
 | [Parallel amps](docs/PARALLEL.md) | In Advanced mode, mix two rigs at once. Set the second amp to 25% and listen in mono before panning. |
@@ -78,9 +96,9 @@ Open the preset name to search **34 factory tones**, including five new sounds f
 
 | Pedalboard | Microphones |
 |---|---|
-| ![Pre and post pedal slots](docs/screens/next/pedals.png) | ![Two movable mics](docs/screens/live/mics.png) |
+| ![Pre and post pedal slots](docs/screens/ui/board.png) | ![Two movable mics](docs/screens/cab.png) |
 | **Parallel amps** | **Drum editor** |
-| ![Parallel rig mixer](docs/screens/rig/parallel.png) | ![Drum step editor](docs/screens/drums.png) |
+| ![Parallel rig mixer](docs/screens/ui/mixer.png) | ![Drum step editor](docs/screens/drums.png) |
 
 ### Standalone practice
 
@@ -100,7 +118,7 @@ RIFT has five amp models, three channels per head, six factory cabinets, a nine-
 
 ## Five amp models
 
-Select a preset first, then open **Amp / NAM → Amp model**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp / NAM** in the bottom bar. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
+Select a preset first, then open **Amp → model name**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp → model name** in the bottom bar. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
 
 ![Five native amp choices in the Amp and NAM window](docs/screens/rig/amp-models.png)
 
@@ -128,10 +146,10 @@ These are independently designed sounds. The references describe tonal goals onl
 
 ## What’s new in 0.13
 
-- **Simple** keeps the familiar processing order. In **Advanced**, drag twelve blocks into place, bypass individual effects and double-click to edit.
-- **Cab / IR** accepts two WAV responses of up to 200 ms each. Mix imported and factory cabinets, align their arrival times and correct polarity.
-- **Amp / NAM** replaces the amp with a compatible local `.nam` model. Try disabling Cabinet for a full rig capture. Third-party models are not bundled.
-- **Quality & pitch** sets separate playback and offline export quality. Both default to Classic 2x. Try Low Tune on sustained low notes.
+- **Simple** keeps the familiar processing order. In **Advanced**, drag twelve blocks into place, bypass individual effects and click to edit path A.
+- **Cab → Dual / IR** accepts two WAV responses of up to 200 ms each. Mix imported and factory cabinets, align their arrival times and correct polarity.
+- **Amp → model name** replaces the amp with a compatible local `.nam` model. Try disabling Cabinet for a full rig capture. Third-party models are not bundled.
+- **Settings → Quality and pitch** sets separate playback and offline export quality. Both default to Classic 2x. Try Low Tune on sustained low notes.
 
 ![Reorder and bypass effects in the signal chain editor](docs/screens/rig/chain-editor.png)
 
@@ -141,7 +159,7 @@ These are independently designed sounds. The references describe tonal goals onl
 
 ## What’s new in 0.12
 
-- **[Three layouts and four colours](docs/PREVIEW.md#layouts)**. Use the three stripes next to the preset to choose Original, Studio or Vector. Select the colour separately. New sessions start with Original and Lava.
+- **[Three layouts and four colours](docs/PREVIEW.md#layouts)**. Use the gear in the top bar to choose Original, Studio or Vector. Select the colour separately. New sessions start with Original and Lava.
 - **CAL** measures the input level over ten seconds. **TUNE** reads pitch before transposition and effects.
 - **AMP → LEAD → RESPONSE** gives you separate control over palm mutes, softer notes and string friction.
 - **Audio Settings → Low latency** helps select a smaller supported buffer in standalone. In the plug-in, choose a buffer in your DAW.
@@ -292,7 +310,7 @@ Use the **DRUMS** strip below any tab. Select a pattern, click **PLAY** and use 
 
 Patterns loop over two bars of 4/4. RIFT plays 34 stereo samples from Lars Muldjord’s Tama Superstar kit, with alternating strikes, two kick drums, open and closed hi-hats, ride, bell, crashes and China. The samples are bundled with the app and plug-ins. [MuldjordKit credits and CC BY 4.0 licence](Licences/MuldjordKit.txt). Guitar preset changes keep the groove, tempo and drum level intact. Drums are mixed into the main output after the guitar effects. **Output** controls the guitar. The power switch bypasses the guitar chain and silences the drums.
 
-**In a DAW**, manual playback is the default. To follow the transport and tempo in 4/4, open [Tools → Drum song](docs/SONG.md), enable **Follow DAW** and choose **Arm DAW**. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
+**In a DAW**, manual playback is the default. To follow the transport and tempo in 4/4, open [Drums → Song / MIDI](docs/SONG.md), enable **Follow DAW** and choose **Arm DAW**. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
 
 ### Chromatic tuner
 
@@ -335,7 +353,7 @@ Click **the three stripes** to the right of the preset. Choose a [layout](docs/P
 
 - **Original** is the classic amp head and the default for new projects.
 - **Studio** has two moving output meters, push buttons and rotary controls.
-- **Vector** has a vertical effects chain and faders. Drag the Input, Gate, Transpose and Output strips horizontally.
+- **Vector** uses faders and a spectrum-style display. Drag the Input, Gate, Transpose and Output strips horizontally.
 
 In the same menu, choose **Lava**, **Glacier**, **Verdigris** or **Amethyst** under **Colour**. Your project or standalone app remembers both choices. Switching layouts or colours leaves the audio unchanged.
 
@@ -380,9 +398,9 @@ On the [amp panel](docs/screens/amp.png), select **Clean**, **Crunch** or **Lead
 
 ### 3. Cab
 
-![Modern 4×12 with Ribbon Blend, Room, Low Cut and High Cut](docs/screens/cab.png)
+![Cab · Mics](docs/screens/cab.png)
 
-Use the arrows to choose **4×12 Modern**, **4×12 Vintage** or **2×12 Open**. Turn Ribbon Blend down for a brighter tone and up for a softer sound. Room adds early reflections. Low Cut spans 30–220 Hz and High Cut spans 2.5–14 kHz. Start at 72 Hz and 8.5 kHz. For an external impulse loader, disable Cabinet and place the loader after RIFT.
+Open **Cab → Mics**. Click the cabinet name for the six-model gallery or cycle with the arrows. Drag either mic horizontally for position or vertically for distance, then adjust Mic Blend. **Dual / IR** combines two of the three base models or imported WAV impulses. Room adds early reflections. Low Cut spans 30–220 Hz and High Cut spans 2.5–14 kHz. Start at 72 Hz and 8.5 kHz. For an external impulse loader, disable Cabinet and place the loader after RIFT.
 
 ### 4. EQ
 

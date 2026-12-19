@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 #include "Tuner.h"
 
 namespace rift {
@@ -33,6 +34,8 @@ public:
     }
     ~TunerView()override{stopTimer();tuner.enable(false);}
     void show(){
+        closeButton.setButtonText(uiText("Close","Закрыть"));
+
         toFront(false);setVisible(true);
         if(isShowing())closeButton.grabKeyboardFocus();
     }
@@ -77,7 +80,7 @@ public:
             g.setColour(colour);g.setFont(FontOptions(size,style));
             g.drawText(s,Rectangle<float>(x,y,width,height),Justification(align),false);
         };
-        text("CHROMATIC TUNER",24,0,240,54,17,ember,Font::bold,Justification::centredLeft);
+        text(uiText("CHROMATIC TUNER","ХРОМАТИЧЕСКИЙ ТЮНЕР"),24,0,240,54,17,ember,Font::bold,Justification::centredLeft);
         text("A4 = 440 Hz",w-230,0,128,54,15,muted,Font::plain,Justification::centredRight);
         g.setColour(line);g.fillRect(22.f,54.f,w-44.f,1.f);
         const bool locked=displayed.hz>0, centred=locked && std::abs(displayed.cents)<=3.f;
@@ -88,7 +91,7 @@ public:
         auto centsText=locked?(displayed.cents>=.05f?String("+"):String())+
             String(std::abs(displayed.cents)<.05f?0.f:displayed.cents,1):String("--");
         text(centsText,20,centreY-30,w*.29f,36,28,locked?accent:muted,Font::bold);
-        text("CENTS",20,centreY+7,w*.29f,22,13,muted,Font::bold);
+        text(uiText("CENTS","ЦЕНТЫ"),20,centreY+7,w*.29f,22,13,muted,Font::bold);
         text(locked?String(displayed.hz,1):String("--"),w*.71f-20,centreY-30,w*.29f,36,28,locked?ivory:muted,Font::bold);
         text("Hz",w*.71f-20,centreY+7,w*.29f,22,14,muted,Font::bold);
 
@@ -110,9 +113,9 @@ public:
             g.setColour(accent);g.fillRoundedRectangle(x-2,cy-17,4,34,2);
             Path arrow;arrow.addTriangle(x-6,cy-24,x+6,cy-24,x,cy-17);g.fillPath(arrow);
         }
-        const String guide=!locked?"Play one string":centred?"In tune":displayed.cents<0?"Tune up":"Tune down";
+        const String guide=!locked?uiText("Play one string","Сыграй на одной струне"):centred?uiText("In tune","Точно"):displayed.cents<0?uiText("Tune up","Подтяни"):uiText("Tune down","Ослабь");
         text(guide,24,h*.786f,w-48,h*.112f,21,locked?accent:ivory,Font::bold);
-        text(locked?"Dry guitar input":"Enable input monitoring to tune a live guitar",18,h*.89f,w-36,h*.075f,14,muted);
+        text(locked?uiText("Dry guitar input","Чистый сигнал гитары"):uiText("Enable input monitoring to tune a live guitar","Включи мониторинг входа для настройки гитары"),18,h*.89f,w-36,h*.075f,14,muted);
     }
 };
 }

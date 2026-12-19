@@ -1,9 +1,11 @@
+#define RIFT_TEMP_PREFERENCES 1
 #include "../Source/Rift.cpp"
 #include <iostream>
 using namespace rift;
 #define CHECK(q) do{if(!(q)){std::cerr<<"Integration failure "<<__LINE__<<" "<<#q<<std::endl;return 1;}}while(false)
 int main(){
     ScopedJuceInitialiser_GUI gui;
+    CHECK(languageFile().replaceWithText("en")&&!uiRussian());
     auto first=std::make_unique<Processor>(),second=std::make_unique<Processor>();
     auto& p=*first;auto& q=*second;
     p.prepareToPlay(48000,64);
@@ -29,44 +31,77 @@ int main(){
     CHECK(q.recall(old)&&!q.masterEq.snapshot().enabled&&q.powerStage.snapshot().studio.iron==0);
     std::unique_ptr<AudioProcessorEditor> editor(p.createEditor());
     auto& view=*editor;
-    auto* eqPage=view.findChildWithID("masterEq");CHECK(eqPage);
-    auto* graphic=dynamic_cast<Button*>(eqPage->findChildWithID("Graphic"));CHECK(graphic);
-    auto* masterLink=dynamic_cast<Button*>(view.findChildWithID("Open master EQ"));CHECK(masterLink);
-    for(int style=0;style<3;++style){
-        static_cast<Panel&>(view).setStyle(style);
-        const float sc=view.getWidth()/1536.f;
-        const Point<float> pos=(style==0?Point<float>{1120,128}:style==1?Point<float>{1000,450}:Point<float>{100,604})*sc;
-        auto t=Time::getCurrentTime();
-        auto e=MouseEvent(Desktop::getInstance().getMainMouseSource(),pos,ModifierKeys::leftButtonModifier,
-                           1,0,0,0,0,&view,&view,t,pos,t,1,false);
-        view.mouseDown(e);
-        CHECK(eqPage->isVisible()&&graphic->isEnabled());
-        graphic->onClick();CHECK(!eqPage->isVisible()&&masterLink->isVisible());
-        masterLink->onClick();CHECK(eqPage->isVisible());eqPage->setVisible(false);
-    }
-    static_cast<Panel&>(view).setStyle(0);
-    auto* launch=dynamic_cast<Button*>(view.findChildWithID("Tools"));CHECK(launch);
-    auto* tools=view.findChildWithID("toolsView");CHECK(tools);
-    const char* ids[]={"","pedals","powerView","powerView","parallelView","drumEditor","library","",
-                       "sceneBank","diagnostics","stage","graphView","masterEq","drumEditor","powerView","powerView","rigView"};
+    auto press=[](Component& parent,String id){
+        auto* b=dynamic_cast<Button*>(parent.findChildWithID(id));
+        if(!b||!b->isVisible()||!b->isEnabled()||!b->onClick||!parent.getLocalBounds().contains(b->getBounds())){
+            std::cerr<<"Unavailable control "<<id<<std::endl;return false;
+        }
+        b->onClick();return true;
+    };
+    auto click=[&](String id){return press(view,id);};
+    auto shot=[&](String name){
+        auto image=view.createComponentSnapshot(view.getLocalBounds());
+        FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile("build-out/ui-"+name+".png"));
+        out.setPosition(0);out.truncate();return PNGImageFormat().writeImageToStream(image,out);
+    };
+    auto* eqPage=view.findChildWithID("masterEq");
+    auto* cab=view.findChildWithID("powerView");
+    auto* rig=view.findChildWithID("rigView");
+    auto* fx=view.findChildWithID("pedals");
+    auto* graph=dynamic_cast<GraphView*>(view.findChildWithID("graphView"));
+    CHECK(cab&&eqPage&&graph&&fx&&rig);
+    CHECK(!view.findChildWithID("Tools")&&!view.findChildWithID("chain"));
+    CHECK(click("Simple"));
+    const bool originalLanguage=uiRussian();
+    p.setCurrentProgram(0);
     for(int width:{720,990,1536}){
         view.setSize(width,roundToInt(width*1192./1536.));
-        for(int i=1;i<=16;++i){
-            if(i==7)continue;
-            launch->onClick();CHECK(tools->isVisible());
-            if(i==1){
-                auto image=view.createComponentSnapshot(view.getLocalBounds());
-                FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile("build-out/tools-"+String(width)+".png"));
-                out.setPosition(0);out.truncate();CHECK(PNGImageFormat().writeImageToStream(image,out));
-            }
-            auto* tile=dynamic_cast<Button*>(tools->findChildWithID("tool"+String(i)));
-            CHECK(tile&&tile->isEnabled()&&tools->getLocalBounds().contains(tile->getBounds()));
-            tile->onClick();auto* panel=view.findChildWithID(ids[i]);
-            CHECK(!tools->isVisible()&&panel&&panel->isVisible());
-            if(i==16)CHECK(panel->findChildWithID("namLibrary")->isVisible());
-            if(i==13)CHECK(panel->findChildWithID("drumSong")->isVisible());
-            panel->setVisible(false);
+        for(int style=0;style<3;++style){
+            static_cast<Panel&>(view).setStyle(style);
+            CHECK(click("section1")&&shot("amp-"+String(width)+"-"+String(style)));
+            CHECK(click("section3")&&eqPage->isVisible());
+            CHECK(press(*eqPage,"Graphic")&&!eqPage->isVisible());
+            CHECK(click("Open master EQ")&&eqPage->isVisible());
+            CHECK(press(*eqPage,"Close"));
+            CHECK(click("section2")&&cab->isVisible());
+            CHECK(press(*cab,"dualPage")&&rig->isVisible()&&!cab->isVisible());
+            CHECK(press(*rig,"openRoom")&&cab->isVisible()&&!rig->isVisible());
+            CHECK(press(*cab,"dualPage")&&press(*rig,"openMics"));
+            CHECK(press(*cab,"closePower"));
         }
+        static_cast<Panel&>(view).setStyle(0);
+        CHECK(click("section0")&&click("Catalog")&&fx->isVisible());fx->setVisible(false);
+        CHECK(click("effect5")&&fx->isVisible());
+        CHECK(shot("drive-"+String(width)));fx->setVisible(false);
+        CHECK(click("section4")&&click("Board")&&fx->isVisible());fx->setVisible(false);
+        CHECK(click("effect10")&&fx->isVisible());fx->setVisible(false);
+        CHECK(click("section1"));
+        for(auto id:{"Power amp","Iron","Response","NAM library","Drums","Scenes","Stage","cal","tune"}){
+            String key(id);
+            String panel=key=="Power amp"||key=="Iron"?"powerView":key=="Response"?"response":key=="NAM library"?"rigView":
+                         key=="Drums"?"drumEditor":key=="Scenes"?"sceneBank":key=="Stage"?"stage":key=="tune"?"tuner":"calibration";
+            auto* target=view.findChildWithID(panel);
+            CHECK(target&&click(id)&&target->isVisible());
+            if(key=="NAM library")CHECK(target->findChildWithID("namLibrary")->isVisible());
+            target->setVisible(false);
+        }
+        CHECK(!view.findChildWithID("Full chain")->isVisible());
+        CHECK(click("Advanced")&&graph->isVisible()&&p.route().advanced);
+        CHECK(press(*graph,"master")&&eqPage->isVisible()&&!graph->isVisible());
+        CHECK(press(*eqPage,"Close")&&shot("strip-"+String(width)));
+        for(int i:{12,13,14,7,8,1,5,10}){
+            CHECK(click("Full chain")&&graph->isVisible());
+            graph->setVisible(false);graph->editBlock(0,i);
+            if(i==8){CHECK(click("Open master EQ"));} // Graphic is before the shared master section.
+            auto* panel=i==7?cab:i==8||i==14?eqPage:fx;
+            CHECK(panel->isVisible());panel->setVisible(false);
+        }
+        CHECK(click("Simple")&&!p.route().advanced);
+        CHECK(click("section1")&&click("Language")&&uiRussian()!=originalLanguage);
+        CHECK(languageFile().loadFileAsString().trim()=="ru");
+        CHECK(shot("ru-"+String(width))&&click("section3"));
+        CHECK(press(*eqPage,"Language")&&uiRussian()==originalLanguage);
+        CHECK(press(*eqPage,"Close"));
     }
-    std::cout<<"Tools, all 15 destinations and combined preset compatibility OK\n";
+    std::cout<<"Unified controls in all skins, chain editors, shared language and preset compatibility OK\n";
 }

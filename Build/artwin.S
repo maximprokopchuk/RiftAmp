@@ -7,3 +7,5 @@ riftArtBegin:
 riftArtEnd:
 #include "MetalKit.S"
 #include "ToneLogo.S"
+
+#include "InterfaceArt.S"

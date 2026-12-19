@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 #include "Drums.h"
 #include "Theme.h"
 #include "DrumSongView.h"
@@ -173,7 +174,7 @@ class DrumView final : public Component {
                 bpm.setEnabled(!song.follow);bpm.hostValue=value;bpm.repaint();
             }
             buttons[SongPage].setToggleState(song.enabled,dontSendNotification);
-            const String caption=song.follow?(playing?"Disarm":"Arm"):(playing?"STOP":"PLAY");
+            const String caption=song.follow?(playing?uiText("Disarm","Снять"):uiText("Arm","Готов")):(playing?uiText("STOP","СТОП"):uiText("PLAY","ПУСК"));
             if(playing!=buttons[Transport].getToggleState()||buttons[Transport].getButtonText()!=caption){
                 buttons[Transport].setToggleState(playing,dontSendNotification);
                 buttons[Transport].setButtonText(caption);
@@ -182,8 +183,9 @@ class DrumView final : public Component {
         }
         void timerCallback()override{refresh();}
         void updateTools(){
+            static constexpr const char* ruTools[]={"Вариант","Брейкдаун","Две бочки","Сбивка"};
             for(int i=0;i<4;++i)
-                buttons[Variation+i].setButtonText(String(tools[i])+(cycles[i]?"  "+String(cycles[i]):""));
+                buttons[Variation+i].setButtonText(uiText(tools[i],ruTools[i])+(cycles[i]?"  "+String(cycles[i]):""));
             buttons[Undo].setEnabled(!history.empty());
             buttons[Reset].setEnabled(grid!=Drums::factory(pattern));
             buttons[Erase].setToggleState(strength==0,dontSendNotification);
@@ -341,31 +343,31 @@ class DrumView final : public Component {
             box(g,{0,0,990,83},c.plate,0);
             for(int i=0;i<9;++i)box(g,{25+12.f*(i%3),26+12.f*(i/3),9,9},
                 (0x155&(1u<<i))?c.hot:c.hot.withAlpha(.32f),2);
-            text(g,{72,14,180,31},"Drum Studio",26.5f,c.ink,Justification::centredLeft);
-            text(g,{73,46,175,21},p.drums.edited(pattern)?"CUSTOM PATTERN":"FACTORY PATTERN",12.5f,
+            text(g,{72,14,180,31},uiText("Drum Studio","Барабаны"),26.5f,c.ink,Justification::centredLeft);
+            text(g,{73,46,175,21},p.drums.edited(pattern)?uiText("CUSTOM PATTERN","СВОЙ РИСУНОК"):uiText("FACTORY PATTERN","ЗАВОДСКОЙ"),12.5f,
                  c.hot,Justification::centredLeft,true,.10f);
             g.setColour(c.edge);g.drawHorizontalLine(83,0,990);
             text(g,{25,140,130,43},"4/4    |    1/16",16,c.muted,Justification::centredLeft);
             for(int i=0;i<2;++i){
                 const float x=left+i*16*cell;
-                text(g,{x+4,139,51,24},"BAR "+String(i+1),13,c.hot,Justification::centredLeft,true,.07f);
+                text(g,{x+4,139,51,24},uiText("BAR ","ТАКТ ")+String(i+1),13,c.hot,Justification::centredLeft,true,.07f);
                 g.setColour(c.edge);g.drawHorizontalLine(151,x+58,x+16*cell-7);
             }
             pads(g);
-            text(g,{25,517,130,35},"VELOCITY",13,c.muted,Justification::centredLeft,true,.09f);
-            text(g,{575,517,389,35},"Drag to paint.  M mutes a row.",16,c.muted,
+            text(g,{25,517,130,35},uiText("VELOCITY","ДИНАМИКА"),13,c.muted,Justification::centredLeft,true,.09f);
+            text(g,{575,517,389,35},uiText("Drag to paint.  M mutes a row.","Тяни для ввода. M заглушает ряд."),16,c.muted,
                 Justification::centredRight,false);
             g.setColour(c.edge);g.drawHorizontalLine(569,24,966);
-            text(g,{25,581,234,34},"Acoustic kit",23,c.ink,Justification::centredLeft);
-            text(g,{179,581,440,34},"Shared across patterns",15,c.muted,Justification::centredLeft,false);
-            String help="Click a lit pad with the same velocity to erase it.  Shift adds accents.  Right-click adds ghost notes.";
-            if(buttons[Variation].isMouseOver())help="Variation replaces bar 2 with one of three grooves. Press again to cycle.";
-            if(buttons[Breakdown].isMouseOver())help="Breakdown replaces both bars. Press again to choose a different half-time pattern.";
-            if(buttons[DoubleKick].isMouseOver())help="Double kick cycles through sixteenths, gallops and bursts. Both feet alternate.";
-            if(buttons[Fill].isMouseOver())help="Fill replaces the last two beats with a snare roll, tom run or hand and foot pattern.";
-            if(buttons[Reset].isMouseOver())help="Restore the original notes and mutes for this pattern. The acoustic kit stays unchanged.";
-            if(buttons[Live].isMouseOver())help="Live kit adds punch, room reflections and slight timing, pitch and velocity differences.";
-            if(buttons[Flat].isMouseOver())help="Restore the original drum sound. Keep all your pattern edits.";
+            text(g,{25,581,234,34},uiText("Acoustic kit","Установка"),23,c.ink,Justification::centredLeft);
+            text(g,{179,581,440,34},uiText("Shared across patterns","Общая для всех партий"),15,c.muted,Justification::centredLeft,false);
+            String help=uiText("Click a lit pad with the same velocity to erase it.  Shift adds accents.  Right-click adds ghost notes.","Повторный клик стирает удар. Shift добавляет акцент, правая кнопка ставит тихий удар.");
+            if(buttons[Variation].isMouseOver())help=uiText("Variation replaces bar 2 with one of three grooves. Press again to cycle.","Выбери один из трёх ритмов для второго такта повторными нажатиями.");
+            if(buttons[Breakdown].isMouseOver())help=uiText("Breakdown replaces both bars. Press again to choose a different half-time pattern.","Замени оба такта. Нажми ещё раз для другого брейкдауна.");
+            if(buttons[DoubleKick].isMouseOver())help=uiText("Double kick cycles through sixteenths, gallops and bursts. Both feet alternate.","Шестнадцатые, галоп и короткие серии. Ноги чередуются.");
+            if(buttons[Fill].isMouseOver())help=uiText("Fill replaces the last two beats with a snare roll, tom run or hand and foot pattern.","Сбивка на две доли. Выбери дробь на малом, томы или рисунок с бочкой.");
+            if(buttons[Reset].isMouseOver())help=uiText("Restore the original notes and mutes for this pattern. The acoustic kit stays unchanged.","Верни исходные ноты и заглушённые ряды. Настройки установки сохранятся.");
+            if(buttons[Live].isMouseOver())help=uiText("Live kit adds punch, room reflections and slight timing, pitch and velocity differences.","Добавь атаку, отражения комнаты и небольшие вариации времени, высоты и силы удара.");
+            if(buttons[Flat].isMouseOver())help=uiText("Restore the original drum sound. Keep all your pattern edits.","Верни исходный звук барабанов. Изменения ритма сохранятся.");
             for(int i=0;i<DrumMix::size;++i)if(controls[i].isMouseOverOrDragging()){
                 const char* tip=i==DrumMix::Human?"Humanize varies timing, pitch and strength within each step.":
                   i==DrumMix::Punch?"Punch brings out the attack of the kick, snare and toms.":
@@ -426,7 +428,10 @@ class DrumView final : public Component {
             setTheme();readMix();refresh();
         }
         std::function<void()> showSong;
-        void start(){refresh();startTimerHz(30);if(isShowing())grabKeyboardFocus();}
+        void start(){
+            constexpr const char* ru[]={"Копия 1 > 2","Очистить","Назад","Сброс","Тихо","Обычно","Акцент","Стереть","Живые","Исходные","Песня / MIDI"};
+            for(int i=Copy;i<numButtons;i++)buttons[i].setButtonText(uiText(buttons[i].getTitle().toRawUTF8(),ru[i-Copy]));
+            updateTools();refresh();startTimerHz(30);if(isShowing())grabKeyboardFocus();}
         void stop(){stopTimer();}
     };
     Surface surface;

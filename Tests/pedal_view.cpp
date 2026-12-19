@@ -8,7 +8,7 @@ int main(){
     rift::PedalRack rack;
     rift::PedalView view(rack);
     int changes=0;view.changed=[&]{++changes;};
-    auto button=[&](const char* id){
+    auto button=[&](juce::String id){
         auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
         if(!b||!b->isEnabled()||!b->isVisible())return false;
         b->onClick();return true;
@@ -19,6 +19,15 @@ int main(){
         stream.setPosition(0);stream.truncate();
         return juce::PNGImageFormat().writeImageToStream(image,stream);
     };
+    std::array<std::array<float,4>,12> settings{};
+    std::array<bool,12> enabled{};
+    int applied=-1,modified=-1;
+    view.readEffect=[&](int block,int n){return settings.at(block).at(n);};
+    view.writeEffect=[&](int block,int n,float value){settings.at(block).at(n)=value;modified=block;};
+    view.applyEffect=[&](int block,const std::array<float,4>& values){settings.at(block)=values;applied=block;};
+    view.effectEnabled=[&](int block){return enabled.at(block);};
+    view.toggleEffect=[&](int block){enabled.at(block)=!enabled.at(block);};
+    const bool originalLanguage=rift::uiRussian();
     for(int width:{720,990,1536}){
         int height=width==720?559:width==990?768:1192;
         float scale=std::min(width/990.f,height/768.f);
@@ -31,26 +40,93 @@ int main(){
         auto click=[&](float x,float y){
             auto e=event(x,y);view.mouseDown(e);view.mouseUp(e);
         };
-        auto add=[&](P::Type type){click(131,144.f+44*type);};
-        auto select=[&](int row){click(400,144.f+44*row);};
+        auto add=[&](P::Type type,bool post=false){
+            return button(post?"POST":"PRE")&&button("model"+juce::String(int(type)))&&button("Add");
+        };
+        auto select=[&](int row){click(160,183.f+40*row);};
         auto move=[&](int from,int to){
-            auto e=event(400,144.f+44*from);
-            auto end=e.withNewPosition(event(400,144.f+44*to).position);
+            auto e=event(160,183.f+40*from);
+            auto end=e.withNewPosition(event(160,183.f+40*to).position);
             view.mouseDown(e);view.mouseDrag(end);view.mouseUp(end);
         };
-        rack.set({});view.setSize(width,height);view.open();
-        CHECK(button("PRE")&&view.isVisible());
-        CHECK(!button("Remove")&&!button("Duplicate"));
-        if(width==990)CHECK(save("empty"));
-        add(P::Gate);add(P::Moss);add(P::Razor);add(P::Harmony);
-        CHECK(button("POST"));add(P::Tape);add(P::Shimmer);add(P::Limiter);
+        rack.set({});view.setSize(width,height);
+        for(bool russian:{false,true}){
+            rift::uiChoice().store(russian);
+            const auto tag=juce::String(width)+(russian?"-ru":"-en");
+            view.openSection(false);
+            CHECK(view.isVisible()&&!button("Remove")&&!button("Duplicate"));
+            if(width==990)CHECK(save("empty"+tag));
+            view.openCatalog(true);
+            CHECK(save("catalog-"+tag));
+            for(auto& guide:rift::pedalGuide::entries){
+                CHECK(guide.description.text().isNotEmpty()&&guide.tip.text().isNotEmpty());
+                const auto& model=rift::pedalGuide::model(guide);
+                const auto initial=rift::pedalGuide::starter(guide);
+                const int controls=guide.chain()?rift::pedalGuide::pathModel(guide.block).controls:4;
+                for(int n=0;n<controls;++n){
+                    auto& dial=model.controls[n];
+                    CHECK(initial[n]>=dial.lo&&initial[n]<=dial.hi);
+                    CHECK(guide.notes[n].text().isNotEmpty());
+                }
+                auto name=guide.chain()?"path"+juce::String(guide.block):"model"+juce::String(guide.type);
+                CHECK(button(name));CHECK(rack.board().count==0);
+                if(guide.chain()){
+                    applied=modified=-1;
+                    CHECK(button("Starter")&&applied==guide.block&&settings[applied]==rift::pedalGuide::starter(guide));
+                    const int n=rift::pedalGuide::pathModel(guide.block).controls;
+                    auto* knob=dynamic_cast<juce::Slider*>(view.findChildWithID("dial"+juce::String(n-1)));
+                    CHECK(knob&&knob->isVisible());
+                    knob->setValue(knob->getMinimum(),juce::sendNotificationSync);
+                    CHECK(modified==applied&&settings[applied][n-1]==float(knob->getMinimum()));
+                    const bool previous=enabled[applied];
+                    CHECK(button("On")&&enabled[applied]!=previous);
+                    CHECK(!button("Add"));
+                }
+                CHECK(button("Guide"));
+                if(guide.block==10||guide.type==P::PingPong)CHECK(save("guide-"+name+"-"+tag));
+                CHECK(button("Catalog"));
+            }
+            view.openEffect(10);
+            CHECK(button("variant1")&&rack.board().count==0);
+            CHECK(save("delay-"+tag));
+            CHECK(button("Starter")&&button("Add"));
+            view.openSection(false);
+            CHECK(!button("Remove")&&!button("Duplicate"));
+            view.openSection(true);
+            auto one=rack.board();
+            CHECK(one.count==1&&one.split==0&&one.slots[0].type==P::PingPong&&one.slots[0].value==P::starter(P::PingPong).value);
+            CHECK(button("Guide")&&button("variant1")&&!button("Add"));
+            CHECK(button("variant2")&&button("Replace"));
+            CHECK(rack.board().count==1&&rack.board().slots[0].type==P::Digital);
+            CHECK(button("Remove"));
+            view.openEffect(12);
+            CHECK(button("Add")&&rack.board().slots[0].type==P::Compressor&&rack.board().split==1);
+            CHECK(button("Remove"));
+            view.canBypass=[](int block){return block!=0&&block!=1;};
+            view.openEffect(0);
+            CHECK(button("Starter")&&applied==0&&settings[0][0]==-60&&!button("On"));
+            bool gateActive=enabled[0];
+            CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&enabled[0]==gateActive);
+            view.openEffect(1);
+            CHECK(button("Starter")&&applied==1&&settings[1][0]==-2&&!button("On"));
+            if(width==720)CHECK(save("fixed-"+tag));
+            view.canBypass={};
+            view.openEffect(6);CHECK(button("model0")&&!button("Replace"));
+            CHECK(button("Close")&&rack.board().count==0);
+        }
+        rift::uiChoice().store(false);
+        view.open();if(width==990)CHECK(save("empty"));
+        CHECK(add(P::Gate)&&add(P::Moss)&&add(P::Razor)&&add(P::Harmony));
+        CHECK(add(P::Tape,true)&&add(P::Shimmer,true)&&add(P::Limiter,true));
         auto b=rack.board();CHECK(b.count==7&&b.split==4&&b.slots[5].type==P::Shimmer);
+        view.openSection(true);
+        CHECK(button("On")&&!rack.board().slots[4].enabled&&button("On"));
         select(1);CHECK(save(juce::String(width)));
         if(width==990){
             select(6);CHECK(save("halo"));select(5);CHECK(save("spool"));select(1);
         }
-        click(750,542);CHECK(!rack.board().slots[1].enabled);
-        click(509,188);CHECK(rack.board().slots[1].enabled);
+        click(454,499);CHECK(!rack.board().slots[1].enabled);
+        click(252,223);CHECK(rack.board().slots[1].enabled);
         CHECK(button("Duplicate")&&rack.board().slots[2].type==P::Moss);
         auto* dial=dynamic_cast<juce::Slider*>(view.findChildWithID("dial0"));CHECK(dial);
         dial->setValue(73,juce::sendNotificationSync);
@@ -63,19 +139,23 @@ int main(){
         move(0,4);b=rack.board();CHECK(b.split==3&&b.slots[3].type==P::Gate);
         move(4,3);b=rack.board();CHECK(b.split==4&&b.slots[3].type==P::Gate);
         CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&!rack.board().slots[3].enabled);
-        for(int i=0;i<6;++i)add(P::Tape);
-        CHECK(rack.board().count==12&&!button("Duplicate"));
+        for(int i=0;i<5;++i)CHECK(add(P::Tape));
+        CHECK(rack.board().count==12&&!button("Duplicate")&&!button("PRE"));
+        CHECK(button("Catalog")&&button("model0")&&!button("Add")&&button("Board"));
         CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&!view.isVisible());
         view.open();CHECK(button("Close")&&!view.isVisible());
         if(width==990){
-            rack.set({});view.open();CHECK(button("PRE"));
+            rack.set({});view.open();
             for(int i=0;i<P::types;++i){
-                add(P::Type(i));CHECK(rack.board().slots[0].type==i);
-                CHECK(save("model-"+juce::String(i)));CHECK(button("Remove"));
+                CHECK(add(P::Type(i)));CHECK(rack.board().slots[0].type==i);
+                CHECK(save("model-"+juce::String(i)));
+                CHECK(button("Starter")&&rack.board().slots[0].value==P::starter(P::Type(i)).value);
+                CHECK(button("Remove"));
             }
             view.setVisible(false);
         }
     }
+    rift::uiChoice().store(originalLanguage);
     juce::MemoryBlock bytes;
     juce::MemoryOutputStream out(bytes,false);
     rift::PedalBoard session;

@@ -1,6 +1,6 @@
 # NAM library
 
-Open **Tools → NAM library** or **Amp / NAM → NAM library**.
+Open **Amp → NAM library**.
 
 1. Add individual .nam files or choose a folder. The index lists up to 512 files. Folders are read one level deep. Search by file or folder name. Click the star to mark a favorite and **Favorites** to filter.
 2. Turn down your monitors. Double-click a row or choose **Load selected**. The Amp block must be active. A full rig capture may already include a cabinet.

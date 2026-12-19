@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 namespace rift {
 // A/B monitoring is temporary. Only Apply and Reset write a host parameter.
 class CalibrationView final : public Component,private Timer {
@@ -67,6 +68,9 @@ public:
         action.setColour(TextButton::buttonColourId,accent);repaint();
     }
     void open(){
+        close.setButtonText(uiText("Close","Закрыть"));
+        retry.setButtonText(uiText("Retry","Ещё раз"));
+
         discard();setVisible(true);toFront(false);refresh();startTimerHz(15);
         if(isShowing())grabKeyboardFocus();
     }
@@ -81,10 +85,10 @@ public:
         if(token&&(!proc.calibration.current(token)||mutedInput()))discard();
         report=proc.calibration.read(token);
         bool ready=report.progress==Scan::ready;
-        action.setButtonText(!token?"Start 10 s":ready?"Apply":report.progress>Scan::ready?"Retry":"Cancel");
+        action.setButtonText(!token?uiText("Start 10 s","Начать 10 с"):ready?uiText("Apply","Применить"):report.progress>Scan::ready?uiText("Retry","Ещё раз"):uiText("Cancel","Отмена"));
         action.setEnabled(!mutedInput());
         secondary.setVisible(!token||ready);
-        secondary.setButtonText(!token?"Reset":audition?"Hear current":"Preview");
+        secondary.setButtonText(!token?uiText("Reset","Сброс"):audition?uiText("Hear current","Текущий"):uiText("Preview","Послушать"));
         secondary.setEnabled(ready||std::abs(proc.inputTrim->get())>.05f);
         retry.setVisible(ready);
         repaint();
@@ -107,36 +111,36 @@ public:
             g.setFont(FontOptions(float(size),bold?Font::bold:Font::plain));g.setColour(colour);
             g.drawFittedText(text,x,y+top,width,height,Justification::centredLeft,2,.95f);
         };
-        line("INPUT CALIBRATION",20,32,19,accent,true,340);
+        line(uiText("INPUT CALIBRATION","КАЛИБРОВКА ВХОДА"),20,32,19,accent,true,340);
         const auto step=report.progress;
         const bool ready=step==Scan::ready;
         String title,hint;
         if(!token){
-            title="Play for 10 seconds";
-            hint=mutedInput()?"Close this panel and enable Monitor to hear your guitar.":
-                "Start, then play your usual riffs and a few strong chords. You can also play a recorded DI through RIFT.";
+            title=uiText("Play for 10 seconds","Играй 10 секунд");
+            hint=mutedInput()?uiText("Close this panel and enable Monitor to hear your guitar.","Закрой окно и включи мониторинг, чтобы услышать гитару."):
+                uiText("Start, then play your usual riffs and a few strong chords. You can also play a recorded DI through RIFT.","Нажми «Начать», сыграй свой обычный рифф и несколько сильных аккордов. Подойдёт и запись чистой гитары.");
         }else if(ready){
-            title="Suggested trim   "+level(.1f*report.trimTenths);
-            hint=audition?"Hearing the proposed level. Compare it with the current setting or apply it to keep the change.":
-                "Check your listening volume, then preview the new level. Close to keep your current setting.";
+            title=uiText("Suggested trim   ","Поправка   ")+level(.1f*report.trimTenths);
+            hint=audition?uiText("Hearing the proposed level. Compare it with the current setting or apply it to keep the change.","Сейчас слышен новый уровень. Сравни с текущим и нажми «Применить», чтобы сохранить."):
+                uiText("Check your listening volume, then preview the new level. Close to keep your current setting.","Проверь громкость и послушай новый уровень. Закрой окно, если хочешь оставить прежнюю настройку.");
         }else if(step==Scan::clipping){
-            title="Input near clipping";hint="Lower the gain on your audio interface or the DI level in your DAW, then retry.";
+            title=uiText("Input near clipping","Вход перегружен");hint=uiText("Lower the gain on your audio interface or the DI level in your DAW, then retry.","Уменьши усиление на карте или уровень DI в DAW и повтори замер.");
         }else if(step==Scan::invalid){
-            title="Invalid input";hint="Check your audio device and signal chain, then retry.";
+            title=uiText("Invalid input","Ошибка на входе");hint=uiText("Check your audio device and signal chain, then retry.","Проверь аудиоустройство и цепочку сигнала, затем повтори замер.");
         }else if(step==Scan::insufficient){
-            title="Not enough signal";hint="Check the guitar input and monitoring. Play a few clear chords or start DI playback, then retry.";
+            title=uiText("Not enough signal","Слабый сигнал");hint=uiText("Check the guitar input and monitoring. Play a few clear chords or start DI playback, then retry.","Проверь вход и мониторинг. Сыграй несколько аккордов или запусти DI и повтори замер.");
         }else{
-            title="Listening    "+String((100-step)*.1,1)+" s left";
-            hint=!report.token?"Waiting for audio. Start playback or enable input monitoring on your track.":"Play a mix of palm mutes, open chords and quieter notes. Keep the interface gain steady.";
+            title=uiText("Listening    ","Осталось    ")+String((100-step)*.1,1)+uiText(" s left"," с");
+            hint=!report.token?uiText("Waiting for audio. Start playback or enable input monitoring on your track.","Жду сигнал. Включи воспроизведение или мониторинг дорожки."):uiText("Play a mix of palm mutes, open chords and quieter notes. Keep the interface gain steady.","Чередуй палм-мьюты, открытые аккорды и тихие ноты. Не меняй уровень входа на карте.");
         }
         line(title,65,41,26,cream,true);line(hint,111,46,16,muted);
         const float fraction=ready?1.f:step<=100?step*.01f:0.f;
         g.setColour(Colour(0xff463d36));g.fillRoundedRectangle(float(x),float(y+173),float(w),7,3.f);
         if(fraction>0){g.setColour(accent);g.fillRoundedRectangle(float(x),float(y+173),w*fraction,7,3.f);}
-        line("Current   "+level(proc.inputTrim->get()),190,34,15,cream,true,203);
+        line(uiText("Current   ","Сейчас   ")+level(proc.inputTrim->get()),190,34,15,cream,true,203);
         String db=report.peakTenths<=-960?String("--"):String(.1*report.peakTenths,1);
         g.setColour(muted);g.setFont(FontOptions(15));
-        g.drawText("Input peak   "+db+" dBFS",x+207,y+190,w-207,34,Justification::centredRight);
+        g.drawText(uiText("Input peak   ","Пик входа")+db+" dBFS",x+207,y+190,w-207,34,Justification::centredRight);
     }
 };
 }

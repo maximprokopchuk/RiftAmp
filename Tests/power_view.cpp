@@ -1,5 +1,6 @@
 #include "../Source/Rift.cpp"
 #include "../Source/PowerView.h"
+#include "../Source/RigView.h"
 #include <iostream>
 
 #define CHECK(v) do { if(!(v)){std::cerr<<"Check failed, line "<<__LINE__<<std::endl;return 1;} }while(false)
@@ -17,20 +18,34 @@ int main(){
     CHECK(Bank::stateBytes==48);
     for(auto* param:bank.studio.values)CHECK(param&&param->getVersionHint()==9);
     rift::PowerView view(p,bank);
-    auto click=[&](String id){
-        auto* button=dynamic_cast<TextButton*>(view.findChildWithID(id));
-        if(!button||!button->isVisible()||!button->isEnabled())return false;
+    rift::RigView mixer(p);
+    view.openDual=[&]{mixer.open(1);};
+    mixer.openMics=[&]{view.open(1);};
+    mixer.openRoom=[&]{view.open(2);};
+    auto press=[&](Component& parent,String id){
+        auto* button=dynamic_cast<TextButton*>(parent.findChildWithID(id));
+        if(!button||!button->isVisible()||!button->isEnabled()||!button->onClick)return false;
         button->onClick();return true;
     };
+    auto click=[&](String id){return press(view,id);};
+    auto slide=[](Component& parent,String id,double value){
+        auto* s=dynamic_cast<Slider*>(parent.findChildWithID(id));
+        if(!s||!s->isVisible())return false;
+        s->setValue(value,sendNotificationSync);
+        return true;
+    };
     auto capture=[&](String name){
-        auto im=view.createComponentSnapshot(view.getLocalBounds());
+        Component& top=mixer.isVisible()?static_cast<Component&>(mixer):static_cast<Component&>(view);
+        auto im=top.createComponentSnapshot(top.getLocalBounds());
         FileOutputStream stream(File::getCurrentWorkingDirectory().getChildFile("build-out/"+name+".png"));
         stream.setPosition(0);stream.truncate();
         return PNGImageFormat().writeImageToStream(im,stream);
     };
     for(int w:{720,990,1536}){
         int h=w==720?559:w==990?768:1190;
-        view.setSize(w,h);
+        rift::uiChoice().store(w==720);
+        view.setSize(w,h);mixer.setSize(w,h);
+        mixer.applyTheme(rift::Theme::get(w==720?1:0));
         auto scale=std::min((w-18.f)/960,(h-14.f)/674);
         auto pos=[&](float x,float y){return Point<float>(w*.5f+(x-480)*scale,h*.5f+(y-337)*scale);};
         auto drag=[&](float sx,float sy,float tx,float ty){
@@ -45,10 +60,22 @@ int main(){
         view.open();CHECK(view.isVisible());
         CHECK(click("powerOption1")&&bank.snapshot().tube==1);
         CHECK(capture("power-"+String(w)));
-        CHECK(click("micPage"));
-        CHECK(click("powerOption4")&&bank.snapshot().voice==2);
-        drag(179,271,121,333);
-        drag(365,271,310,380);
+        CHECK(!click("micPage"));view.open(1);
+        CHECK(click("resetPower")&&click("chooseCab"));
+        CHECK(capture("cab-gallery-"+String(w)));
+        CHECK(view.keyPressed(KeyPress(KeyPress::escapeKey))&&view.isVisible());
+        CHECK(click("previousCab")&&bank.snapshot().voice==3);
+        CHECK(capture("cab-aurora-"+String(w)));
+        for(int i=0;i<6;++i){
+            CHECK(click("nextCab"));
+            CHECK(bank.snapshot().voice==(i<3?0:i-2));
+            if(i<3)CHECK(p.read(rift::cabType)==i);
+            CHECK(rift::CabArt::image(i).isValid());
+        }
+        CHECK(click("chooseCab")&&click("powerOption4")&&bank.snapshot().voice==2);
+        // Basalt: cone centres are at 30% and 68%, radius 15% of the photo.
+        drag(146,305,123,335);
+        drag(358,305,336,355);
         auto snap=bank.snapshot();
         CHECK(snap.dynamicPosition>65&&snap.dynamicPosition<66);
         CHECK(snap.dynamicDistance>16&&snap.dynamicDistance<17);
@@ -57,16 +84,52 @@ int main(){
         CHECK(click("micType2")&&bank.snapshot().studio.micA==2);
         CHECK(click("micType7")&&bank.snapshot().studio.micB==3);
         CHECK(capture("mics-"+String(w)));
+        CHECK(slide(view,"lowCut",88)&&p.read(rift::lowCut)==88);
+        CHECK(slide(view,"highCut",6300)&&p.read(rift::highCut)==6300);
+        CHECK(slide(view,"space",4)&&std::abs(p.read(rift::space)-4)<.01f);
+        CHECK(slide(view,"mic",7)&&std::abs(p.read(rift::mic)-7)<.01f);
+        auto saved=bank.snapshot();
+        CHECK(click("dualPage")&&mixer.isVisible()&&!view.isVisible());
+        auto* box=dynamic_cast<ComboBox*>(mixer.findChildWithID("sourceB"));
+        CHECK(box&&box->getNumItems()==3);
+        box->setSelectedId(3,sendNotificationSync);
+        CHECK(p.rig.setup().b==2&&!p.rig.setup().dual);
+        CHECK(press(mixer,"enablePair")&&p.rig.setup().dual);
+        CHECK(slide(mixer,"lowCut",92)&&p.read(rift::lowCut)==92);
+        CHECK(slide(mixer,"cabBlend",47)&&std::abs(p.cabBlend->get()-47)<.01f);
+        CHECK(press(mixer,"autoAlign")&&p.rig.setup().align);
+        CHECK(capture("cab-dual-"+String(w)));
+        CHECK(press(mixer,"cabSwitch")&&!p.enabledBlock(rift::Route::Cabinet));
+        CHECK(!dynamic_cast<TextButton*>(mixer.findChildWithID("enablePair"))->getToggleState());
+        {
+            MemoryOutputStream wav;
+            wav.write("RIFF",4);wav.writeInt(36+1024);wav.write("WAVEfmt ",8);wav.writeInt(16);
+            wav.writeShort(1);wav.writeShort(1);wav.writeInt(48000);wav.writeInt(96000);
+            wav.writeShort(2);wav.writeShort(16);wav.write("data",4);wav.writeInt(1024);
+            for(int i=0;i<512;i++)wav.writeShort(i==0?8192:0);
+            TemporaryFile file(".wav");
+            CHECK(file.getFile().replaceWithData(wav.getData(),wav.getDataSize()));
+            CHECK(mixer.loadFile(0,file.getFile()));
+            CHECK(!p.enabledBlock(rift::Route::Cabinet)&&p.rig.setup().a==3);
+        }
+        CHECK(press(mixer,"openRoom")&&view.isVisible()&&!mixer.isVisible());
+        CHECK(p.rig.setup().dual&&click("cabSwitch")&&p.enabledBlock(rift::Route::Cabinet));
+        CHECK(click("dualPage")&&press(mixer,"openMics")&&!click("chooseCab"));
+        CHECK(capture("cab-single-"+String(w)));
+        CHECK(click("singleCab")&&!p.rig.setup().dual&&p.rig.setup().b==2);
+        CHECK(bank.snapshot().sameMics(saved)&&p.rig.setup().a==3&&!p.rig.setup().files[0].bytes.isEmpty());
+        CHECK(p.configureRig({}));
+        mixer.open(0);CHECK(capture("amp-nam-"+String(w)));CHECK(press(mixer,"closeRig"));
         set(Studio::Early,39);set(Studio::Size,7);
         set(Studio::Ambience,24);set(Studio::Damping,44);
         CHECK(click("roomPage"));CHECK(capture("room-"+String(w)));
         set(Studio::Grid,47);set(Studio::Supply,38);set(Studio::Recovery,100);set(Studio::Iron,42);
-        CHECK(click("ironPage"));CHECK(capture("iron-"+String(w)));
+        view.open(0);CHECK(click("ironPage"));CHECK(capture("iron-"+String(w)));
         MemoryBlock studio;
         {MemoryOutputStream state(studio,false);bank.studio.write(state);}
         CHECK(int(studio.getSize())==Studio::stateBytes);
         CHECK(click("resetPower")&&bank.snapshot().studio.iron==0&&bank.snapshot().studio.early==39);
-        CHECK(click("roomPage"));
+        view.open(2);
         CHECK(click("resetPower")&&bank.snapshot().studio.early==0&&bank.snapshot().studio.micA==2);
         MemoryInputStream input(studio,false);
         CHECK(bank.studio.restore(&input));
@@ -92,7 +155,8 @@ int main(){
             CHECK(!bank.restore(&partial)&&bank.snapshot().tube==0);
         }
         CHECK(bank.snapshot().sameMics(rift::PowerSettings{}));
-        CHECK(click("powerOption2")&&p.read(rift::cabType)==2);
+        CHECK(click("chooseCab")&&click("powerOption2")&&p.read(rift::cabType)==2);
+        view.open(3);
         CHECK(click("powerPage"));CHECK(click("resetPower"));CHECK(click("closePower"));
         CHECK(!view.isVisible());
         view.open(1);

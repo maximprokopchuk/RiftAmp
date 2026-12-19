@@ -4,41 +4,20 @@
 #include "LeadResponse.h"
 #include "TunerView.h"
 #include "Console.h"
-#include "ChainView.h"
 #include "RigView.h"
 #include "LibraryView.h"
 #include "SceneView.h"
 #include "PedalView.h"
 #include "PowerView.h"
-#include "ParallelView.h"
 #include "DrumView.h"
-#include "ToolsView.h"
 #include "StageView.h"
 #include "MasterEqView.h"
 #include "DiagnosticsView.h"
 #include "GraphView.h"
+#include "Navigation.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
-class HeaderButton final : public juce::Button {
-public:
-    juce::Colour highlight{0xffffb563};
-    void applyTheme(const Theme& theme){highlight=theme.accent;repaint();}
-    explicit HeaderButton(const char* label):Button(label){
-        setMouseCursor(juce::MouseCursor::PointingHandCursor);
-    }
-    void paintButton(juce::Graphics& g,bool hover,bool down)override{
-        const auto bounds=getLocalBounds().toFloat().reduced(.75f);
-        g.setColour(highlight.withAlpha(down?.3f:hover?.2f:.08f));
-        g.fillRoundedRectangle(bounds,5.f);
-        g.setColour(highlight.withAlpha(hover?1.f:.46f));
-        g.drawRoundedRectangle(bounds,5.f,1.f);
-        g.setColour(highlight);
-        g.setFont(juce::FontOptions(getHeight()*.43f,juce::Font::bold));
-        g.drawFittedText(getButtonText(),getLocalBounds(),juce::Justification::centred,1);
-    }
-};
-
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
@@ -46,159 +25,186 @@ class Panel final: public AudioProcessorEditor,private Timer {
     SceneView sceneView{proc};
     PedalView pedalView{proc.pedals};
     PowerView powerView{proc,proc.powerStage};
-    ParallelView parallelView{proc};
     DrumView drumEditor{proc};
-    ToolsView toolsView;
     StageView stage{proc};
     MasterEqView eqView{proc.masterEq};
     DiagnosticsView diagnostics{proc};
     GraphView graph{proc};
-    TextButton toolsButton{"Tools"},masterButton{"Master EQ / Draw"};
+    RigView settings{proc};
+    ParallelState strip;
+    NavKey simple{"Simple",NavKey::Mode},advanced{"Advanced",NavKey::Mode},routing{"Full chain",NavKey::Link};
+    NavKey compareButton{"A / B"},stageButton{"Stage"},language{"Language",NavKey::Link};
+    NavKey skinButton{"theme",NavKey::Gear},bypass{"Power",NavKey::Power},calibrate{"cal"},tunerButton{"tune"};
+    NavKey model{"Amp / NAM",NavKey::Link},responseButton{"Response"},powerButton{"Power amp"},iron{"Iron"};
+    NavKey nam{"NAM library"},ampSwitch{"Amp bypass",NavKey::Switch};
+    NavKey masterButton{"Open master EQ",NavKey::Link},catalog{"Catalog",NavKey::Link},board{"Board",NavKey::Link};
+    NavKey drums{"Drums",NavKey::Link},scenes{"Scenes",NavKey::Link};
+    NavKey section[5],block[12],pedal[7];
+    static constexpr int effectIds[]={2,4,5,3,9,10,11};
+    static constexpr int sectionIds[]={5,6,7,8,10};
+    static constexpr int pages[]={1,1,0,0,0,0,1,2,3,4,4,4};
+    std::vector<NavKey*> keys;
+    int statusRevision=-1,shownHead=-1,litBlocks=-1,secondLane=-1;
+    bool russian=false;
     void selectSection(int page){
         if(page==3)eqView.open();
+        else if(page==2)powerView.open(1);
         else setTab(page);
     }
-    void openTool(int which){
-        switch(which){
-            case 1: pedalView.open();break;
-            case 2: powerView.open();break;
-            case 3: powerView.open(1);break;
-            case 4: if(proc.route().advanced)parallelView.open();break;
-            case 5: drumEditor.open();break;
-            case 6: library.open();break;
-            case 8: sceneView.open();break;
-            case 9: diagnostics.open();break;
-            case 10: stage.open();break;
-            case 11: graph.open();break;
-            case 12: eqView.open();break;
-            case 13: drumEditor.openSong();break;
-            case 14: powerView.open(2);break;
-            case 15: powerView.open(3);break;
-            case 16: settings.openLibrary();break;
-            case 7: URL("https://github.com/maximprokopchuk/RiftAmp/releases").launchInDefaultBrowser();break;
-        }
+    void editBlock(int id){
+        if(id==12||id==13){setTab(id==13?4:0);pedalView.openSection(id==13);return;}
+        if(id==14){eqView.open();return;}
+        if(!isPositiveAndBelow(id,12))return;
+        if(id==Route::Cabinet){powerView.open(1);return;}
+        if(id==Route::Equalizer){setTab(3);return;}
+        setTab(pages[id]);
+        if(id==Route::Amplifier){if(proc.rig.setup().nam)settings.open(0);}
+        else pedalView.openEffect(id);
     }
-    void toolsMenu(){toolsView.open(proc.palette(),proc.route().advanced);}
-    TextButton compareButton{"A / B"};
     void compareTone(){
         proc.compare();
-        compareButton.setButtonText(proc.library.sideB?"B > A":"A > B");
-        repaint();
+        updateRigBar();repaint();
     }
-    RigView settings{proc};
-    ChainView chain;
-    TextButton simple{"Simple"},advanced{"Advanced"},routing{"Edit chain"},model{"Amp / NAM"},cabsButton{"Cab / IR"},quality{"Quality & pitch"};
-    int statusRevision=-1,shownHead=-1;
+    void translate(){
+        russian=uiRussian();compareButton.setButtonText("A / B");
+        simple.setButtonText(uiText("Simple","Простой"));
+        advanced.setButtonText(uiText("Advanced","Расширенный"));
+        stageButton.setButtonText(uiText("Stage","Концерт"));
+        compareButton.setTooltip(uiText("Compare tones. First press copies A to B. Edit B, then switch back.",
+                                       "При первом нажатии A копируется в B. Измените B и сравните с A."));
+        language.setButtonText(russian?"RU / EN":"EN / RU");
+        language.setTooltip(uiText("Switch to Russian","Переключить на английский"));
+        skinButton.setTitle(uiText("Settings and appearance","Настройки и оформление")+"  /  "+proc.palette().name);
+        skinButton.setTooltip(skinButton.getTitle());
+        bypass.setTitle(uiText("Plug-in power","Включить обработку"));
+        responseButton.setButtonText(uiText("Response","Отклик"));
+        powerButton.setButtonText(uiText("Power amp","Оконечник"));
+        nam.setButtonText(uiText("NAM library","Мои NAM"));
+        masterButton.setButtonText(uiText("Master EQ  /  Draw","Мастер EQ  /  Рисовать"));
+        masterButton.setTooltip(uiText("Parametric and dynamic EQ after both paths. Draw up to four curves.",
+                                      "Параметрический и динамический EQ после обеих веток. До четырёх кривых."));
+        catalog.setButtonText(uiText("Catalog","Каталог"));
+        board.setButtonText(uiText("Board","Педалборд"));
+        drums.setButtonText(uiText("Drums  >","Ритм  >"));
+        scenes.setButtonText(uiText("Scenes","Сцены"));
+        static constexpr const char* en[]={"PEDALS","AMP","CAB","EQ","FX"};
+        static constexpr const char* ru[]={"ПЕДАЛИ","УСИЛИТЕЛЬ","КАБИНЕТ","ЭКВАЛАЙЗЕР","ЭФФЕКТЫ"};
+        for(int i=0;i<5;i++)section[i].setButtonText(uiText(en[i],ru[i]));
+        bar.translate();
+        statusRevision=-1;litBlocks=-1;repaint();
+    }
     void updateRigBar(){
-        compareButton.setButtonText(proc.library.sideB?"B > A":"A > B");
+        if(russian!=uiRussian())translate();
         const auto r=proc.route();
-        simple.setToggleState(!r.advanced,dontSendNotification);
-        advanced.setToggleState(r.advanced,dontSendNotification);
-        routing.setEnabled(r.advanced);
-        if(!r.advanced&&chain.isVisible())chain.setVisible(false);
-        if(statusRevision!=proc.rig.revision.load()||shownHead!=proc.ampModel->getIndex()){
-            if(shownHead!=proc.ampModel->getIndex())repaint();
-            shownHead=proc.ampModel->getIndex();
+        bypass.setToggleState(on(power),dontSendNotification);
+        int mask=0;
+        for(int i=0;i<12;i++)if(proc.enabledBlock(i))mask|=1<<i;
+        const auto side=r.advanced?proc.parallel.settings():ParallelState{};
+        const int paths=side.on?1+side.solo:0;
+        if(strip.route.pack()!=r.pack()||mask!=litBlocks||secondLane!=paths||
+           statusRevision!=proc.rig.revision.load()||shownHead!=proc.ampModel->getIndex()){
+            strip.route=r;litBlocks=mask;secondLane=paths;
+            shownHead=strip.head=proc.ampModel->getIndex();
             statusRevision=proc.rig.revision.load();
+            simple.setToggleState(!r.advanced,dontSendNotification);
+            advanced.setToggleState(r.advanced,dontSendNotification);
+            routing.setButtonText((paths>1?String(paths==2?"A solo  /  ":"B solo  /  "):paths?"A+B  /  ":"")+uiText("Full chain","Цепочка"));
             const auto s=proc.rig.setup();
             const bool failed=proc.rig.status().error.isNotEmpty();
-            chain.originMark=s.nam&&s.files[2].online?toneLogo(true):Image{};
-            chain.repaint();
-            model.setButtonText(s.nam&&s.files[2].online?"TONE3000":s.nam?(failed?"Check NAM":"NAM active"):
-                                shownHead?headNames[shownHead]:"Amp / NAM");
-            cabsButton.setButtonText(s.dual?(failed?"Check IR":"Dual cab / IR"):"Cab / IR");
+            model.setButtonText((s.nam&&s.files[2].online?String("TONE3000"):s.nam?(failed?uiText("Check NAM","Ошибка NAM"):String("NAM")):
+                                String(headNames[shownHead]))+"    "+String::fromUTF8("▾"));
+            ampSwitch.setButtonText(proc.enabledBlock(6)?uiText("Amp on","Усил. вкл"):uiText("Amp off","Усил. выкл"));
+            ampSwitch.setToggleState(proc.enabledBlock(6),dontSendNotification);
+            for(int i=0;i<rift::count;i++)strip.values[i]=val(i);
+            for(int i=0;i<7;i++)pedal[i].setToggleState(proc.enabledBlock(effectIds[i]),dontSendNotification);
+            arrangeNavigation();repaint();
+        }
+        auto sideB=proc.library.sideB;
+        if(compareButton.getToggleState()!=sideB||compareButton.getButtonText()=="A / B"){
+            compareButton.setToggleState(sideB,dontSendNotification);
+            compareButton.setButtonText(String(sideB?"B  ":"A  ")+uiText("Compare","Сравнить"));
         }
         settings.refresh();
     }
     void installRig(){
-        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton,&toolsButton}){
-            b->setComponentID(b->getButtonText());addAndMakeVisible(b);
+        auto add=[this](NavKey& b){keys.push_back(&b);addAndMakeVisible(b);};
+        for(auto* b:{&simple,&advanced,&routing,&compareButton,&stageButton,&language,&skinButton,&bypass,&calibrate,&tunerButton,
+                     &model,&responseButton,&powerButton,&iron,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
+        for(int i=0;i<5;i++){
+            auto& key=section[i];key.face=NavKey::Section;key.index=sectionIds[i];key.lane=&strip;
+            key.setComponentID("section"+String(i));key.onClick=[this,i]{selectSection(i);};add(key);
+        }
+        for(int i=0;i<12;i++){
+            auto& key=block[i];key.face=NavKey::Block;key.index=i;key.lane=&strip;
+            key.setComponentID("block"+String(i));key.setButtonText(GraphBlocks::shortNames[i]);
+            key.onClick=[this,i]{editBlock(i);};add(key);
+        }
+        for(int i=0;i<7;i++){
+            auto& key=pedal[i];int id=effectIds[i];
+            key.setComponentID("effect"+String(id));key.setButtonText(GraphBlocks::names[id]);
+            key.onClick=[this,id]{editBlock(id);};add(key);
         }
         addChildComponent(pedalView);addChildComponent(powerView);
-        addChildComponent(sceneView);addChildComponent(toolsView);
+        addChildComponent(sceneView);addChildComponent(drumEditor);
         addChildComponent(stage);addChildComponent(eqView);
-        addChildComponent(graph);addChildComponent(diagnostics);
-        toolsView.chosen=[this](int which){openTool(which);};
+        addChildComponent(graph);addChildComponent(diagnostics);addChildComponent(settings);
         eqView.changed=[this]{proc.dirty();};
-        graph.editExternal=[this](int page){if(page==3)eqView.open();else settings.open(page);};
+        eqView.languageChanged=[this](bool ru){setUiRussian(ru);translate();updateRigBar();};
         eqView.showGraphic=[this]{setTab(3);};
-        addChildComponent(masterButton);
-        masterButton.setComponentID("Open master EQ");
-        masterButton.setTooltip("Parametric and dynamic EQ after both paths. Draw up to four curves.");
-        masterButton.onClick=[this]{eqView.open();};
-        addChildComponent(parallelView);addChildComponent(drumEditor);
+        graph.editBlock=[this](int,int id){editBlock(id);};
+        graph.editExternal=[this](int page){if(page==3)eqView.open();else settings.open(page);};
+        powerView.openDual=[this]{settings.open(1);};
+        settings.openMics=[this]{powerView.open(1);};
+        settings.openRoom=[this]{powerView.open(2);};
         pedalView.changed=[this]{proc.dirty();};
-        toolsButton.onClick=[this]{toolsMenu();};
-        toolsButton.setTooltip("Pedals, power stage, mics, parallel amps, drums and presets");
-        addChildComponent(chain);addChildComponent(settings);
-        chain.setComponentID("chain");
-        compareButton.setTooltip("A/B comparison. First press copies A to B. Edit B, then switch back.");
-        compareButton.setButtonText(proc.library.sideB?"B > A":"A > B");
-        compareButton.onClick=[this]{compareTone();};
-        simple.onClick=[this]{auto r=proc.route();r.advanced=false;proc.changeRoute(r);updateRigBar();};
-        advanced.onClick=[this]{auto r=proc.route();r.advanced=true;proc.changeRoute(r);updateRigBar();chain.open();};
-        routing.onClick=[this]{chain.open();};
-        model.onClick=[this]{settings.open(0);};
-        cabsButton.onClick=[this]{settings.open(1);};
-        quality.onClick=[this]{settings.open(2);};
-        chain.readOrder=[this]{return proc.route().order;};
-        chain.moveBlock=[this](int a,int b){auto r=proc.route();r.move(a,b);proc.changeRoute(r);};
-        chain.active=[this](int i){return proc.enabledBlock(i);};
-        chain.toggle=[this](int i){proc.toggleBlock(i);};
-        chain.reset=[this]{auto r=proc.route();r.order=Route::standard;proc.changeRoute(r);};
-        chain.edit=[this](int i){
-            constexpr int pages[]={1,1,0,0,0,0,1,2,3,4,4,4};
-            if(!isPositiveAndBelow(i,12))return;
-            selectSection(pages[i]);
-            if(i==Route::Amplifier&&proc.rig.setup().nam)settings.open(0);
-            if(i==Route::Cabinet&&proc.rig.setup().dual)settings.open(1);
+        pedalView.readEffect=[this](int id,int n){return proc.read(GraphBlocks::sliderIds[id][n]);};
+        pedalView.writeEffect=[this](int id,int n,float v){change(GraphBlocks::sliderIds[id][n],v);};
+        pedalView.effectEnabled=[this](int id){return proc.enabledBlock(id);};
+        pedalView.canBypass=[this](int id){return proc.route().advanced||Processor::switchFor(id)>=0;};
+        pedalView.toggleEffect=[this](int id){proc.toggleBlock(id);};
+        pedalView.applyEffect=[this](int id,const std::array<float,4>& v){
+            for(int i=0;i<jmin(4,GraphBlocks::parameterCount(id));++i)change(GraphBlocks::sliderIds[id][i],v[i]);
+            if(!proc.enabledBlock(id))proc.toggleBlock(id);
         };
-        updateRigBar();
+        compareButton.onClick=[this]{compareTone();};
+        stageButton.onClick=[this]{stage.open();};
+        language.onClick=[this]{setUiRussian(!uiRussian());translate();updateRigBar();};
+        bypass.onClick=[this]{change(power,!on(power));updateRigBar();};
+        drums.onClick=[this]{drumEditor.open();};
+        scenes.onClick=[this]{sceneView.open();};
+        simple.onClick=[this]{auto r=proc.route();r.advanced=false;proc.changeRoute(r);updateRigBar();};
+        advanced.onClick=[this]{auto r=proc.route();r.advanced=true;proc.changeRoute(r);updateRigBar();graph.open();};
+        routing.onClick=[this]{if(proc.route().advanced)graph.open();};
+        model.onClick=[this]{settings.open(0);};
+        powerButton.onClick=[this]{powerView.open(0);};
+        iron.onClick=[this]{powerView.open(3);};
+        nam.onClick=[this]{settings.openLibrary();};
+        ampSwitch.onClick=[this]{if(proc.route().advanced)proc.toggleBlock(6);updateRigBar();};
+        masterButton.onClick=[this]{eqView.open();};
+        catalog.onClick=[this]{pedalView.openCatalog(tab==4);};
+        board.onClick=[this]{pedalView.openSection(tab==4);};
+        calibrate.setButtonText("CAL");tunerButton.setButtonText("TUNE");
+        translate();updateRigBar();
     }
     Console console{proc};
-    HeaderButton calibrate{"CAL"};
     CalibrationView calibration;
     LeadResponse response{proc};
-    TextButton responseButton{"RESPONSE"};
-    HeaderButton tunerButton{"TUNE"};
     TunerView tunerView{proc.tuner};
     Image originalFace,face;
-    class SkinButton final : public Button {
-    public:
-        SkinButton():Button("Choose visual theme"){
-            setComponentID("theme");
-            setMouseCursor(MouseCursor::PointingHandCursor);
-            setWantsKeyboardFocus(true);
-        }
-        Colour accent;
-        void paintButton(Graphics& g,bool over,bool pressed) override {
-            const bool focus=over||pressed||hasKeyboardFocus(false);
-            auto box=getLocalBounds().toFloat().reduced(1);
-            g.setColour(focus?accent.withAlpha(.17f):Colours::black.withAlpha(.38f));
-            g.fillRoundedRectangle(box,6);
-            g.setColour(accent.withAlpha(focus?1.f:.35f));
-            g.drawRoundedRectangle(box,6,1);
-            // Three inset swatches arranged like the slant of the RIFT mark.
-            float size=box.getHeight()*.50f;
-            for(int i=0;i<3;i++){
-                Path swatch;
-                swatch.addRoundedRectangle(box.getCentreX()+size*(i-1)*.38f-size*.13f,
-                                          box.getCentreY()-size*.5f,size*.26f,size,1.f);
-                g.setColour(accent.withAlpha(.38f+.31f*i));
-                g.fillPath(swatch,AffineTransform::shear(-.34f,0).translated(.34f*box.getCentreY(),0));
-            }
-        }
-    } skinButton;
     TooltipWindow tooltips{this,550};
     int shownSkin=-1,style=0;
     Colour tinted(std::uint32_t argb)const{return proc.palette().tint(argb);}
     void skinMenu(){
         PopupMenu options;
         static_assert(Console::total==Processor::styleCount);
-        options.addSectionHeader("Layout");
+        options.addItem(201,uiText("Quality and pitch","Качество и строй"));
+        options.addItem(202,uiText("Diagnostics","Диагностика"));
+        options.addItem(203,uiText("Releases on GitHub","Версии на GitHub"));
+        options.addSeparator();
+        options.addSectionHeader(uiText("Layout","Оформление"));
         for(int i=0;i<Console::total;i++)options.addItem(101+i,Console::names[i],true,i==style);
         options.addSeparator();
-        options.addSectionHeader("Colour");
+        options.addSectionHeader(uiText("Colour","Цвет"));
         for(int i=0;i<Theme::count;i++){
             const auto& t=Theme::get(i);
             Image swatch(Image::ARGB,28,28,true);
@@ -210,7 +216,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
         options.showMenuAsync(PopupMenu::Options().withTargetComponent(&skinButton)
                               .withMinimumWidth(166).withStandardItemHeight(32),
                               [safe](int id){if(!safe||!id)return;
-            if(id>=101)safe->setStyle(id-101);
+            if(id==201)safe->settings.open(2);
+            else if(id==202)safe->diagnostics.open();
+            else if(id==203)URL("https://github.com/maximprokopchuk/RiftAmp/releases").launchInDefaultBrowser();
+            else if(id>=101)safe->setStyle(id-101);
             else safe->setSkin(id-1);});
     }
     void refreshTheme(){
@@ -220,24 +229,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
         hot=-1;
         shownSkin=index;
         const auto& t=Theme::get(index);
-        if(!style)face=t.artwork(originalFace);
+        face=t.artwork(originalFace);
         textCol=t.text;amber=t.accent;ink=t.background;dim=t.tint(0xffb7ab9b);
-        skinButton.accent=t.accent;
-        skinButton.setTitle("Layout and colour, "+String(Console::names[style])+" / "+String(t.name));
-        skinButton.setTooltip(skinButton.getTitle());
         bar.applyTheme(t);graph.applyTheme(t);diagnostics.applyTheme(t);
-        chain.applyTheme(t);settings.applyTheme(t);powerView.applyTheme(t);parallelView.applyTheme(t);
-        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton,&toolsButton}){
-            b->setColour(TextButton::buttonColourId,t.tint(0xff262423));
-            b->setColour(TextButton::buttonOnColourId,t.accent);
-            b->setColour(TextButton::textColourOffId,t.text);
-            b->setColour(TextButton::textColourOnId,Colours::black);
-        }
-        masterButton.setColour(TextButton::buttonColourId,t.tint(0xff262423));
-        masterButton.setColour(TextButton::textColourOffId,t.accent);
-        calibrate.applyTheme(t);
-        responseButton.setColour(TextButton::buttonColourId,t.tint(0xff262423));
-        responseButton.setColour(TextButton::textColourOffId,t.accent);
+        settings.applyTheme(t);powerView.applyTheme(t);
+        for(auto* key:keys)key->applyTheme(t);
+        translate();updateRigBar();
         calibration.applyTheme(t);response.applyTheme(t);
         tunerButton.applyTheme(t);tunerView.applyTheme(t);
         if(style)console.arrange(style,tab);
@@ -253,14 +250,22 @@ class Panel final: public AudioProcessorEditor,private Timer {
     struct Switch {int id; Rect box;const char* name;};
     std::vector<Switch> switches;
     Colour textCol,amber,ink,dim;
-    static constexpr int tabs[]={0,341,647,950,1236,1536};
     static constexpr float dx[]={216,402,586,770,955,1139,1325};
     static constexpr float dy[]={628,628,628,628,628,628,628};
     static constexpr float angle[]={.814f,-.652f,.50f,-.785f,.57f,-.321f,1.10f};
     static constexpr float fx[]={105,471,833,1234};
     static constexpr float fa[]={0.f,-1.06f,0.f,.485f};
     float scale()const{return float(getWidth())/1536.f;}
-    Pt loc(const MouseEvent& e)const{return e.position/scale();}
+    Pt loc(const MouseEvent& e)const{
+        auto p=e.position/scale();
+        if(p.y<244||p.y>=1100)return {-1,-1};
+        if(style==1)p.y=p.y<549?105+(p.y-244)*295/305:507+(p.y-549)*517/551;
+        else if(style==2){
+            if(p.y<939){p.x=246+p.x*1290/1536;p.y=99+(p.y-244)*750/695;}
+            else p.y=849+(p.y-939)*175/161;
+        }else p.y-=76;
+        return p;
+    }
     float val(int i)const{return proc.read(i);}
     bool on(int i)const{return val(i)>.5f;}
     static Rect center(float x,float y,float w,float h){return {x-w/2,y-h/2,w,h};}
@@ -457,7 +462,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
             moved|=displayLevel[c]!=newLevel;displayLevel[c]=newLevel;
         }
         if(refresh){repaint();if(response.isVisible())response.refresh();}
-        else if(moved)repaint(((style?console.meters():Rect(1172,16,254,64))*scale()).getSmallestIntegerContainer());
+        else if(moved){
+            repaint((Rect(1314,10,135,72)*scale()).getSmallestIntegerContainer());
+            if(style==1)repaint((Rect(50,257,904,286)*scale()).getSmallestIntegerContainer());
+        }
     }
     int hit(Pt p)const{
         if(style)return console.hit(p);
@@ -478,16 +486,14 @@ public:
         calibrate.setComponentID("cal");
         calibrate.setTitle("Calibrate guitar input");
         calibrate.onClick=[this]{calibration.open();};
-        addAndMakeVisible(calibrate);
         addChildComponent(calibration);
         responseButton.setTitle("Adjust Lead response");
         responseButton.onClick=[this]{response.open();};
-        addAndMakeVisible(responseButton);
         addChildComponent(response);
         tunerButton.setComponentID("tune");tunerButton.setTitle("Open chromatic tuner");
-        addAndMakeVisible(tunerButton);addChildComponent(tunerView);
+        addChildComponent(tunerView);
         tunerButton.onClick=[this]{tunerView.show();};
-        addAndMakeVisible(skinButton);addChildComponent(library);
+        addChildComponent(library);
         skinButton.onClick=[this]{skinMenu();};
         originalFace=ImageCache::getFromMemory(riftArtBegin,int(reinterpret_cast<uintptr_t>(riftArtEnd)-reinterpret_cast<uintptr_t>(riftArtBegin)));
         refreshTheme();
@@ -497,32 +503,54 @@ public:
         setSize(990,768);displayLevel[0]=displayLevel[1]=-70;
         startTimerHz(30);
     }
-    void resized()override{
-        int top=roundToInt(getWidth()*2./3.);
-        int split=roundToInt(1120*scale());
-        bar.setBounds(0,top,getWidth(),jmax(0,split-top));
-        int left=13;
-        for(auto* b:{&simple,&advanced,&routing,&model,&cabsButton,&quality,&compareButton,&toolsButton}){
-            int width=b==&simple?128:b==&advanced?188:b==&routing?184:b==&quality?235:b==&compareButton?136:b==&toolsButton?150:b==&model?215:204;
-            b->setBounds((Rect(float(left),1130,float(width),51)*scale()).toNearestInt());
-            left+=width+10;
+    void arrangeNavigation(){
+        auto place=[this](NavKey& b,float x,float y,float w,float h,bool show=true){
+            b.setVisible(show);
+            if(show)b.setBounds((Rect(x,y,w,h)*scale()).toNearestInt());
+        };
+        place(compareButton,693,17,162,58);place(stageButton,862,17,114,58);
+        place(language,984,22,113,48);place(calibrate,1105,19,66,54);
+        place(tunerButton,1174,19,73,54);place(skinButton,1249,17,61,58);
+        place(bypass,1453,11,70,70);
+        const bool full=strip.route.advanced;
+        place(simple,22,105,129,53);place(advanced,154,105,185,53);
+        for(int i=0;i<5;i++){
+            section[i].setToggleState(tab==i,dontSendNotification);
+            place(section[i],377+i*232,99,214,65,!full);
         }
-        library.setBounds(getLocalBounds());
-        sceneView.setBounds(getLocalBounds());toolsView.setBounds(getLocalBounds());
-        stage.setBounds(getLocalBounds());eqView.setBounds(getLocalBounds());
-        graph.setBounds(getLocalBounds());diagnostics.setBounds(getLocalBounds());
-        pedalView.setBounds(getLocalBounds());powerView.setBounds(getLocalBounds());
-        parallelView.setBounds(getLocalBounds());drumEditor.setBounds(getLocalBounds());
-        chain.setBounds(getLocalBounds());settings.setBounds(getLocalBounds());
-        const Rect eqLink=style==1?Rect(1000,201,371,80):style==2?Rect(1030,174,352,76):Rect(1034,230,349,72);
-        masterButton.setBounds((eqLink*scale()).toNearestInt());
-        calibrate.setBounds((Rect(330,23,55,48)*scale()).toNearestInt());
-        calibration.setBounds(getLocalBounds());
-        responseButton.setBounds(((style?console.responseArea():Rect(1140,821,206,51))*scale()).toNearestInt());
-        response.setBounds(getLocalBounds());
-        tunerButton.setBounds((Rect(389,23,71,48)*scale()).toNearestInt());
-        tunerView.setBounds(getLocalBounds());
-        skinButton.setBounds((Rect(1074,20,65,52)*scale()).toNearestInt());
+        int count=0,x=361;
+        for(int id:strip.route.order)if(litBlocks&(1<<id))++count;
+        const int right=secondLane?1268:1322;
+        for(int id:strip.route.order){
+            auto& key=block[id];
+            const bool show=full&&(litBlocks&(1<<id));
+            const int w=jmin(210,(right-361)/jmax(1,count));
+            key.setToggleState(tab==pages[id]&&id>=2,dontSendNotification);
+            place(key,x,99,w,65,show);
+            if(show)x+=w;
+        }
+        routing.setEnabled(full);
+        place(routing,right+6,104,1516-right-6,54,full);
+        const bool amp=tab==1,effects=tab==0||tab==4;
+        place(model,26,183,242,48,amp);
+        place(responseButton,full?440:648,182,193,51,amp);
+        place(powerButton,full?643:851,182,202,51,amp);
+        place(iron,full?856:1064,182,113,51,amp);
+        place(nam,full?987:1195,182,239,51,amp);
+        place(ampSwitch,1297,183,214,48,amp&&full);
+        place(masterButton,1035,180,472,53,tab==3);
+        for(int i=0;i<7;i++)place(pedal[i],30+(i%4)*224,183,213,50,effects&&((i>=4)==(tab==4)));
+        place(catalog,1060,183,208,48,effects);
+        place(board,1288,183,218,48,effects);
+        place(drums,14,1117,154,56);place(scenes,1356,1117,163,56);
+        bar.setBounds((Rect(176,1099,1168,92)*scale()).toNearestInt());
+    }
+    void resized()override{
+        arrangeNavigation();
+        for(Component* c:std::array<Component*,13>{&library,&sceneView,&drumEditor,&stage,&eqView,&graph,&diagnostics,
+                                &pedalView,&powerView,&settings,&calibration,&response,&tunerView}){
+            c->setBounds(getLocalBounds());
+        }
     }
     void songFromController(int delta){stage.step(delta);}
     void compareFromController(){compareTone();}
@@ -532,33 +560,47 @@ public:
     void paint(Graphics& g)override{
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
         g.setImageResamplingQuality(Graphics::mediumResamplingQuality);
-        if(tab==1)console.art.select(Head(proc.ampModel->getIndex()),shownSkin);
-        if(style){console.paint(g,hot,displayLevel);return;}
-        g.drawImageAt(face,0,0);
-        const auto area=g.getClipBounds();
-        if(area.getY()<94){
+        g.setGradientFill(ColourGradient(tinted(0xff302c29),0,0,tinted(0xff141313),0,94,false));
+        g.fillRect(0,0,1536,94);
+        g.drawImage(face,23,19,161,53,122,16,208,64);
+        auto display=Rect(207,16,475,60);
+        g.setColour(tinted(0xff0e0d0c));g.fillRoundedRectangle(display,8);
+        g.setColour(tinted(0xff49433b));g.drawRoundedRectangle(display,8,1.5f);
+        int i=proc.getCurrentProgram();
+        label(g,display.removeFromLeft(44),"<",26,dim);
+        label(g,display.removeFromRight(44),">",26,dim);
+        label(g,display.removeFromLeft(54),proc.library.custom?"U":String(i+1).paddedLeft('0',2),23,amber);
+        g.setColour(textCol);g.setFont(FontOptions(26,Font::bold));
+        g.drawFittedText(proc.patchName(),display.toNearestInt(),Justification::centred,1);
+        {
+            Graphics::ScopedSaveState save(g);
+            g.addTransform(AffineTransform::translation(-1177,0).scaled(.51f,.88f).translated(1320,6));
             meter(g);
-            auto display=center(768,47,471,50);
-            g.setColour(tinted(0xff0e0d0c));g.fillRoundedRectangle(display,8);
-            int i=proc.getCurrentProgram();
-            label(g,display,(proc.library.custom?String("U"):String(i+1).paddedLeft('0',2))+"   "+proc.patchName().toUpperCase(),30,textCol,false,.06f);
-            if(!on(power)){
-                g.setColour(tinted(0xdd161514));g.fillRect(1446,2,86,89);
-                label(g,center(1489,46,87,54),"OFF",21,dim);
-            }
         }
-        if(area.getBottom()<=94)return;
-        if(tab!=1){
-            g.setColour(tinted(0xff1a1715));g.fillRect(342,151,304,17);
-            float x=(tabs[tab]+tabs[tab+1])*.5f;
-            for(int i=9;i>=1;i--){
-                g.setColour(amber.withAlpha(.12f));g.fillRoundedRectangle(center(x,163,246.f+i*2,i*1.6f),3);
-            }
-            g.setColour(amber);g.fillRoundedRectangle(center(x,163,247,4),2);
-        }
-        controls(g);
+        if(g.getClipBounds().getBottom()<=94)return;
+        g.setColour(tinted(0xff1d1b1a));g.fillRect(0,94,1536,74);
+        g.setColour(tinted(0xff11100f));g.fillRoundedRectangle(16,100,329,64,10);
+        g.setColour(tinted(0xff242221));g.fillRect(0,168,1536,76);
+        g.setColour(tinted(0xff393631));for(int y:{93,167,243,1099})g.drawHorizontalLine(y,0,1536);
+        if(tab==3)label(g,{22,180,486,53},uiText("GRAPHIC EQ    /    9 BANDS","ГРАФИЧЕСКИЙ EQ    /    9 ПОЛОС"),24,amber);
+        if(tab==1)console.art.select(Head(proc.ampModel->getIndex()),shownSkin);
+        // Keep all original control geometry and inverse-map pointer gestures in loc().
+        auto rack=[&](int from,int to,int x,int y,int dest){
+            Graphics::ScopedSaveState save(g);
+            if(!g.reduceClipRegion(Rectangle<int>(0,y,1536,dest-y)))return;
+            g.addTransform(AffineTransform::translation(float(-x),float(-from))
+                           .scaled(1536.f/(1536-x),float(dest-y)/(to-from)).translated(0,float(y)));
+            if(style)console.paint(g,hot,displayLevel);
+            else{g.drawImageAt(face,0,0);controls(g);}
+        };
+        if(style==1){rack(105,400,0,244,549);rack(507,1024,0,549,1100);}
+        else if(style==2){rack(99,849,246,244,939);rack(849,1024,0,939,1100);}
+        else rack(168,1024,0,244,1100);
     }
-    void setTab(int t){tab=t;masterButton.setVisible(tab==3);responseButton.setVisible(tab==1);layoutControls();if(style)console.arrange(style,tab);hot=-1;repaint();}
+    void setTab(int t){
+        tab=t;updateRigBar();layoutControls();if(style)console.arrange(style,tab);hot=-1;
+        arrangeNavigation();repaint();
+    }
     void mouseMove(const MouseEvent& e)override{
         int h=hit(loc(e));
         if(hot!=h){hot=h;repaint();}
@@ -567,22 +609,18 @@ public:
     }
     void mouseExit(const MouseEvent&)override{hot=-1;repaint();}
     void mouseDown(const MouseEvent& e)override{
-        auto p=loc(e);
-        if(p.y<94){
-            if(p.x>1441)change(power,!on(power));
-            else if(p.x>469&&p.x<1067){
-                if(p.x<553)load(proc.getCurrentProgram()-1);
-                else if(p.x>980)load(proc.getCurrentProgram()+1);
-                else menu();
-            }
-            return;
+        const auto cursor=e.position/scale();
+        if(cursor.y<94&&cursor.x>=207&&cursor.x<=682){
+            if(cursor.x<251)load(proc.getCurrentProgram()-1);
+            else if(cursor.x>638)load(proc.getCurrentProgram()+1);
+            else menu();
+            updateRigBar();return;
         }
+        auto p=loc(e);if(p.y<0)return;
         if(style){
-            if(auto page=console.tabAt(p);page>=0){selectSection(page);return;}
             if(auto option=console.optionAt(p);option>=0){change(tab==1?channel:cabType,option);return;}
             if(auto sw=console.switchAt(p);sw>=0){change(sw,!on(sw));return;}
         }else{
-            if(p.y<168){for(int i=0;i<5;i++)if(p.x<tabs[i+1]){selectSection(i);break;}return;}
             if(tab==1&&center(768,847,633,63).contains(p)){change(channel,int((p.x-452)/211));return;}
             if(tab==2&&center(432,800,620,85).contains(p)){change(cabType,(int(val(cabType))+(p.x<267?2:1))%3);return;}
             for(const auto& sw:switches)if(sw.box.contains(p)){change(sw.id,!on(sw.id));return;}

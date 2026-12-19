@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 namespace rift {
 class LibraryView final:public Component,private ListBoxModel {
     Processor& proc;
@@ -148,6 +149,16 @@ public:
     }
     ~LibraryView()override{list.setModel(nullptr);}
     void open(){
+        query.setTextToShowWhenEmpty(uiText("Search by name, genre or amp","Название, жанр или усилитель"),Colours::grey);
+        name.setTextToShowWhenEmpty(uiText("Name this sound","Имя пресета"),Colours::grey);
+        factory.setButtonText(uiText("Factory","Заводские"));
+        user.setButtonText(uiText("My tones","Мои"));
+        liked.setButtonText(uiText("Favourites","Избранное"));
+        done.setButtonText(uiText("Done","Готово"));
+        save.setButtonText(uiText("Save new","Сохранить"));
+        importFile.setButtonText(uiText("Import","Импорт"));
+        exportFile.setButtonText(uiText("Export","Экспорт"));
+
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
         accent=proc.palette().accent;
         for(auto* b:{&factory,&user,&liked,&save,&importFile,&exportFile,&done}){
@@ -158,7 +169,7 @@ public:
         }
         name.setText(proc.patchName(),false);query.setText({},false);
         amp.setSelectedId(1,dontSendNotification);group=proc.library.custom?1:0;
-        scan();report("Click a star to favourite. Click a row to listen. Double-click to return.");
+        scan();report(uiText("Click a star to favourite. Click a row to listen. Double-click to return.","Звезда добавит в избранное. Щелчок для прослушивания, двойной щелчок для возврата."));
     }
     bool keyPressed(const KeyPress& k)override{
         if(k!=KeyPress::escapeKey)return false;
@@ -185,14 +196,14 @@ public:
         g.fillAll(Colour(0xbd000000));g.setColour(Colour(0xff212122));g.fillRoundedRectangle(b.toFloat(),14);
         int x=list.getX(),y=list.getY()-29,w=list.getWidth();
         g.setColour(accent);g.setFont(FontOptions(20,Font::bold));
-        g.drawText("PRESET LIBRARY",x,b.getY()+21,210,35,Justification::centredLeft);
+        g.drawText(uiText("PRESET LIBRARY","ПРЕСЕТЫ"),x,b.getY()+21,210,35,Justification::centredLeft);
         g.setColour(Colour(0xffc5bdb4));g.setFont(FontOptions(14));
         g.drawText(notice,x,list.getBottom()+5,w,32,Justification::centredLeft);
-        g.drawText("Save and export the current tone. Local files, NAM and drum parts stay in this project.",x,b.getBottom()-45,w,25,Justification::centredLeft);
+        g.drawText(uiText("Save and export the current tone. Local files, NAM and drum parts stay in this project.","Сохрани или экспортируй звук. Файлы, NAM и барабаны остаются в проекте."),x,b.getBottom()-45,w,25,Justification::centredLeft);
         g.setFont(FontOptions(12,Font::bold));
-        g.drawText(String(getNumRows())+"   TONES",x+44,y,132,27,Justification::centredLeft);
-        g.drawText("STYLE",x+w-302,y,130,27,Justification::centredLeft);
-        g.drawText("AMP",x+w-153,y,120,27,Justification::centredLeft);
+        g.drawText(String(getNumRows())+uiText("   TONES","   ЗВУКОВ"),x+44,y,132,27,Justification::centredLeft);
+        g.drawText(uiText("STYLE","СТИЛЬ"),x+w-302,y,130,27,Justification::centredLeft);
+        g.drawText(uiText("AMP","УСИЛИТЕЛЬ"),x+w-153,y,120,27,Justification::centredLeft);
     }
 };
 }

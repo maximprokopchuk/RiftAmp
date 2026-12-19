@@ -2,28 +2,23 @@
 
 [English manual](../README.md) · [На русском](RIG.ru.md)
 
-The standalone app and the plug-in share the same controls. Start with **Simple** to keep the factory signal order. **Advanced** opens the editor and enables the order saved in the project. Choose **Edit chain** to reopen it. The order and the three extra bypass switches survive a round trip through Simple. The two modes share the amp, pedals, cabinet settings and effects.
+In **Simple** the signal follows the factory order. **Advanced** activates the saved route and opens the map. **Full chain** returns to the map from the editor. Switching to Simple keeps the order and additional bypass switches for your next visit to Advanced.
 
-![Signal chain with Amp selected and active paths highlighted](screens/rig/chain-editor.png)
+![Main path and bank of bypassed effects](screens/rig/chain-editor.png)
 
 ## Build a chain
 
-Follow the arrows across the top row, back across the middle, then along the bottom. Drag a block or select **Earlier** or **Later**. Click its power icon to bypass it. Double-click to edit. For example, on **Obsidian Lead**, move Delay immediately before Amp to distort the repeats. Return Delay to its original position for cleaner repeats. Turn down your monitors before changing the order.
+Follow **IN** on the left to **OUT** on the right. Drop a block between its neighbours, or return it to the bank beneath the cable to bypass it. Click an active block in A to open its editor. Choose **Connect B** to add a parallel path and **Mixer** to adjust the balance. [Editing and shortcuts](GRAPH.md).
 
-| Key | Action |
-|---|---|
-| Up / Down | Select the previous or next block |
-| Left / Right | Move the selection earlier or later |
-| Space / Return | Toggle bypass / open the editor |
-| Esc | Cancel the drag or close the view |
+Each path has one Gate, Transpose, Octave, Phaser, Fuzz, Drive, Amp, Cab, EQ, Chorus, Delay and Reverb. **Reset order** restores the sequence. Use the [pedalboard](PEDALS.md) before and after the paths for additional instances. Host third-party effects in your DAW.
 
-The chain has one instance each of Gate, Transpose, Octave, Phaser, Fuzz, Overdrive, Amp / NAM, Cab / IR, EQ, Chorus, Delay and Reverb. **Reset order** moves them back without resetting knobs or enabling bypassed effects. Input, output protection and drums stay fixed. The two cabinets mix inside the Cab block. This editor controls the main path. Open the independent [PRE and POST pedals](PEDALS.md) and a second [parallel amp](PARALLEL.md) under **Tools**. Third-party plug-ins must be hosted by your DAW.
+![Six single-cab choices](screens/ui/gallery.png)
 
 ## Load and blend cabinets
 
 ![Cabinet mixer with two imported WAV files, 37 percent B and automatic alignment](screens/rig/ir-loader.png)
 
-1. Open **Cab / IR**. Select a factory cabinet or **Load WAV** in each slot. Use mono or stereo WAV files of up to 200 ms and 4 MiB each, in 16/24/32-bit PCM or 32-bit floating point. RIFT converts the sample rate and normalizes imported responses while preserving stereo balance.
+1. Open **Cab → Dual / IR**. Select a factory cabinet or **Load WAV** in each slot. Use mono or stereo WAV files of up to 200 ms and 4 MiB each, in 16/24/32-bit PCM or 32-bit floating point. RIFT converts the sample rate and normalizes imported responses while preserving stereo balance.
 2. Set **Blend to B** to 0% for A, 100% for B or 50% for an equal mix. Check that the cabinet is on. **Dual cab off** restores the single cabinet on the original Cab page. Ribbon Blend applies to factory microphones. Cabinet filtering and Room follow the mix.
 3. Listen for thinning at 50%. **Auto align** estimates arrival time and polarity from the left channels. An uncertain estimate leaves only manual adjustment active. Use **Invert B** to reverse the detected polarity. A positive offset delays B, a negative offset delays A. Total correction is limited to ±20 ms. **Reset phase** clears alignment, inversion and offset. [How correlation works](PHASE.md).
 4. **Remove** forgets an imported file. Selecting a factory slot or disabling the mixer keeps the imported file available for later.
@@ -44,6 +39,6 @@ Open [TONE3000](TONE3000.md) via **Browse tones**. Online previews are excluded 
 
 ![Independent playback and export quality menus and Low Tune switch](screens/rig/quality.png)
 
-Under **Quality & pitch**, use **Classic 2x** for the original amp tone. Both selectors start there. Try **Eco 1x** for a lower CPU load or **High 4x** to reduce aliasing. Offline export applies only when the host signals an offline render. Real-time bounces and standalone playback use Live. Match both selectors for a consistent result. Fuzz and Overdrive share the native amp oversampling when immediately preceding it in that order. Separated pedals and pedals feeding NAM run at the session rate. [Quality measurements](QUALITY.md).
+Under **Settings → Quality and pitch**, use **Classic 2x** for the original amp tone. Both selectors start there. Try **Eco 1x** for a lower CPU load or **High 4x** to reduce aliasing. Offline export applies only when the host signals an offline render. Real-time bounces and standalone playback use Live. Match both selectors for a consistent result. Fuzz and Overdrive share the native amp oversampling when immediately preceding it in that order. Separated pedals and pedals feeding NAM run at the session rate. [Quality measurements](QUALITY.md).
 
 **Low Tune** is optional. Try **Low Tide** at −2 semitones on a sustained low string. Compare with Low Tune off for fast picking and chords. Transpose at zero skips the shifter in both modes. Pitch shifting can still soften or delay attacks. [Low-note tests](TRANSPOSE.md).

@@ -236,7 +236,10 @@ public:
             buffer.setSelectedId(s.bufferSize,dontSendNotification);
         }
         quick.setEnabled(quickSize>0);
-        quick.setButtonText(quickSize>0?"Low latency  /  "+String(quickSize)+" smp":String("Low latency"));
+        quick.setButtonText(uiText("Low latency","Быстро")+(quickSize>0?"  /  "+String(quickSize)+" smp":String()));
+        done.setButtonText(uiText("Done","Готово"));
+        rescan.setButtonText(uiText("Rescan","Обновить"));
+        test.setButtonText(uiText("Test output","Тест выхода"));
         inChan.setEnabled(inputPermitted&&s.inputDeviceName.isNotEmpty()&&inChan.getNumItems()>0);
         repaint();
     }
@@ -255,20 +258,21 @@ public:
         g.setColour(Colour(0xff201d1b));g.fillRoundedRectangle(r.toFloat(),14);
         g.setColour(Colour(0xff6d5440));g.drawRoundedRectangle(r.toFloat(),14,1);
         g.setColour(lava);g.setFont(FontOptions(19,Font::bold).withKerningFactor(.06f));
-        g.drawText("AUDIO SETTINGS",r.getX()+28,r.getY()+16,300,30,Justification::centredLeft);
+        g.drawText(uiText("AUDIO SETTINGS","НАСТРОЙКИ АУДИО"),r.getX()+28,r.getY()+16,300,30,Justification::centredLeft);
         g.setColour(ivory);g.setFont(FontOptions(15));
-        for(int i=0;i<7;++i)g.drawText(names[i],r.getX()+28,menus[i]->getY(),180,32,Justification::centredLeft);
+        static constexpr const char* ru[]={"Драйвер","Устройство входа","Гитарный вход","Устройство выхода","Динамики / наушники","Частота","Размер буфера"};
+        for(int i=0;i<7;++i)g.drawText(uiText(names[i],ru[i]),r.getX()+28,menus[i]->getY(),180,32,Justification::centredLeft);
         auto info=Rectangle<int>(r.getX()+28,r.getY()+351,534,44);
         g.setColour(Colour(0xff171411));g.fillRoundedRectangle(info.toFloat(),7);
         g.setColour(Colour(0xffd0bcaa));g.setFont(FontOptions(14));
-        g.drawText("Device I/O estimate",info.getX()+12,info.getY(),164,44,Justification::centredLeft);
+        g.drawText(uiText("Device I/O estimate","Задержка входа и выхода"),info.getX()+12,info.getY(),164,44,Justification::centredLeft);
         g.setColour(ivory);g.setFont(FontOptions(15,Font::bold));
         g.drawText(latency,info.getX()+188,info.getY(),145,44,Justification::centredLeft);
-        String msg=splitDevices?"For less delay, use the same interface for guitar and headphones."
-                               :"If audio crackles, raise the buffer size.";
-        msg+=" Enable MONITOR after changes.";
-        if(!manager.getCurrentAudioDevice())msg="No audio device. Connect an interface and choose Rescan.";
-        if(!inputPermitted)msg="Input access denied. Allow RIFT to use the microphone in System Settings.";
+        String msg=splitDevices?uiText("For less delay, use the same interface for guitar and headphones.","Для меньшей задержки подключи гитару и наушники к одной карте.")
+                               :uiText("If audio crackles, raise the buffer size.","Если звук трещит, увеличь буфер.");
+        msg+=uiText(" Enable MONITOR after changes."," После изменений включи вход.");
+        if(!manager.getCurrentAudioDevice())msg=uiText("No audio device. Connect an interface and choose Rescan.","Нет аудиоустройства. Подключи карту и нажми «Обновить».");
+        if(!inputPermitted)msg=uiText("Input access denied. Allow RIFT to use the microphone in System Settings.","Нет доступа ко входу. Разреши RIFT использовать микрофон в настройках системы.");
         if(error.isNotEmpty())msg=error;
         g.setColour(error.isEmpty()?Colour(0xffd0bcaa):lava);
         g.setFont(FontOptions(14));g.drawFittedText(msg,r.getX()+28,r.getY()+400,534,46,Justification::centredLeft,3);
@@ -296,10 +300,11 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
         monitor.setEnabled(available);
         if(!available)live.monitor=false;
         monitor.setToggleState(live.monitor.load(),dontSendNotification);
-        monitor.setButtonText(live.monitor?"MONITOR ON":"MONITOR OFF");
+        monitor.setButtonText(live.monitor?uiText("MONITOR ON","ВХОД ВКЛ"):uiText("MONITOR OFF","ВХОД ВЫКЛ"));
+        devices.setButtonText(uiText("AUDIO SETTINGS","АУДИО"));
         tools.refresh();
         const auto indicator=tools.indicator();
-        practiceButton.setButtonText(indicator);
+        practiceButton.setButtonText(indicator=="PRACTICE"?uiText("PRACTICE","ЗАНЯТИЯ"):indicator);
         const bool active=live.practice.player.playing||live.practice.loop.mode==practice::Mode::playing;
         practiceButton.setToggleState(tools.isVisible()||active||indicator!="PRACTICE",dontSendNotification);
         level=jmax(.82f*level,live.inputPeak.exchange(0));
