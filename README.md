@@ -154,7 +154,11 @@ These are independently designed sounds. The references describe tonal goals onl
 
 [<img src="Assets/Tone3000.png" width="172" alt="TONE3000">](https://www.tone3000.com/)
 
-**Amp / NAM → Browse tones** opens the TONE3000 catalog. Enter only the **Publishable Key** from [TONE3000 settings](https://www.tone3000.com/settings) in RIFT, select **Connect** and confirm the code on the [activation page](https://www.tone3000.com/activate). Select a model and turn the volume down before choosing **Load model**. The built-in amp and local files work offline without an account.
+**Amp → TONE3000** opens the TONE3000 catalog. Enter only the **Publishable Key** from [TONE3000 settings](https://www.tone3000.com/settings) in RIFT, select **Connect** and confirm the code on the [activation page](https://www.tone3000.com/activate). Select a model and turn the volume down before choosing **Load model**. The built-in amp and local files work offline without an account.
+
+Select **Go to Amp** to see the loaded model, pack and creator. **Pin A1** or **Pin A2** bookmarks the pack and architecture. For an Amp + Cab model, try turning off RIFT Cab to compare.
+
+![Loaded TONE3000 capture in RIFT](docs/screens/rig/tone-amp.png)
 
 **Online models are session previews.** A project saved with an online model reopens with the built-in amp. To preserve the sound, print the processed track or use a local file whose license permits embedding. [Instructions and screenshots](docs/TONE3000.md) · [Ironclad and Guitarix comparison](docs/IRONCLAD.md)
 

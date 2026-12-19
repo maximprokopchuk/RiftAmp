@@ -66,6 +66,9 @@ int main(){
         for(int style=0;style<3;++style){
             static_cast<Panel&>(view).setStyle(style);
             CHECK(click("section1")&&shot("amp-"+String(width)+"-"+String(style)));
+            CHECK(click("TONE3000")&&rig->isVisible());
+            auto* online=rig->findChildWithID("toneView");
+            CHECK(online&&online->isVisible()&&press(*online,"Done")&&!rig->isVisible());
             CHECK(click("section3")&&eqPage->isVisible());
             CHECK(press(*eqPage,"Graphic")&&!eqPage->isVisible());
             CHECK(click("Open master EQ")&&eqPage->isVisible());
