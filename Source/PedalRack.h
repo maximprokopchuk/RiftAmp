@@ -124,10 +124,14 @@ class Unit {
     Cell s;
     Pitch voice[2][2];
     int kind=-1,update=0;
+    bool settled=true,dirty=true;
+    std::array<float,4> goal{};
+    float lastExpression=-1;
     float coeff(float hz)const{return 1-std::exp(-2*pi*hz/sr);}
     float smooth(float ms)const{return 1-std::exp(-1000/(sr*ms));}
     void start(const Pedal& p){
-        kind=p.type;s=Cell{};update=0;s.knob=p.value;
+        kind=p.type;s=Cell{};update=0;s.knob=goal=p.value;
+        settled=dirty=true;
         auto* ptr=memory.data();
         if(kind==Pedal::Tape){
             for(auto& line:s.lane)line.bind(ptr,int(sr*.81f)+4);
@@ -206,7 +210,7 @@ class Unit {
             l*=s.gain;r*=s.gain;
         }else if(kind==Pedal::Compressor){
             s.envelope=mix(s.envelope,peak,peak>s.envelope?s.attack:s.release);
-            const float g=s.level*std::pow(std::max(1.f,s.envelope/s.threshold),s.amount);
+            const float g=s.envelope<=s.threshold?s.level:s.level*std::pow(s.envelope/s.threshold,s.amount);
             l*=g;r*=g;
         }else{
             const float desired=s.threshold/std::max(s.threshold,peak*s.level);
@@ -286,9 +290,24 @@ public:
             start(p);
             if(kind==Pedal::Whammy)s.ratio[0]=std::exp2(s.knob[0]*s.knob[1]*expression/1200.f);
         }
+        // Keep the 16-frame coefficient clock phase across host blocks. A
+        // stationary board can reuse its coefficients, including the eight
+        // reverb decay exponents. Stop smoothing only at an exact FP fixed
+        // point, so the final controls match a continuously running smoother.
+        if(goal!=p.value){goal=p.value;settled=false;}
         for(int i=0;i<n;++i){
-            for(int j=0;j<4;++j)s.knob[j]=mix(s.knob[j],p.value[j],speed);
-            if(!update){configure(expression);update=16;}--update;
+            if(!settled){
+                const auto before=s.knob;
+                for(int j=0;j<4;++j)s.knob[j]=mix(s.knob[j],goal[j],speed);
+                settled=before==s.knob;dirty=true;
+            }
+            if(!update){
+                if(dirty||(kind==Pedal::Whammy&&lastExpression!=expression)){
+                    configure(expression);lastExpression=expression;dirty=false;
+                }
+                update=16;
+            }
+            --update;
             auto safe=[](float x){return std::isfinite(x)?std::clamp(x,-16.f,16.f):0.f;};
             float l=safe(left[i]),r=right?safe(right[i]):l;
             if(kind<=Pedal::Razor){l=drive(0,l);r=right?drive(1,r):l;}
@@ -322,6 +341,9 @@ class PedalRack {
     mutable std::mutex guard;
     Board saved,live;
     int seen=-1,previousSession=-1;
+    unsigned layout=0;
+    int enabled=0;
+    bool postGuard=false;
     bool prepared=false,active=false;
     float expression=1;
     std::array<pedals::Unit,Board::capacity> effects;
@@ -360,6 +382,16 @@ class PedalRack {
                 if(next.slots[i].id==live.slots[j].id&&(i<next.split)==(j<live.split))
                     reused|=1<<next.slots[i].id;
         if(generation!=previousSession)reused=0;
+        bool changed=next.count!=live.count||next.split!=live.split;
+        postGuard=false;enabled=0;
+        for(int i=0;i<next.count;++i){
+            const auto& a=next.slots[i];
+            const auto& b=live.slots[i];
+            changed|=a.id!=b.id||a.type!=b.type||a.enabled!=b.enabled;
+            enabled+=a.enabled;
+            postGuard|=i>=next.split&&a.enabled;
+        }
+        if(changed)++layout;
         previousSession=generation;
         for(int i=0;i<Board::capacity;++i)if(!(reused&(1<<i)))effects[i].reset();
         live=next;seen=version;
@@ -409,6 +441,8 @@ public:
         prepared=true;active=false;seen=-1;
     }
     // Audio thread only, call pre() and post() around the complete existing rig.
+    unsigned topology()const noexcept{return layout;}
+    int activeCount()const noexcept{return active?enabled:0;}
     void setExpression(float amount) noexcept{
         expression=std::isfinite(amount)?std::clamp(amount,0.f,1.f):1.f;
     }
@@ -424,9 +458,7 @@ public:
         run(live.split,live.count,l,r,n);
         // POST can add gain after the main rig's output guard. Leave normal
         // samples and every sample of an empty or bypassed post chain untouched.
-        bool hot=false;
-        for(int i=live.split;i<live.count;i++)hot|=live.slots[i].enabled;
-        if(!hot)return;
+        if(!postGuard)return;
         auto protect=[](float x){
             const float a=std::abs(x);
             return a<=.94f?x:std::copysign(.94f+.055f*sat((a-.94f)/.055f),x);
