@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      TAG: v0.20.0-beta.1
+      TAG: v0.21.0-beta.1
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,13 +76,13 @@ jobs:
           set -euo pipefail
           grep -F 'AU VALIDATION SUCCEEDED' mac/auval.txt
           mkdir stage
-          cp mac/RIFT-0.20.0-{macOS.pkg,macOS-bundles.zip} stage/
-          cp win/RIFT-0.20.0-Windows-x64.exe stage/
-          cp linux/RIFT-0.20.0-Linux-{amd64.deb,x86_64.rpm,x86_64.tar.gz} stage/
+          cp mac/RIFT-0.21.0-{macOS.pkg,macOS-bundles.zip} stage/
+          cp win/RIFT-0.21.0-Windows-x64.exe stage/
+          cp linux/RIFT-0.21.0-Linux-{amd64.deb,x86_64.rpm,x86_64.tar.gz} stage/
           cp INSTALL-RU.txt stage/
           bash Build/fetch-juce.sh
-          git archive --prefix=RiftAmp/ -o stage/RIFT-0.20.0-sources.zip HEAD
-          zip -q -0 stage/RIFT-0.20.0-sources.zip juce-8.0.10.tar.gz
+          git archive --prefix=RiftAmp/ -o stage/RIFT-0.21.0-sources.zip HEAD
+          zip -q -0 stage/RIFT-0.21.0-sources.zip juce-8.0.10.tar.gz
           cd stage
           for asset in *; do test -s "$asset"; done
           for archive in *.zip; do unzip -tq "$archive"; done
