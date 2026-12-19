@@ -214,8 +214,10 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         head.setVisible(block==Route::Amplifier&&!locked(lane,block));
         voice.setVisible(head.isVisible());
         cab.setVisible(block==Route::Cabinet&&!locked(lane,block));
-        external.setVisible(lane==0&&bool(editExternal)&&(block==Route::Amplifier||block==Route::Cabinet));
-        external.setButtonText(block==Route::Amplifier?"NAM":"IR");
+        external.setVisible(bool(editExternal)&&(block==Route::Equalizer||
+            (lane==0&&(block==Route::Amplifier||block==Route::Cabinet))));
+        external.setButtonText(block==Route::Equalizer?"Master":block==Route::Amplifier?"NAM":"IR");
+        external.setTooltip(block==Route::Equalizer?"Open the master EQ after the two paths":"Open the external file editor");
         for(auto* c:{&head,&voice,&cab})c->setEnabled(editable);
         head.setSelectedId(current.head+1,quiet);
         voice.setSelectedId(1+int(current.values[channel]),quiet);
@@ -444,7 +446,7 @@ public:
         button(next,"later","Later","Move one slot right",[this]{shift(1);});
         button(bypass,"bypass","Bypass","Toggle the selected block (Space)",[this]{flip();});
         button(external,"external","NAM","Open the external file editor",[this]{
-            if(editExternal){setVisible(false);editExternal(block==Route::Amplifier?0:1);}
+            if(editExternal){setVisible(false);editExternal(block==Route::Equalizer?3:block==Route::Amplifier?0:1);}
         });
         for(int i=0;i<2;i++){
             button(solo[i],i?"soloB":"soloA",i?"Solo B":"Solo A","Listen to one lane",[this,i]{

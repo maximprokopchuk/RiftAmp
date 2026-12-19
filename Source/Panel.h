@@ -53,7 +53,11 @@ class Panel final: public AudioProcessorEditor,private Timer {
     MasterEqView eqView{proc.masterEq};
     DiagnosticsView diagnostics{proc};
     GraphView graph{proc};
-    TextButton toolsButton{"Tools"};
+    TextButton toolsButton{"Tools"},masterButton{"Master EQ / Draw"};
+    void selectSection(int page){
+        if(page==3)eqView.open();
+        else setTab(page);
+    }
     void openTool(int which){
         switch(which){
             case 1: pedalView.open();break;
@@ -116,7 +120,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
         addChildComponent(graph);addChildComponent(diagnostics);
         toolsView.chosen=[this](int which){openTool(which);};
         eqView.changed=[this]{proc.dirty();};
-        graph.editExternal=[this](int page){settings.open(page);};
+        graph.editExternal=[this](int page){if(page==3)eqView.open();else settings.open(page);};
+        eqView.showGraphic=[this]{setTab(3);};
+        addChildComponent(masterButton);
+        masterButton.setComponentID("Open master EQ");
+        masterButton.setTooltip("Parametric and dynamic EQ after both paths. Draw up to four curves.");
+        masterButton.onClick=[this]{eqView.open();};
         addChildComponent(parallelView);addChildComponent(drumEditor);
         pedalView.changed=[this]{proc.dirty();};
         toolsButton.onClick=[this]{toolsMenu();};
@@ -140,7 +149,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         chain.edit=[this](int i){
             constexpr int pages[]={1,1,0,0,0,0,1,2,3,4,4,4};
             if(!isPositiveAndBelow(i,12))return;
-            setTab(pages[i]);
+            selectSection(pages[i]);
             if(i==Route::Amplifier&&proc.rig.setup().nam)settings.open(0);
             if(i==Route::Cabinet&&proc.rig.setup().dual)settings.open(1);
         };
@@ -224,6 +233,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
             b->setColour(TextButton::textColourOffId,t.text);
             b->setColour(TextButton::textColourOnId,Colours::black);
         }
+        masterButton.setColour(TextButton::buttonColourId,t.tint(0xff262423));
+        masterButton.setColour(TextButton::textColourOffId,t.accent);
         calibrate.applyTheme(t);
         responseButton.setColour(TextButton::buttonColourId,t.tint(0xff262423));
         responseButton.setColour(TextButton::textColourOffId,t.accent);
@@ -503,6 +514,8 @@ public:
         pedalView.setBounds(getLocalBounds());powerView.setBounds(getLocalBounds());
         parallelView.setBounds(getLocalBounds());drumEditor.setBounds(getLocalBounds());
         chain.setBounds(getLocalBounds());settings.setBounds(getLocalBounds());
+        const Rect eqLink=style==1?Rect(1000,201,371,80):style==2?Rect(1030,174,352,76):Rect(1034,230,349,72);
+        masterButton.setBounds((eqLink*scale()).toNearestInt());
         calibrate.setBounds((Rect(330,23,55,48)*scale()).toNearestInt());
         calibration.setBounds(getLocalBounds());
         responseButton.setBounds(((style?console.responseArea():Rect(1140,821,206,51))*scale()).toNearestInt());
@@ -545,7 +558,7 @@ public:
         }
         controls(g);
     }
-    void setTab(int t){tab=t;responseButton.setVisible(tab==1);layoutControls();if(style)console.arrange(style,tab);hot=-1;repaint();}
+    void setTab(int t){tab=t;masterButton.setVisible(tab==3);responseButton.setVisible(tab==1);layoutControls();if(style)console.arrange(style,tab);hot=-1;repaint();}
     void mouseMove(const MouseEvent& e)override{
         int h=hit(loc(e));
         if(hot!=h){hot=h;repaint();}
@@ -565,11 +578,11 @@ public:
             return;
         }
         if(style){
-            if(auto page=console.tabAt(p);page>=0){setTab(page);return;}
+            if(auto page=console.tabAt(p);page>=0){selectSection(page);return;}
             if(auto option=console.optionAt(p);option>=0){change(tab==1?channel:cabType,option);return;}
             if(auto sw=console.switchAt(p);sw>=0){change(sw,!on(sw));return;}
         }else{
-            if(p.y<168){for(int i=0;i<5;i++)if(p.x<tabs[i+1]){setTab(i);break;}return;}
+            if(p.y<168){for(int i=0;i<5;i++)if(p.x<tabs[i+1]){selectSection(i);break;}return;}
             if(tab==1&&center(768,847,633,63).contains(p)){change(channel,int((p.x-452)/211));return;}
             if(tab==2&&center(432,800,620,85).contains(p)){change(cabType,(int(val(cabType))+(p.x<267?2:1))%3);return;}
             for(const auto& sw:switches)if(sw.box.contains(p)){change(sw.id,!on(sw.id));return;}

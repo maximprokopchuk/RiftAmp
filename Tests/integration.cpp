@@ -9,6 +9,7 @@ int main(){
     p.prepareToPlay(48000,64);
     auto r=p.route();r.advanced=true;p.changeRoute(r);
     auto eq=p.masterEq.snapshot();eq.enabled=true;eq.bands[0].gain=-5;
+    eq.curves[2].size=2;eq.curves[2].points={{{.18f,-4},{.6f,3}}};
     CHECK(p.masterEq.set(eq));
     p.powerStage.studio.values[StudioParameters::Iron]->setValueNotifyingHost(.42f);
     CHECK(p.saveScene(1,"Lead"));
@@ -22,11 +23,28 @@ int main(){
     MemoryBlock state;p.getStateInformation(state);q.setStateInformation(state.getData(),int(state.getSize()));
     CHECK(q.masterEq.snapshot().enabled&&q.hasScene(1)&&q.hasScene(3)&&!q.hasScene(0)&&q.recallScene(1));
     CHECK(q.powerStage.snapshot().studio.iron==42);
+    CHECK(q.masterEq.snapshot().curves[2].points[0].db==-4);
     auto old=p.patch("Legacy",false);old.getDynamicObject()->removeProperty("masterEq");
     for(auto* par:p.powerStage.studio.values)old["values"].getDynamicObject()->removeProperty(par->getParameterID());
     CHECK(q.recall(old)&&!q.masterEq.snapshot().enabled&&q.powerStage.snapshot().studio.iron==0);
     std::unique_ptr<AudioProcessorEditor> editor(p.createEditor());
     auto& view=*editor;
+    auto* eqPage=view.findChildWithID("masterEq");CHECK(eqPage);
+    auto* graphic=dynamic_cast<Button*>(eqPage->findChildWithID("Graphic"));CHECK(graphic);
+    auto* masterLink=dynamic_cast<Button*>(view.findChildWithID("Open master EQ"));CHECK(masterLink);
+    for(int style=0;style<3;++style){
+        static_cast<Panel&>(view).setStyle(style);
+        const float sc=view.getWidth()/1536.f;
+        const Point<float> pos=(style==0?Point<float>{1120,128}:style==1?Point<float>{1000,450}:Point<float>{100,604})*sc;
+        auto t=Time::getCurrentTime();
+        auto e=MouseEvent(Desktop::getInstance().getMainMouseSource(),pos,ModifierKeys::leftButtonModifier,
+                           1,0,0,0,0,&view,&view,t,pos,t,1,false);
+        view.mouseDown(e);
+        CHECK(eqPage->isVisible()&&graphic->isEnabled());
+        graphic->onClick();CHECK(!eqPage->isVisible()&&masterLink->isVisible());
+        masterLink->onClick();CHECK(eqPage->isVisible());eqPage->setVisible(false);
+    }
+    static_cast<Panel&>(view).setStyle(0);
     auto* launch=dynamic_cast<Button*>(view.findChildWithID("Tools"));CHECK(launch);
     auto* tools=view.findChildWithID("toolsView");CHECK(tools);
     const char* ids[]={"","pedals","powerView","powerView","parallelView","drumEditor","library","",

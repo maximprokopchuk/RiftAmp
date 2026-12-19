@@ -18,6 +18,7 @@ int main(){
     rift::MasterEqState decoded;CHECK(rift::MasterEq::readPatch(&in,decoded)&&in.isExhausted());
     CHECK(decoded.compressor&&decoded.enabled&&decoded.bands[2].range==-6);
     rift::MasterEqView view(eq);
+    view.showGraphic=[]{};
     int edits=0;view.changed=[&]{++edits;};
     auto click=[&](juce::String name){
         auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(name));
@@ -81,9 +82,36 @@ int main(){
         CHECK(click("Reset")&&!eq.snapshot().enabled);
         CHECK(eq.set(state));view.refresh();
         CHECK(click("Power")&&!eq.snapshot().enabled);
+        // Add eight points away from the original slots, then draw two
+        // contours in opposite directions and adjust one without its neighbour.
+        CHECK(click("Reset")&&click("Power")&&click("Equalizer")&&click("Points"));
+        for(int i=0;i<8;i++){
+            const float hz=40*std::pow(2.f,float(i));
+            drag(hz,0,hz,i%2?3.f:-3.f);
+            CHECK(eq.snapshot().placed[i]&&eq.snapshot().bands[i].frequency==hz);
+        }
+        CHECK(click("Clear")&&click("Undo")&&eq.snapshot().placed[7]);
+        CHECK(click("Redo")&&!eq.snapshot().placed[7]);
+        CHECK(click("Example")&&eq.snapshot().curves[0].size==7);
+        CHECK(click("Curve 1"));
+        auto audio=dry;eq.process(audio.data(),nullptr,int(audio.size()),true);view.refresh();
+        CHECK(save("draw-"+juce::String(width)));
+        CHECK(click("Language")&&save("ru-"+juce::String(width))&&click("Language"));
+        CHECK(click("Clear")&&click("Draw"));
+        drag(80,4,700,-5);drag(9000,-5,300,6);
+        CHECK(eq.snapshot().curves[0].size>=2&&eq.snapshot().curves[1].size>=2);
+        CHECK(click("Points")&&click("Curve 1"));
+        drag(80,4,115,8);CHECK(eq.snapshot().curves[0].points[0].db==8&&eq.snapshot().curves[1].points[0].db==6);
+        CHECK(dial(0,70)&&std::abs(eq.snapshot().curves[0].amount-.7f)<1.e-5);
+        CHECK(click("Active")&&!eq.snapshot().curves[0].active);
+        CHECK(click("Delete")&&!eq.snapshot().curves[0].size&&eq.snapshot().curves[1].size);
+        CHECK(click("Undo")&&eq.snapshot().curves[0].size);
+        CHECK(click("Dynamic EQ"));drag(145,0,165,-1);
+        CHECK(eq.snapshot().bands[0].range==-6.f);
+        CHECK(click("Clear")&&save("empty-"+juce::String(width)));
         CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&!view.isVisible());
         view.open();CHECK(click("Close")&&!view.isVisible());
     }
     CHECK(edits>=36);
-    std::cout<<"Master EQ gestures, sliders, analyzer, session data and 6 renders passed\n";
+    std::cout<<"Master EQ gestures, sliders, analyzer, session data and 15 renders passed\n";
 }

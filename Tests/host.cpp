@@ -124,7 +124,12 @@ int main(){
             gesture(135,940,-36);CHECK(p.read(rift::input)>1);
             page(2);select(1);CHECK(p.read(rift::cabType)==1);
             gesture(vector?944:1192,338);CHECK(p.read(rift::cabinet)==0);
-            page(3);gesture(vector?340:154,641,-38);
+            page(3);
+            auto* editor=view.findChildWithID("masterEq");
+            CHECK(editor&&editor->isVisible());
+            auto* graphic=dynamic_cast<juce::Button*>(editor->findChildWithID("Graphic"));
+            CHECK(graphic&&graphic->isEnabled());graphic->onClick();CHECK(!editor->isVisible());
+            gesture(vector?340:154,641,-38);
             CHECK(p.read(rift::band0)>1.f);
             page(0);gesture(vector?398:220,vector?443:550);
             CHECK(p.read(rift::oct)==1);

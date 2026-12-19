@@ -150,6 +150,7 @@ int main(){
         view.mouseUp(end);CHECK(p.route().order==Route::standard&&!click("undo"));
         tap(node(0,6));CHECK(click("external")&&external==0&&!view.isVisible());
         view.open();tap(node(0,7));CHECK(click("external")&&external==1&&!view.isVisible());
+        view.open();tap(node(0,8));CHECK(click("external")&&external==3&&!view.isVisible());
         // An external router in A cannot be overwritten by a cross-lane drop.
         const char* model=R"({"version":"0.5.4","architecture":"Linear","sample_rate":44100,"config":{"receptive_field":1,"bias":false},"weights":[0.85]})";
         RigSetup setup;setup.nam=true;setup.dual=true;
