@@ -42,10 +42,10 @@ jobs:
           bash Build/pkg-mac.sh
       - name: Install PKG and run the installed application, AU and VST3
         run: |
-          sudo installer -pkg "$PWD/build-out/app/RIFT-0.17.0-macOS.pkg" -target /
+          sudo installer -pkg "$PWD/build-out/app/RIFT-0.18.0-macOS.pkg" -target /
           codesign --verify --strict /Applications/RIFT.app
           for bundle in /Applications/RIFT.app /Library/Audio/Plug-Ins/Components/RIFT.component /Library/Audio/Plug-Ins/VST3/RIFT.vst3; do
-            test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = 0.17.0
+            test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = 0.18.0
             cmp Licences/TONE3000.txt "$bundle/Contents/Resources/TONE3000.txt"
             cmp Licences/MuldjordKit.txt "$bundle/Contents/Resources/MuldjordKit.txt"
           done
@@ -66,7 +66,7 @@ jobs:
           mkdir -p dist
           cp build-out/app/*.pkg build-native/auval.txt dist/
           cd build-out/app
-          zip -qr ../../dist/RIFT-0.17.0-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
+          zip -qr ../../dist/RIFT-0.18.0-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
       - uses: actions/upload-artifact@v4
         with:
           name: RIFT-mac
