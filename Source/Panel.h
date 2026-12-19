@@ -7,6 +7,7 @@
 #include "ChainView.h"
 #include "RigView.h"
 #include "LibraryView.h"
+#include "SceneView.h"
 #include "PedalView.h"
 #include "PowerView.h"
 #include "ParallelView.h"
@@ -37,6 +38,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
     LibraryView library{proc};
+    SceneView sceneView{proc};
     PedalView pedalView{proc.pedals};
     PowerView powerView{proc,proc.powerStage};
     ParallelView parallelView{proc};
@@ -50,6 +52,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             case 4: if(proc.route().advanced)parallelView.open();break;
             case 5: drumEditor.open();break;
             case 6: library.open();break;
+            case 8: sceneView.open();break;
             case 7: URL("https://github.com/maximprokopchuk/RiftAmp/releases").launchInDefaultBrowser();break;
         }
     }
@@ -63,6 +66,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         m.addSeparator();
         m.addItem(5,"Drum editor");
         m.addItem(6,"Preset library");
+        m.addItem(8,"Scenes and A/B levels");
         m.addSeparator();
         m.addItem(7,"Check for updates on GitHub...");
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&toolsButton),
@@ -79,6 +83,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     TextButton simple{"Simple"},advanced{"Advanced"},routing{"Edit chain"},model{"Amp / NAM"},cabsButton{"Cab / IR"},quality{"Quality & pitch"};
     int statusRevision=-1,shownHead=-1;
     void updateRigBar(){
+        compareButton.setButtonText(proc.library.sideB?"B > A":"A > B");
         const auto r=proc.route();
         simple.setToggleState(!r.advanced,dontSendNotification);
         advanced.setToggleState(r.advanced,dontSendNotification);
@@ -103,6 +108,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             b->setComponentID(b->getButtonText());addAndMakeVisible(b);
         }
         addChildComponent(pedalView);addChildComponent(powerView);
+        addChildComponent(sceneView);
         addChildComponent(parallelView);addChildComponent(drumEditor);
         pedalView.changed=[this]{proc.dirty();};
         toolsButton.onClick=[this]{toolsMenu();};
@@ -482,6 +488,7 @@ public:
             left+=width+10;
         }
         library.setBounds(getLocalBounds());
+        sceneView.setBounds(getLocalBounds());
         pedalView.setBounds(getLocalBounds());powerView.setBounds(getLocalBounds());
         parallelView.setBounds(getLocalBounds());drumEditor.setBounds(getLocalBounds());
         chain.setBounds(getLocalBounds());settings.setBounds(getLocalBounds());

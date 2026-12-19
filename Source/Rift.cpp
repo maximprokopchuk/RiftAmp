@@ -9,6 +9,7 @@
 #include "Theme.h"
 #include "ExternalRig.h"
 #include "Library.h"
+#include "Scenes.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -22,12 +23,28 @@ public:
     ParallelRig parallel;
     AudioParameterFloat* pedalExpression=nullptr;
     Library library;
+    Scenes scenes;
+    CompareLevels compareLevels;
+    bool hasScene(int idx)const{return scenes.read(idx).isObject();}
+    int activeScene()const{return scenes.current();}
+    bool saveScene(int idx,String label){
+        if(label.trim().isEmpty())label=patchName();
+        if(!scenes.store(idx,patch(label,false)))return false;
+        dirty();return true;
+    }
+    bool recallScene(int idx){
+        auto tone=scenes.read(idx);
+        if(!tone.isObject()||!recall(tone,true,false))return false;
+        scenes.select(idx);dirty();return true;
+    }
+    void clearScene(int idx){if(scenes.store(idx,{}))dirty();}
+
     String patchName(){
         if(library.custom.load())return library.userName;
         return presets[getCurrentProgram()];
     }
     // Called on the message thread by the library and A/B button only.
-    var patch(String name){
+    var patch(String name,bool includeBank=true){
         var result(new DynamicObject),values(new DynamicObject);
         result.getDynamicObject()->setProperty("name",name.trim().substring(0,48));
         result.getDynamicObject()->setProperty("format","RIFT-1");
@@ -40,10 +57,11 @@ public:
         MemoryOutputStream extra;
         pedals.write(extra);parallel.write(extra);
         result.getDynamicObject()->setProperty("rack",extra.getMemoryBlock().toBase64Encoding());
+        if(includeBank)scenes.attach(result);
         return result;
     }
-    bool recall(const var& data,bool user=true){
-        if(!Library::valid(data))return false;
+    bool recall(const var& data,bool user=true,bool replaceBank=true){
+        if(!Library::valid(data)||!Scenes::valid(data))return false;
         PedalBoard board;
         ParallelState lane;
         if(data.hasProperty("rack")){
@@ -64,6 +82,7 @@ public:
             par->setValueNotifyingHost(float(values->getProperty(key)));
             par->endChangeGesture();
         }
+        if(replaceBank)scenes.replace(data);
         library.userName=data["name"].toString();
         library.custom=user||bool(data["custom"]);
         if(data["order"].isString())flow=Route::unpack(std::uint64_t(data["order"].toString().getHexValue64())).pack();
@@ -74,7 +93,7 @@ public:
         auto current=patch(patchName());
         if(!library.other.isVoid())recall(library.other,false);
         library.other=std::move(current);
-        library.sideB=!library.sideB;
+        library.sideB=!library.sideB;compareLevels.switchSide(library.sideB);
     }
     ExternalRig rig;
     // Explicit, per-project bookmark. The signed URL, file, name and
@@ -201,7 +220,7 @@ public:
     }
     void applyPreset(int p,bool send){
         if(!isPositiveAndBelow(p,numPresets))return;
-        library.custom=false;program=p;
+        library.custom=false;program=p;scenes.select(-1);
         powerStage.reset(send);
         auto settings=preset(p);
         const float modelIndex=ampModel->convertTo0to1(float(presetHead(p)));
@@ -218,7 +237,7 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
+    void prepareToPlay(double sr,int)override{engine.prepare(sr);compareLevels.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
     void releaseResources()override{calibration.cancel();}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
@@ -254,6 +273,7 @@ public:
                          getLatencySamples(),routing.advanced);
         rig.release();
         pedals.post(left,right,n);
+        compareLevels.process(left,right,n,v[power]>.5f);
     }
     void mixDrums(AudioBuffer<float>& audio){
         ScopedNoDenormals noDenormals;
@@ -288,6 +308,7 @@ public:
         stream.writeInt(0x584e5431);
         stream.writeFloat(pedalExpression->get());
         powerStage.write(stream);pedals.write(stream);parallel.write(stream);drums.write(stream);
+        scenes.write(stream);
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -343,6 +364,7 @@ public:
         const auto expression=ext?stream.readFloat():100.f;
         *pedalExpression=expression>=0.f&&expression<=100.f?expression:100.f;
         powerStage.restore(ext);pedals.restore(ext);parallel.restore(ext);drums.restore(ext);
+        scenes.restore(ext);
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
     bool hasEditor()const override{return true;}
