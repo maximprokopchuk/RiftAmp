@@ -1,5 +1,6 @@
 #pragma once
 #include "AmpHeads.h"
+#include "Razor.h"
 #include "ModernLead.h"
 #include "Route.h"
 #include "CabinetData.h"
@@ -242,6 +243,7 @@ struct LeadInput {
 };
 struct ValveState {
     HeadStages stages;
+    RazorResponse razor;
     One fuzzLP,preHP,bright,dc1,dc2,dc3,trim,roll,bite;
     float sag=0;
 };
@@ -270,6 +272,7 @@ class Engine {
     float phase=0,chorusPhase=0,echoSamples=0;
     float kDC=0,kHP=0,kLP=0;
     ModernLead emptyModern;
+    RazorTiming razorTiming;
     bool modernEnabled=false,modernWasActive=false;
     float modernMix=0,modernStep=0;
     Head requestedHead=Head::Rift;
@@ -414,6 +417,8 @@ class Engine {
     }
     float amplify(ValvePath& path,float x,const ValveRate& k){
         const bool lead=int(v[channel])==2;
+        const float transient=lead&&k.head.id==Head::Razor?
+            path.valves.razor.gainFor(x,razorTiming,v):1.f;
         if(lead){
             const auto original=path.lead.shape(x,v);
             x=modernMix>0?mix(original,path.modern.shape(x,v),modernMix):original;
@@ -424,7 +429,7 @@ class Engine {
             x=modernMix>0?mix(original,path.modern.recover(x,v),modernMix):original;
         }
         for(auto& b:path.stack)x=b.tick(x);
-        return path.outputVoice.tick(x);
+        return path.outputVoice.tick(x*transient);
     }
     float cabinetBlock(Amp& a,float x,int c){
         float sum=0;
@@ -540,6 +545,7 @@ public:
             }
         }
         emptyModern.prepare(sr);
+        razorTiming.prepare(sr);
         for(auto& a:amp){
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
             a.active.modern=emptyModern;a.active.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);

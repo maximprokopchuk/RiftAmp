@@ -76,7 +76,7 @@ int main(){
                 for(int j=0;j<i;++j)assert(result[j]!=result[i]);
             }
         }
-        std::printf("%d Hz, 5 heads x 3 channels x 3 quality modes and simultaneous changes OK\n",sr);
+        std::printf("%d Hz, 6 heads x 3 channels x 3 quality modes and simultaneous changes OK\n",sr);
     }
     const auto reference=render(0,48000,2,2);
     assert(reference==render(-1,48000,2,2)&&reference==render(headCount,48000,2,2));

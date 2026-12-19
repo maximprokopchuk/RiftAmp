@@ -51,7 +51,8 @@ inline constexpr const char* presets[]={"Tectonic Rhythm","Tidal Force","Obsidia
     "Live Wire","Steel Mill","Red Cabinet","Blue Hour","Night Train",
     "Rift Valley","Ashen Wake","Heavy Water","Frost Choir","Sunken Bell",
     "Fault Line","Piston","Black Alloy","Cut Glass","Velocity",
-    "Master Cut","Atlas","Silk Road","Warm Circuit","Last Light"};
+    "Master Cut","Atlas","Silk Road","Warm Circuit","Last Light",
+    "Dead Stop","Recoil"};
 inline constexpr int numPresets=int(sizeof(presets)/sizeof(*presets));
 inline constexpr float eqFreq[9]={65,125,250,500,1000,2000,4000,8000,12000};
 inline constexpr const char* channels[]={"Clean","Crunch","Lead"};
@@ -62,7 +63,8 @@ inline constexpr const char* genres[]={
     "Hard rock","Thrash","Classic rock","Blues","Lead",
     "Alternative metal","Death metal","Doom","Black metal","Ambient",
     "Metalcore","Djent","Death metal","Thrash","Lead",
-    "Thrash","Progressive","Lead","Fusion","Clean"
+    "Thrash","Progressive","Lead","Fusion","Clean",
+    "Djent","Thrash"
 };
 static_assert(sizeof(genres)/sizeof(*genres)==numPresets);
 inline constexpr int presetHead(int i){return i>=9&&i<numPresets?(i-9)/5:0;}
@@ -159,6 +161,13 @@ inline Values preset(int i){
       case 33: // Last Light
         v=preset(3);v[gain]=5.5f;v[bass]=5.8f;v[mid]=6.8f;v[treble]=4.6f;
         v[presence]=4.8f;v[delay]=1;v[timeMs]=366;v[delayMix]=1.7f;v[chorusMix]=2.3f;break;
+      case 34: // Dead Stop
+        v=preset(8);v[space]=0;v[gain]=5.8f;v[bass]=4.6f;v[depth]=5.3f;v[mid]=5.2f;
+        v[impact]=8.4f;v[tightness]=10;v[treble]=5.2f;v[presence]=5.2f;v[mic]=4;break;
+      case 35: // Recoil
+        v=preset(0);v[space]=0;v[drive]=.6f;v[level]=7.7f;v[gain]=6.2f;v[bass]=5.2f;
+        v[depth]=5.9f;v[mid]=5.9f;v[sensitivity]=7;v[stringNoise]=6;v[impact]=3;
+        v[tightness]=7;v[mic]=3.5f;v[lowCut]=65;break;
     }
     return v;
 }

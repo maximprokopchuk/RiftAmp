@@ -24,6 +24,7 @@ The [original nine presets](../README.md#presets) keep their numbers. Program Ch
 | Caldera · 20–24 | Rift Valley, Ashen Wake, Heavy Water, Frost Choir, Sunken Bell | Alternative metal, death metal, doom, black metal, ambient |
 | Forge 51 · 25–29 | Fault Line, Piston, Black Alloy, Cut Glass, Velocity | Metalcore, djent, death metal, thrash, lead |
 | Summit C · 30–34 | Master Cut, Atlas, Silk Road, Warm Circuit, Last Light | Thrash, progressive, lead, fusion, clean |
+| Razor · 35–36 | Dead Stop, Recoil | Djent, thrash |
 
 ## Библиотека пресетов
 

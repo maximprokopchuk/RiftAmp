@@ -328,7 +328,7 @@ int main(){
     *p.ampModel=3;
     rack->refresh();CHECK(headButton(3)->getToggleState());
     rack->setVisible(false);
-    std::cout<<"Five native amps, UI selection, state, old projects and program changes OK\n";
+    std::cout<<"Six native amps, UI selection, state, old projects and program changes OK\n";
     CHECK(click("Advanced")&&flow->isVisible());
     CHECK(capture("chain-editor"));
     auto order=p.route();order.move(3,8);p.changeRoute(order);p.toggleBlock(rift::Route::Gate);

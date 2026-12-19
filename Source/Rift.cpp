@@ -55,6 +55,7 @@ public:
         result.getDynamicObject()->setProperty("name",name.trim().substring(0,48));
         result.getDynamicObject()->setProperty("format","RIFT-1");
         result.getDynamicObject()->setProperty("program",getCurrentProgram());
+        result.getDynamicObject()->setProperty("ampChoices",headCount);
         result.getDynamicObject()->setProperty("custom",library.custom.load());
         for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p))
             if(Library::sound(par->getParameterID()))values.getDynamicObject()->setProperty(par->getParameterID(),double(par->getValue()));
@@ -102,7 +103,8 @@ public:
             auto key=par->getParameterID();
             if(!Library::sound(key)||!values->hasProperty(key))continue;
             par->beginChangeGesture();
-            par->setValueNotifyingHost(float(values->getProperty(key)));
+            par->setValueNotifyingHost(key=="ampModel"?par->convertTo0to1(float(Library::modelIndex(data))):
+                                       float(values->getProperty(key)));
             par->endChangeGesture();
         }
         if(replaceBank)scenes.replace(data);

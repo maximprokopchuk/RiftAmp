@@ -60,7 +60,7 @@ jobs:
           build-out/monitoring
           c++ -O3 -std=c++17 -pthread Tests/tuner.cpp -o build-out/tuner
           build-out/tuner
-          for test in impulse dual_cab phase quality transpose routing heads modern; do
+          for test in impulse dual_cab phase quality transpose routing heads modern razor; do
             c++ -O3 -std=c++17 "Tests/$test.cpp" -o "build-out/$test"
             "build-out/$test"
           done

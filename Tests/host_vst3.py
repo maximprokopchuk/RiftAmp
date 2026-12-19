@@ -81,8 +81,8 @@ y.raw_state=x.raw_state
 assert abs(y.impact-6.5)<.055
 print('Impact recalled in a second VST3 instance')
 
-# Compare the five native circuits at the same knob positions in two instances.
-models=['RIFT','Crown 80','Caldera','Forge 51','Summit C']
+# Compare the six native circuits at the same knob positions in two instances.
+models=['RIFT','Crown 80','Caldera','Forge 51','Summit C','Razor']
 assert x.amp_model=='RIFT' and x.parameters['amp_model'].valid_values==models
 rendered=[]
 for name in models:
@@ -96,7 +96,7 @@ for name in models:
     for other in rendered:
         assert np.max(np.abs(first-other))>.001
     rendered.append(first.copy())
-print('Five amp models, distinct renders and VST3 recall passed')
+print('Six amp models, distinct renders and VST3 recall passed')
 
 # These were added after all pre-existing parameter IDs.
 x.power_tube='KT88'

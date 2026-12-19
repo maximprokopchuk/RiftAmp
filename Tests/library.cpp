@@ -8,8 +8,8 @@ int main(){
     auto& p=*owner;
     auto root=File::getCurrentWorkingDirectory().getChildFile("build-out/test-presets").getChildFile(Uuid().toString());
     auto file=root.getChildFile("example.rift");
-    REQUIRE(p.getNumPrograms()==34);
-    for(int i=0;i<34;i++){
+    REQUIRE(p.getNumPrograms()==36);
+    for(int i=0;i<36;i++){
         p.applyPreset(i,true);
         REQUIRE(p.ampModel->getIndex()==rift::presetHead(i));
         auto data=p.patch("Take "+String(i));
@@ -19,6 +19,15 @@ int main(){
         REQUIRE(p.recall(loaded));
         REQUIRE(p.ampModel->getIndex()==rift::presetHead(i)&&p.patchName()=="Take "+String(i));
         for(int k=0;k<rift::count;++k)REQUIRE(std::abs(p.read(k)-rift::preset(i)[k])<.006f);
+    }
+    for(int i=0;i<5;i++){
+        auto legacy=p.patch("Old five-way selector");
+        legacy.getDynamicObject()->removeProperty("ampChoices");
+        legacy["values"].getDynamicObject()->setProperty("ampModel",i/4.);
+        REQUIRE(p.recall(legacy)&&p.ampModel->getIndex()==i);
+        REQUIRE(rift::Library::modelIndex(legacy)==i);
+        legacy.getDynamicObject()->setProperty("ampChoices",7);
+        REQUIRE(!p.recall(legacy));
     }
     auto corrupt=p.patch("Corrupt");corrupt["values"].getDynamicObject()->setProperty("gain",4.0);
     REQUIRE(!p.recall(corrupt)&&!p.recall(var()));
@@ -33,7 +42,7 @@ int main(){
     REQUIRE(list&&search);
     for(int width:{720,990,1536}){
         lib.setSize(width,roundToInt(width*1192./1536.));lib.open();
-        REQUIRE(list->getModel()->getNumRows()==34);
+        REQUIRE(list->getModel()->getNumRows()==36);
         auto shot=lib.createComponentSnapshot(lib.getLocalBounds());
         auto out=File::getCurrentWorkingDirectory().getChildFile("build-out/library"+String(width)+".png");
         FileOutputStream stream(out);stream.setPosition(0);stream.truncate();
@@ -55,5 +64,5 @@ int main(){
     REQUIRE(list->getModel()->getNumRows()>=3);
     auto* save=dynamic_cast<TextButton*>(lib.findChildWithID("Save new"));
     REQUIRE(save);save->onClick();REQUIRE(list->getModel()->getNumRows()==1);
-    std::cout<<"34 patches across five heads, safe import, user bank, A/B, filters, three layouts OK\n";
+    std::cout<<"36 patches across six heads, safe import, user bank, A/B, filters, three layouts OK\n";
 }
