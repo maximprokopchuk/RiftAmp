@@ -4,11 +4,13 @@
 
 [Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.17.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-## Live performance preview
+## RIFT 0.17.0 Beta 1
 
-These changes are on `integration/rift-live`. The download above still installs 0.16.0 Beta 1. Open **Tools** to try the new panels. Simple mode and existing presets retain their original sound.
+Start with **Tools**. Arrange two amp paths, build a drum part and switch four guitar sounds on stage. Simple mode stays on by default. The new processing starts off for existing projects.
+
+Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Room.rift) on the same riff. Download the raw files, then use **Tools → Preset library → Import** and select a tone under **My tones**. Drag [the MIDI example](docs/examples/DrumSong.mid) into a drum instrument track at 168 BPM in 4/4.
 
 ![Tools with signal, amp, room and performance controls](docs/screens/live/tools.png)
 
@@ -31,7 +33,7 @@ In [Stage → Edit set](docs/STAGE.md), select **Use current**, enter a title an
 
 [Screen guide and listening tests](docs/LIVE.md) · [Build instructions](docs/BUILD.md)
 
-## RIFT 0.16.0 Beta 1
+## Getting started
 
 One installer includes the standalone app and plug-ins. Close RIFT and your DAW before updating. Keep a project copy from the previous version so you can test the beta and still roll back.
 
@@ -53,15 +55,15 @@ Open the preset name to search **34 factory tones**, including five new sounds f
 |---|---|
 | [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 13 available effects. |
 | [Power stage](docs/POWER.md) | Compare the stock output stage with EL34, 6L6 and KT88. Adjust sag, bias, resonance and response. |
-| [Virtual microphones](docs/POWER.md#cabinet) | Try the three new cabinets. Drag the dynamic and ribbon microphones and listen to how distance changes the blend. |
+| [Microphones](docs/POWER.md#cabinet) | Choose two microphones from four types. Move one at a time to hear how distance changes the blend. |
 | [Parallel amps](docs/PARALLEL.md) | In Advanced mode, mix two rigs at once. Set the second amp to 25% and listen in mono before panning. |
 | [Drum editor](docs/DRUMS.md) | Edit 11 lanes across 32 steps, change hit strength and adjust cymbals. Try Double kick, Fill and Live kit. |
 | [Preset library](docs/TONES.md) | Search by genre, star favourites, save variations and exchange local `.rift` files. |
-| [Check for updates on GitHub](docs/UPDATES.md) | Open the releases page in your browser. The app makes no automatic update requests. |
+| [GitHub releases](docs/UPDATES.md) | Open the releases page in your browser. The app makes no automatic update requests. |
 
-| Pedalboard | Virtual microphones |
+| Pedalboard | Microphones |
 |---|---|
-| ![Pre and post pedal slots](docs/screens/next/pedals.png) | ![Two movable mics](docs/screens/next/mics.png) |
+| ![Pre and post pedal slots](docs/screens/next/pedals.png) | ![Two movable mics](docs/screens/live/mics.png) |
 | **Parallel amps** | **Drum editor** |
 | ![Parallel rig mixer](docs/screens/rig/parallel.png) | ![Drum step editor](docs/screens/drums.png) |
 
@@ -69,7 +71,7 @@ Open the preset name to search **34 factory tones**, including five new sounds f
 
 Open [Practice](docs/PRACTICE.md) for WAV backing tracks with separate speed and pitch, a 60-second looper with overdubs and a two-file recorder. A take saves dry mono DI and processed stereo guitar together. Backing tracks, loop playback and drums stay out of both recordings. Connect a foot controller under [Audio Settings → MIDI](docs/FOOT.md). The plug-in uses DAW automation.
 
-![Practice player, looper and DI and processed recording controls](docs/screens/next/practice.png)
+![Practice player, looper and DI and processed recording controls](docs/screens/practice-snap.png)
 
 **Model tools** · [Pin a TONE3000 pack](docs/TONE3000.md) to reopen after sign-in. The [offline NAM training prototype](docs/TRAINING.md) is a command-line tool that fits the output layer of a small model. Run its synthetic demo before recording your own reference pair.
 
@@ -95,7 +97,7 @@ Select a preset first, then open **Amp / NAM → Amp model**. Choose a head to h
 | Forge 51 | Peavey 5150 | Select Lead on a low-tuned guitar. Adjust Depth for the weight of the palm mute. |
 | Summit C | Mesa/Boogie Mark IIC+ | Start with Bass at 3. Bass, Mid and Treble feed the clipping stages before a fixed five-band contour. |
 
-These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while sessions from before 0.15 and the first nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.15](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.15.0-beta.1)
+These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while sessions from before 0.15 and the first nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.16](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1)
 
 ## What’s new in 0.14
 
@@ -160,28 +162,28 @@ For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.17.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/RIFT-0.16.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/RIFT-0.17.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.16.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.17.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.16.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.16.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.16.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.17.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.17.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.17.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
@@ -275,7 +277,7 @@ Use the **DRUMS** strip below any tab. Select a pattern, click **PLAY** and use 
 
 Patterns loop over two bars of 4/4. RIFT plays 34 stereo samples from Lars Muldjord’s Tama Superstar kit, with alternating strikes, two kick drums, open and closed hi-hats, ride, bell, crashes and China. The samples are bundled with the app and plug-ins. [MuldjordKit credits and CC BY 4.0 licence](Licences/MuldjordKit.txt). Guitar preset changes keep the groove, tempo and drum level intact. Drums are mixed into the main output after the guitar effects. **Output** controls the guitar. The power switch bypasses the guitar chain and silences the drums.
 
-**In a DAW**, the sequencer runs at its own tempo and starts manually. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
+**In a DAW**, manual playback is the default. To follow the transport and tempo in 4/4, open [Tools → Drum song](docs/SONG.md), enable **Follow DAW** and choose **Arm DAW**. If the host suspends processing when stopped, enable track monitoring. Press **STOP** before exporting an isolated guitar part. Projects recall drum settings with playback stopped.
 
 ### Chromatic tuner
 

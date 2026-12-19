@@ -1,10 +1,10 @@
-# Live preview
+# RIFT 0.17 live controls
 
 [English manual](../README.md) · [Руководство на русском](../README.ru.md) · [Проверка в Logic](#проверка-в-logic)
 
 ## Try the included examples
 
-Download the raw files. In the preview build, open **Tools → Preset library → Import**, choose a file and select the imported tone in **My tones**. Start with the native amp, a single factory cabinet and no NAM model. Leave enough output headroom. The examples contain settings only.
+Download the raw files. In RIFT 0.17, open **Tools → Preset library → Import**, choose a file and select the imported tone in **My tones**. Start with the native amp, a single factory cabinet and no NAM model. Leave enough output headroom. The examples contain settings only.
 
 | File | What to listen for |
 |---|---|
@@ -61,7 +61,7 @@ The [diagnostics](DIAGNOSTICS.md) screenshot uses a synthetic test signal. Measu
 
 ## Проверка в Logic
 
-1. Скачай [Pulse](examples/Pulse.rift) и [Pulse Room](examples/Pulse%20Room.rift). В новой сборке открой **Tools → Preset library → Import** и выбери файл. В **My tones** нажми на импортированный пресет. Для сравнения выключи NAM, второй кабинет и внешние IR.
+1. Скачай [Pulse](examples/Pulse.rift) и [Pulse Room](examples/Pulse%20Room.rift). В RIFT 0.17 открой **Tools → Preset library → Import** и выбери файл. В **My tones** нажми на импортированный пресет. Для сравнения выключи NAM, второй кабинет и внешние IR.
 2. Зацикли рифф с приглушёнными нотами. Сравни Ironclad и Pulse. В **Master EQ** посмотри, как реагирует полоса на 155 Гц. Pulse Room добавит реакцию выходного каскада и короткие отражения комнаты. Сравни тихие и сильные удары. Для выравнивания уровней в A/B включи **Scenes → Match** и проиграй один и тот же фрагмент с обеих сторон.
 3. Открой [схему сигнала](GRAPH.ru.md). В Advanced перетащи блоки и подключи ветку B. Обе ветки получают общий вход и сходятся в микшере. Сохрани несколько вариантов в **Scenes**. Через **Stage → Edit set → Use current** перенеси их в [сет-лист](STAGE.md#концертный-режим).
 4. Поставь 168 BPM и размер 4/4. Перетащи [DrumSong.mid](examples/DrumSong.mid) на дорожку программного инструмента с барабанами General MIDI. Чтобы сравнить со встроенной драм-машиной, заглуши дорожку с MIDI. В RIFT выбери **Drum song → Song → Follow DAW → Arm DAW**. Включи транспорт Logic и проверь сбивки при перемотке. Экспорт сохраняет текущий темп без карты его изменений.

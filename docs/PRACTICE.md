@@ -19,7 +19,7 @@ Supported WAVs are mono or stereo PCM 16, 24 or 32-bit and float32, from 8 to 19
 
 With **MONITOR** on, press **Record loop** and play. Press **Finish loop** on the next downbeat to start playback. **Overdub** adds another layer. **End overdub** keeps the loop playing. **Stop** rewinds without erasing. **Clear** discards every layer.
 
-The loop holds up to 60 seconds of stereo amp output. At the limit, playback starts automatically. New layers use the current rig. Earlier layers retain their sound. Loop timing follows your button presses and runs independently of the drum machine. Closing the app or changing sample rate clears the loop.
+The loop holds up to 60 seconds of stereo amp output. At the limit, playback starts automatically. New layers use the current rig. Earlier layers retain their sound. By default the loop follows your button presses. Enable [Snap to bar](SONG.md#record-a-loop-on-the-beat) with the internal drums running to cue recording at bar boundaries. Closing the app or changing sample rate clears the loop.
 
 ## Record two synchronized WAV files
 
