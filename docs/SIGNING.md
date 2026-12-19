@@ -2,7 +2,7 @@
 
 [Руководство](../README.md) · [Сборка](BUILD.md)
 
-Выпуск 0.19.0 Beta 1 доступен без доверенной подписи издателя. На Mac внутри пакета используются локальные подписи ad hoc. Они помогают проверить целостность кода, но не подтверждают личность автора. Для игры на своём компьютере выпускать сертификат не требуется. Системная политика безопасности может ограничить запуск.
+Выпуск 0.20.0 Beta 1 доступен без доверенной подписи издателя. На Mac внутри пакета используются локальные подписи ad hoc. Они помогают проверить целостность кода, но не подтверждают личность автора. Для игры на своём компьютере выпускать сертификат не требуется. Системная политика безопасности может ограничить запуск.
 
 ## macOS
 
@@ -26,13 +26,13 @@ xcrun notarytool store-credentials "RIFT-Notary"
 
 ### 3. Подпиши готовую сборку
 
-Скачай из **одного** релиза файлы `RIFT-0.19.0-macOS-bundles.zip`, `RIFT-0.19.0-sources.zip` и `SHA256SUMS.txt`. Сверь суммы. Для подписи используй новую рабочую папку. Ниже предполагается, что папка содержит оба ZIP и ещё не содержит каталога RiftAmp.
+Скачай из **одного** релиза файлы `RIFT-0.20.0-macOS-bundles.zip`, `RIFT-0.20.0-sources.zip` и `SHA256SUMS.txt`. Сверь суммы. Для подписи используй новую рабочую папку. Ниже предполагается, что папка содержит оба ZIP и ещё не содержит каталога RiftAmp.
 
 ```bash
-unzip -q RIFT-0.19.0-sources.zip
+unzip -q RIFT-0.20.0-sources.zip
 cd RiftAmp
 mkdir -p build-out/app
-ditto -x -k ../RIFT-0.19.0-macOS-bundles.zip build-out/app
+ditto -x -k ../RIFT-0.20.0-macOS-bundles.zip build-out/app
 export APP_ID='Developer ID Application: Your Name (TEAMID)'
 export PKG_ID='Developer ID Installer: Your Name (TEAMID)'
 export PROFILE='RIFT-Notary'
@@ -41,7 +41,7 @@ bash Build/sign-mac.sh
 
 Перед запуском замени оба имени примера полными именами своих сертификатов. [Скрипт](../Build/sign-mac.sh) проверяет обе архитектуры, подписывает три компонента с Hardened Runtime, выдаёт приложению право запрашивать аудиовход, собирает и подписывает PKG. Затем он отправляет пакет в Apple на проверку. После ответа Accepted скрипт прикрепляет подтверждение к пакету и запускает проверку Gatekeeper.
 
-Итоговый файл — `build-out/app/RIFT-0.19.0-macOS-signed.pkg`. Перед распространением проверь его на другом Mac и запиши новую сумму SHA-256. Для разбора отказа используй идентификатор из `build-out/app/notary.plist` и команду `xcrun notarytool log ID --keychain-profile RIFT-Notary`. [Рекомендации Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+Итоговый файл — `build-out/app/RIFT-0.20.0-macOS-signed.pkg`. Перед распространением проверь его на другом Mac и запиши новую сумму SHA-256. Для разбора отказа используй идентификатор из `build-out/app/notary.plist` и команду `xcrun notarytool log ID --keychain-profile RIFT-Notary`. [Рекомендации Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
 ## Windows
 
