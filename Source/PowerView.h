@@ -1,6 +1,7 @@
 #pragma once
 #include "PowerParameters.h"
 #include "Theme.h"
+#include "CabArt.h"
 
 namespace rift {
 // All indicator and control geometry shares a uniformly scaled design space.
@@ -15,9 +16,8 @@ class PowerView final : public juce::Component,private juce::Timer {
     using S=juce::String;
     using Param=juce::RangedAudioParameter;
     static constexpr float width=960,height=674;
-    struct Palette {
-        C accent,text,sub,line,panel,inset,card;
-    } p;
+    using Palette=CabPalette;
+    Palette p;
     static Box centred(float x,float y,float w,float h){return {x-w/2,y-h/2,w,h};}
     static void rect(G& g,Box b,C colour,float radius=0){
         g.setColour(colour);g.fillRoundedRectangle(b,radius);
@@ -39,22 +39,10 @@ class PowerView final : public juce::Component,private juce::Timer {
         g.setGradientFill(juce::ColourGradient(col,x,y,col.withAlpha(0.f),x+radius,y,true));
         g.fillEllipse(centred(x,y,2*radius,2*radius));
     }
-    struct Key final:juce::TextButton {
-        Palette pal;
-        bool primary=false;
-        void paintButton(G& g,bool over,bool pressed)override{
-            const bool active=getToggleState();
-            auto r=getLocalBounds().toFloat();
-            const auto ink=primary?pal.inset:active?pal.accent:pal.text;
-            const auto bg=primary?pal.accent:active?pal.accent.withAlpha(.13f):pal.card;
-            rect(g,r,bg.interpolatedWith(ink,pressed?.25f:over?.12f:0.f),6);
-            g.setColour(hasKeyboardFocus(false)?pal.text:active||primary?pal.accent:pal.line);
-            g.drawRoundedRectangle(r.reduced(.8f),6,1.3f);
-            PowerView::text(g,r,getButtonText(),r.getHeight()*.42f,ink,true,juce::Justification::centred);
-        }
-    };
+    using Key=CabButton;
     struct Strip final:juce::Slider {
         Palette pal;
+        bool blend=false;
         void paint(G& g)override{
             auto b=getLocalBounds().toFloat();
             float t=float(valueToProportionOfLength(getValue()));
@@ -62,17 +50,27 @@ class PowerView final : public juce::Component,private juce::Timer {
             float x=r+t*(b.getWidth()-2*r);
             auto ink=pal.accent;
             rect(g,{r,y-r*.29f,b.getWidth()-r*2,r*.58f},pal.line,3);
-            rect(g,{r,y-r*.29f,x-r,r*.58f},ink,3);
+            if(blend){
+                rect(g,{r,y-r*.29f,r*1.4f,r*.58f},ink,3);
+                rect(g,{b.getWidth()-2.4f*r,y-r*.29f,r*1.4f,r*.58f},micB,3);
+            }else rect(g,{r,y-r*.29f,x-r,r*.58f},ink,3);
             disc(g,x,y,r,pal.text);
             if(isMouseOverOrDragging()||hasKeyboardFocus(false)){
                 g.setColour(ink);g.drawEllipse(centred(x,y,r*2.7f,r*2.7f),1.6f);
             }
         }
     };
+    inline static const C micB{0xff87dacf};
     Processor& proc;
     Bank& bank;
     Key tabs[pageCount],done,reset,buttons[6],models[8];
-    Strip sliders[stripCount];
+    Key dualPage,cabSwitch,previousCab,nextCab,chooseCab,singleCab;
+    static constexpr int sharedIDs[]={rift::lowCut,rift::highCut,rift::space};
+    Strip sliders[stripCount],shared[3];
+    std::array<std::unique_ptr<juce::SliderParameterAttachment>,3> sharedLinks;
+    bool gallery=false,globalOff=false,russian=false;
+    S error;
+    std::array<float,3> sharedValues{};
     std::array<std::unique_ptr<juce::SliderParameterAttachment>,stripCount> links;
     int page=0,stamp=-1,drag=-1;
     Pt grab;
@@ -88,10 +86,16 @@ class PowerView final : public juce::Component,private juce::Timer {
     static void put(Param* v,float x){
         v->beginChangeGesture();v->setValueNotifyingHost(v->convertTo0to1(x));v->endChangeGesture();
     }
+    bool isCab()const{return page==1||page==2;}
+    int chosenCab()const{
+        int voice=int(bank.read(Bank::Voice));
+        return voice?voice+2:int(proc.read(rift::cabType));
+    }
     void select(int option){
         if(page){
             if(option<3)put(proc.pars[rift::cabType],float(option));
             put(bank.values[Bank::Voice],float(option<3?0:option-2));
+            gallery=false;
         }else put(bank.values[Bank::Tube],float(option));
         refresh(true);
     }
@@ -100,11 +104,15 @@ class PowerView final : public juce::Component,private juce::Timer {
             bank.studio.reset(true,Studio::Grid);
         }else if(page==2){
             bank.studio.reset(true,Studio::Early,Studio::Damping+1);
+            auto* room=proc.pars[rift::space];
+            put(room,room->convertFrom0to1(room->getDefaultValue()));
         }else if(page==1){
             bank.studio.reset(true,Studio::MicA,Studio::Early);
             bank.reset(true,Bank::Voice,Bank::Voice+1);bank.reset(true,Bank::DynPos);
-            auto* control=proc.pars[rift::mic];
-            put(control,control->convertFrom0to1(control->getDefaultValue()));
+            for(int id:{rift::mic,rift::cabType,rift::lowCut,rift::highCut,rift::space}){
+                auto* control=proc.pars[id];
+                put(control,control->convertFrom0to1(control->getDefaultValue()));
+            }
         }else{
             bank.reset(true,Bank::Tube,Bank::Tube+1);
             bank.reset(true,Bank::Sag,Bank::DynPos);
@@ -119,8 +127,16 @@ class PowerView final : public juce::Component,private juce::Timer {
             stamp=proc.rig.revision.load();
             auto state=proc.rig.setup();
             nam=state.nam;dual=state.dual;force=true;
+            if(dual){gallery=false;finishDrag();}
         }
         bool changed=force||head!=lastHead||cab!=lastCab||mix!=lastMix||disabled!=off;
+        const bool bypass=proc.read(rift::power)<.5f;
+        if(globalOff!=bypass){globalOff=bypass;changed=true;}
+        if(russian!=uiRussian()){russian=uiRussian();changed=true;}
+        for(int i=0;i<3;i++){
+            float v=proc.read(sharedIDs[i]);
+            if(sharedValues[i]!=v){sharedValues[i]=v;changed=true;}
+        }
         for(int i=0;i<Bank::Count;++i){
             const auto v=bank.read(i);
             if(previous[i]!=v){previous[i]=v;changed=true;}
@@ -138,7 +154,46 @@ class PowerView final : public juce::Component,private juce::Timer {
         int choice=page?(previous[Bank::Voice]==0?cab:int(previous[Bank::Voice])+2):int(previous[Bank::Tube]);
         for(int i=0;i<6;++i)buttons[i].setToggleState(i==choice,juce::dontSendNotification);
         for(int i=0;i<9;++i)sliders[i].setValue(i==8?mix:previous[Bank::Sag+i],juce::dontSendNotification);
-        repaint();
+        updateControls();repaint();
+    }
+    void updateControls(){
+        const bool mics=page==1&&!dual&&!gallery;
+        tabs[0].setButtonText(uiText("Power amp","Оконечник"));
+        tabs[1].setButtonText(uiText("Mics","Микрофоны"));
+        tabs[2].setButtonText(uiText("Room","Комната"));
+        tabs[3].setButtonText(uiText("Iron","Трансформатор"));
+        done.setButtonText(gallery?uiText("Back","Назад"):uiText("Done","Готово"));
+        reset.setButtonText(uiText("Reset page","Сбросить"));
+        reset.setVisible(!gallery&&!(page==1&&dual));
+        for(int i=0;i<pageCount;++i){
+            tabs[i].setVisible(isCab()==(i==1||i==2));
+            tabs[i].setToggleState(page==i,juce::dontSendNotification);
+        }
+        dualPage.setVisible(isCab());
+        cabSwitch.setVisible(isCab());
+        cabSwitch.setToggleState(!disabled,juce::dontSendNotification);
+        cabSwitch.setButtonText(disabled?uiText("Cab off","Каб. выкл."):uiText("Cab on","Каб. вкл."));
+        previousCab.setVisible(mics);nextCab.setVisible(mics);chooseCab.setVisible(mics);
+        chooseCab.setButtonText(CabArt::name(chosenCab()));
+        previousCab.setTitle(uiText("Previous cabinet","Предыдущий кабинет"));
+        nextCab.setTitle(uiText("Next cabinet","Следующий кабинет"));
+        singleCab.setVisible(page==1&&dual);
+        singleCab.setButtonText(uiText("Use ","Включить ")+CabArt::name(chosenCab()));
+        for(int i=0;i<6;++i){
+            buttons[i].tile=gallery?i:-1;
+            buttons[i].setVisible(gallery||(page==0&&i<4));
+            if(gallery)buttons[i].setButtonText(CabArt::name(i));
+            else if(!page&&i<4)buttons[i].setButtonText(PowerSettings::tubes[i]);
+        }
+        static constexpr const char* micNames[]={"Динамич.","Ленточный","Конденс.","Дикторский"};
+        for(int i=0;i<8;++i){
+            models[i].setVisible(mics);
+            models[i].setButtonText(uiText(StudioSettings::mics[i%4],micNames[i%4]));
+            models[i].setTitle(uiText("Mic ","Микрофон ")+S(1+i/4)+" "+models[i].getButtonText());
+        }
+        for(int i=0;i<stripCount;++i)
+            sliders[i].setVisible(i<4?page==0:i<9?mics:i<13?page==2:page==3);
+        for(int i=0;i<3;++i)shared[i].setVisible(mics||(page==2&&i==2));
     }
     void timerCallback()override{refresh(false);}
     void finishDrag(){
@@ -147,15 +202,18 @@ class PowerView final : public juce::Component,private juce::Timer {
         bank.values[Bank::DynDist+drag]->endChangeGesture();
         drag=-1;
     }
+    static Box front(){return {40,95,412,412};}
     Pt capsule(int i)const{
-        float x=246+(i?1:-1)*(24+1.54f*bank.read(Bank::DynPos+i));
-        float y=271+4.4f*(bank.read(Bank::DynDist+i)-2.f);
-        return {x,y};
+        auto cone=CabArt::cones[chosenCab()];
+        auto b=front();
+        return b.getPosition()+Pt(
+            (i?cone.right:cone.left)+(i?1:-1)*cone.radius*bank.read(Bank::DynPos+i)*.01f,
+            cone.y-.09f+(bank.read(Bank::DynDist+i)-2.f)*.005f)*b.getWidth();
     }
     int hit(Pt pos)const{
-        if(page==1)for(int i=0;i<2;++i){
+        if(page==1&&!gallery&&!dual&&front().contains(pos))for(int i=0;i<2;++i){
             const auto c=capsule(i);
-            if(Box(c.x-23,c.y-24,46,133).contains(pos))return i;
+            if(Box(c.x-24,c.y-24,48,141).contains(pos))return i;
         }
         return -1;
     }
@@ -285,9 +343,9 @@ class PowerView final : public juce::Component,private juce::Timer {
         g.setColour(C(0xff938170));g.drawRoundedRectangle({189,219,114,41},4,1);
         text(g,{191,220,110,39},S(headNames[lastHead]).toUpperCase(),18,C(0xffe6d9c4),
              true,juce::Justification::centred,.07f);
-        text(g,{64,353,154,33},"80 Hz TEST",17,p.sub,true,juce::Justification::centredLeft,.08f);
-        line(g,253,370,273,370,p.sub,2);text(g,{280,353,63,33},"Dry",17,p.sub);
-        line(g,342,370,362,370,p.accent,2);text(g,{369,353,63,33},"Iron",17,p.accent);
+        text(g,{64,353,154,33},uiText("80 Hz TEST","ТЕСТ 80 Гц"),17,p.sub,true,juce::Justification::centredLeft,.08f);
+        line(g,253,370,273,370,p.sub,2);text(g,{280,353,63,33},uiText("Dry","Вход"),17,p.sub);
+        line(g,342,370,362,370,p.accent,2);text(g,{369,353,63,33},uiText("Iron","Выход"),17,p.accent);
         rect(g,{55,392,382,156},C(0xff070809),6);
         for(int i=0;i<=10;i++)line(g,65+36.2f*i,402,65+36.2f*i,538,p.line.withAlpha(.46f));
         for(int j=0;j<=6;j++)line(g,65,402+22.67f*j,427,402+22.67f*j,p.line.withAlpha(j==3?.94f:.46f));
@@ -297,11 +355,11 @@ class PowerView final : public juce::Component,private juce::Timer {
         using J=juce::Justification;
         const float sizeValue=extra[Studio::Size],wet=extra[Studio::Early]*.01f;
         const float left=62,right=430,top=186,bottom=474;
-        text(g,{66,124,360,46},"ROOM PLAN",18,p.sub,true,J::centred,.14f);
+        text(g,{66,124,360,46},uiText("ROOM PLAN","ПЛАН КОМНАТЫ"),18,p.sub,true,J::centred,.14f);
         line(g,left,174,right,174,p.sub);
         for(float x:{left,right})line(g,x,167,x,181,p.sub);
         rect(g,{205,160,82,28},p.inset,2);
-        text(g,{205,158,82,31},S(sizeValue,1)+" m",19,p.text,true,J::centred);
+        text(g,{205,158,82,31},S(sizeValue,1)+uiText(" m"," м"),19,p.text,true,J::centred);
         const C edge(0xff171717),wood(0xff4a392e);
         rect(g,{left,top,right-left,bottom-top},wood,4);
         for(int i=0;i<24;i++){
@@ -357,55 +415,26 @@ class PowerView final : public juce::Component,private juce::Timer {
         }
         g.setColour(p.line);g.drawRoundedRectangle({left,top,368,288},3,3);
         rect(g,{64,494,364,55},p.card,8);
-        text(g,{80,494,205,55},"FIRST REFLECTION",17,p.sub,true,J::centredLeft,.08f);
-        text(g,{290,494,118,55},S(1+390*sizeValue/343,1)+" ms",24,p.accent,true,J::centredRight);
-    }
-    void enclosure(G& g)const{
-        G::ScopedSaveState save(g);
-        g.reduceClipRegion(juce::Rectangle<int>(33,115,426,407));
-        const C leather(0xff242424),trim(0xff8a8072);
-        rect(g,{40,121,412,396},leather,15);
-        for(int i=0;i<98;++i){
-            line(g,43,123+4*i,449,123+4*i,C(0x19000000));
-        }
-        g.setColour(trim);
-        g.drawRoundedRectangle({54,129,384,380},15,2);
-        for(float x:{40.f,400.f})for(float y:{121.f,466.f}){
-            juce::ColourGradient cap(trim,x,y,C(0xff101010),x+49,y+46,false);
-            cap.addColour(.28,C(0xff474a4a));cap.addColour(.66,C(0xff282828));
-            g.setGradientFill(cap);g.fillRoundedRectangle(x,y,52,51,9);
-            screw(g,x+26,y+25);
-        }
+        text(g,{80,494,205,55},uiText("FIRST REFLECTION","ПЕРВОЕ ОТРАЖЕНИЕ"),17,p.sub,true,J::centredLeft,.08f);
+        text(g,{290,494,118,55},S(1+390*sizeValue/343,1)+uiText(" ms"," мс"),24,p.accent,true,J::centredRight);
     }
     void speaker(G& g)const{
-        enclosure(g);
-        const float x=246,y=319;
-        auto ring=[&](float r,C col,float thickness){
-            g.setColour(col);g.drawEllipse(centred(x,y,2*r,2*r),thickness);
-        };
-        disc(g,x,y,186,C(0xff000001));
-        ring(181,C(0xff404349),4);ring(176,C(0xff17191c),7);
-        ring(170,C(0xff616468),2);
-        for(int i=0;i<8;i++){
-            const float theta=juce::MathConstants<float>::pi*(i+.5f)*.25f;
-            screw(g,x+177*std::sin(theta),y+177*std::cos(theta));
-        }
-        for(int i=0;i<9;++i)ring(143+2.6f*i,i%2?C(0xff212326):C(0xff383b40),2.6f);
-        juce::ColourGradient cone(C(0xff0a0a0b),x,y,C(0xff444749),x+148,y,true);
-        cone.addColour(.41,C(0xff202325));cone.addColour(.82,C(0xff393c40));
-        g.setGradientFill(cone);g.fillEllipse(centred(x,y,286,286));
-        for(int i=0;i<33;++i)ring(62+i*2.4f,C(0x45040404),1);
-        ring(60,C(0xff080808),5);
-        g.setGradientFill(juce::ColourGradient(C(0xff505357),x-14,y-28,C(0xff0b0c0d),x+19,y+45,true));
-        g.fillEllipse(centred(x,y,116,116));
-        wash(g,x,y,184,p.accent.withAlpha(.06f));
+        G::ScopedSaveState save(g);
+        auto b=front();
+        juce::Path stage;
+        stage.addRoundedRectangle(b.expanded(6,0),10);
+        g.reduceClipRegion(stage);
+        g.setColour(juce::Colours::black);g.fillRect(b.expanded(6,0));
+        g.drawImage(CabArt::image(chosenCab()),b);
+        if(dual)return;
         for(int i=0;i<2;++i){
-            const C col=i?p.text:p.accent;
+            const C col=i?micB:p.accent;
             auto tip=capsule(i);
             float pos=tip.x,top=tip.y;
-            line(g,pos,255,pos,449,col.withAlpha(.3f));
-            line(g,i?270:68,top,i?424:222,top,col.withAlpha(.38f));
-            for(int j=0;j<=10;++j)line(g,pos-4,271+j*16.72f,pos+4,271+j*16.72f,col.withAlpha(.45f));
+            if(drag==i){
+                line(g,pos,b.getY(),pos,b.getBottom(),col.withAlpha(.6f));
+                line(g,b.getX(),top,b.getRight(),top,col.withAlpha(.6f));
+            }
             const int type=int(extra[Studio::MicA+i]);
             const float w=type==0?14.f:type==1?19.f:21.f;
             const C dark(0xff090b0f);
@@ -435,10 +464,11 @@ class PowerView final : public juce::Component,private juce::Timer {
             rect(g,{pos-w*.88f,top+18+length,w*1.76f,4},col,2);
             rect(g,{pos-9,top+97,18,3},dark,2);
             disc(g,pos,top,23,dark);disc(g,pos,top,20,col);disc(g,pos,top,17,drag==i?col:dark);
-            text(g,centred(pos,top,33,32),i?"B":"A",21,drag==i?dark:col,true,juce::Justification::centred);
+            text(g,centred(pos,top,33,32),i?"2":"1",21,drag==i?dark:col,true,juce::Justification::centred);
         }
     }
 public:
+    std::function<void()> openDual;
     PowerView(Processor& processor,Bank& controls):proc(processor),bank(controls){
         setComponentID("powerView");setWantsKeyboardFocus(true);
         auto setup=[&](Key& key,S name,S id){
@@ -448,54 +478,64 @@ public:
         setup(tabs[0],"Power amp","powerPage");setup(tabs[1],"Cabinet","micPage");
         setup(tabs[2],"Room","roomPage");setup(tabs[3],"Iron","ironPage");
         setup(done,"Done","closePower");setup(reset,"Reset page","resetPower");
-        done.primary=true;
+        setup(dualPage,"Dual / IR","dualPage");
+        setup(cabSwitch,"","cabSwitch");setup(singleCab,"","singleCab");
+        setup(previousCab,"","previousCab");setup(nextCab,"","nextCab");setup(chooseCab,"","chooseCab");
+        previousCab.arrow=-1;nextCab.arrow=1;chooseCab.arrow=2;
+        previousCab.onClick=[this]{select((chosenCab()+5)%6);};
+        nextCab.onClick=[this]{select((chosenCab()+1)%6);};
+        chooseCab.onClick=[this]{gallery=true;refresh(true);};
+        singleCab.onClick=[this]{
+            auto setup=proc.rig.setup();setup.dual=false;
+            error=proc.configureRig(setup)?S():proc.rig.status().error;
+            refresh(true);
+        };
+        dualPage.onClick=[this]{if(openDual){setVisible(false);openDual();}};
+        cabSwitch.onClick=[this]{proc.toggleBlock(Route::Cabinet);refresh(true);};
+        done.primary=singleCab.primary=true;
+        sliders[8].blend=true;
         for(int i=0;i<pageCount;++i)tabs[i].onClick=[this,i]{open(i);};
-        done.onClick=[this]{setVisible(false);};reset.onClick=[this]{restorePage();};
+        done.onClick=[this]{if(gallery)open(1);else setVisible(false);};reset.onClick=[this]{restorePage();};
         for(int i=0;i<6;++i){
             setup(buttons[i],"","powerOption"+S(i));
             buttons[i].onClick=[this,i]{select(i);};
         }
         for(int i=0;i<8;++i){
             setup(models[i],StudioSettings::mics[i%4],"micType"+S(i));
-            models[i].setTitle(S(i<4?"Mic A ":"Mic B ")+StudioSettings::mics[i%4]);
             models[i].onClick=[this,i]{
                 put(bank.studio.values[i/4],float(i%4));refresh(true);
             };
         }
-        for(int i=0;i<stripCount;++i){
-            auto& s=sliders[i];s.setSliderStyle(juce::Slider::LinearHorizontal);
+        for(int i=0;i<stripCount+3;++i){
+            auto& s=i<stripCount?sliders[i]:shared[i-stripCount];s.setSliderStyle(juce::Slider::LinearHorizontal);
             s.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);
-            auto* v=i>8?bank.studio.values[Studio::Early+i-9]:
+            auto* v=i>=stripCount?proc.pars[sharedIDs[i-stripCount]]:i>8?bank.studio.values[Studio::Early+i-9]:
                     i==8?proc.pars[rift::mic]:bank.values[Bank::Sag+i];
             s.setTitle(v->getName(64));s.setComponentID(v->getParameterID());
             addAndMakeVisible(s);
-            links[i]=std::make_unique<juce::SliderParameterAttachment>(*v,s);
+            auto& attachment=i<stripCount?links[i]:sharedLinks[i-stripCount];
+            attachment=std::make_unique<juce::SliderParameterAttachment>(*v,s);
             s.setDoubleClickReturnValue(true,v->convertFrom0to1(v->getDefaultValue()));
         }
         applyTheme(proc.palette());
     }
     ~PowerView()override{stopTimer();finishDrag();}
     void applyTheme(const Theme& theme){
-        p={theme.accent,theme.text,theme.tint(0xffb5ada4),theme.tint(0xff47433e),
-           theme.tint(0xff1b1918),theme.tint(0xff0d0e0e),theme.tint(0xff2a2725)};
-        done.pal=reset.pal=p;
+        p=CabPalette::from(theme);
+        done.pal=reset.pal=dualPage.pal=cabSwitch.pal=singleCab.pal=p;
+        previousCab.pal=nextCab.pal=chooseCab.pal=p;
+        for(auto& slider:shared)slider.pal=p;
         for(auto& key:tabs)key.pal=p;
         for(auto& key:models)key.pal=p;
         for(auto& key:buttons)key.pal=p;
         for(auto& slider:sliders)slider.pal=p;
+        sliders[5].pal.accent=sliders[7].pal.accent=micB;
+        for(int i=4;i<8;i++)models[i].pal.accent=micB;
         repaint();
     }
     void open(int tab=0){
         finishDrag();page=tab>=0&&tab<pageCount?tab:0;
-        for(int i=0;i<pageCount;++i)tabs[i].setToggleState(page==i,juce::dontSendNotification);
-        for(int i=0;i<6;++i){
-            buttons[i].setVisible(page==1||(page==0&&i<4));
-            if(!page&&i>=4)continue;
-            buttons[i].setButtonText(page?(i<3?cabs[i]:PowerSettings::voices[i-2]):PowerSettings::tubes[i]);
-        }
-        for(auto& model:models)model.setVisible(page==1);
-        for(int i=0;i<stripCount;++i)
-            sliders[i].setVisible(page==(i<4?0:i<9?1:i<13?2:3));
+        gallery=false;error.clear();
         refresh(true);resized();setVisible(true);toFront(false);
         if(isShowing())grabKeyboardFocus();
     }
@@ -503,19 +543,26 @@ public:
         if(isVisible())startTimerHz(20);else{stopTimer();finishDrag();}
     }
     void resized()override{
-        for(int i=0;i<pageCount;++i)tabs[i].setBounds(pixels({290+i*124.f,28,118,46}));
+        tabs[0].setBounds(pixels({300,28,165,46}));tabs[3].setBounds(pixels({475,28,180,46}));
+        tabs[1].setBounds(pixels({213,28,139,46}));dualPage.setBounds(pixels({358,28,139,46}));
+        tabs[2].setBounds(pixels({503,28,139,46}));cabSwitch.setBounds(pixels({673,28,129,46}));
         done.setBounds(pixels({818,28,108,46}));reset.setBounds(pixels({780,608,146,42}));
+        previousCab.setBounds(pixels({494,116,48,46}));chooseCab.setBounds(pixels({550,116,319,46}));
+        nextCab.setBounds(pixels({877,116,48,46}));singleCab.setBounds(pixels({494,345,431,50}));
         for(int i=0;i<6;++i)
-            buttons[i].setBounds(pixels(page?Box(494+146.f*(i%3),147+43.f*(i/3),139,38):
+            buttons[i].setBounds(pixels(page?Box(34+300.f*(i%3),115+236.f*(i/3),291,226):
                                              Box(494+i*109.5f,147,102,46)));
         for(int i=0;i<8;++i)
-            models[i].setBounds(pixels({533+(i%4)*99.f,246+(i/4)*126.f,94,37}));
+            models[i].setBounds(pixels({536+(i%4)*98.5f,184+(i/4)*118.f,94,37}));
         for(int i=0;i<4;++i){
-            for(int j:{9,13})sliders[j+i].setBounds(pixels({494,219+i*99.f,431,37}));
+            sliders[9+i].setBounds(pixels({494,196+i*82.f,431,32}));
+            sliders[13+i].setBounds(pixels({494,219+i*99.f,431,37}));
             sliders[i].setBounds(pixels({494,287+i*82.f,431,36}));
-            sliders[4+i].setBounds(pixels({494+(i/2)*221.f,315+(i%2)*126.f,209,38}));
+            sliders[4+i].setBounds(pixels({494+(i/2)*221.f,251+(i%2)*118.f,209,36}));
         }
-        sliders[8].setBounds(pixels({494,533,431,36}));
+        sliders[8].setBounds(pixels({494,452,431,36}));
+        for(int i=0;i<3;i++)
+            shared[i].setBounds(pixels(page==2?Box(494,525,431,35):Box(34+304.f*i,542,283,35)));
     }
     void mouseMove(const juce::MouseEvent& e)override{
         setMouseCursor(hit(local(e))>=0?juce::MouseCursor::DraggingHandCursor:juce::MouseCursor::NormalCursor);
@@ -532,37 +579,43 @@ public:
     void mouseDrag(const juce::MouseEvent& e)override{
         if(drag<0)return;
         auto pt=local(e)-grab;
-        float offset=(pt.x-246)*(drag?1.f:-1.f)-24;
+        auto cone=CabArt::cones[chosenCab()];
+        auto norm=(pt-front().getPosition())/front().getWidth();
+        float offset=(norm.x-(drag?cone.right:cone.left))*(drag?1.f:-1.f);
         auto* x=bank.values[Bank::DynPos+drag];auto* y=bank.values[Bank::DynDist+drag];
-        x->setValueNotifyingHost(x->convertTo0to1(juce::jlimit(0.f,100.f,offset/1.54f)));
-        y->setValueNotifyingHost(y->convertTo0to1(juce::jlimit(2.f,40.f,2+(pt.y-271)/4.4f)));
+        x->setValueNotifyingHost(x->convertTo0to1(juce::jlimit(0.f,100.f,100*offset/cone.radius)));
+        y->setValueNotifyingHost(y->convertTo0to1(juce::jlimit(2.f,40.f,2.f+(norm.y-cone.y+.09f)*200.f)));
         refresh(true);
     }
     void mouseUp(const juce::MouseEvent&)override{finishDrag();repaint();}
     bool keyPressed(const juce::KeyPress& key)override{
         if(key!=juce::KeyPress::escapeKey)return false;
-        setVisible(false);return true;
+        if(gallery)open(1);else setVisible(false);
+        return true;
     }
     void paint(G& g)override{
         using J=juce::Justification;
         g.fillAll(C(0xd9070708));g.addTransform(juce::AffineTransform::scale(scale()).translated(origin()));
         rect(g,{0,0,width,height},p.panel,18);
         g.setColour(p.line);g.drawRoundedRectangle({1,1,width-2,height-2},17,2);
-        text(g,{34,19,244,58},"POWER / MICS",30,p.text,true,J::centredLeft,.045f);
+        text(g,{34,19,174,58},isCab()?uiText("CAB","КАБИНЕТ"):uiText("AMP","УСИЛИТЕЛЬ"),28,p.text,true,J::centredLeft,.045f);
         line(g,1,95,959,95,p.line);
-        rect(g,{32,114,428,455},p.inset,12);
+        if(page!=1)rect(g,{32,114,428,455},p.inset,12);
         S hint;
         if(!page){
-            text(g,{494,106,431,38},"OUTPUT TUBES",18,p.accent,true,J::centredLeft,.1f);
+            text(g,{494,106,431,38},uiText("OUTPUT TUBES","ВЫХОДНЫЕ ЛАМПЫ"),18,p.accent,true,J::centredLeft,.1f);
             const int family=int(previous[Bank::Tube]);
             const char* info[]={"Original power section of the selected amp.","Earlier breakup and more upper mids.",
                                 "Full low mids and softer presence.","Firm bass and increased clean headroom."};
-            text(g,{494,199,430,36},info[family],19,p.sub,false);
+            const char* ru[]={"Родной оконечник выбранного усилителя.","Ранний перегруз и больше верхней середины.",
+                             "Плотный низ и мягкий верх.","Упругий бас и запас чистой громкости."};
+            text(g,{494,199,430,36},uiText(info[family],ru[family]),19,p.sub,false);
             for(int i=0;i<4;++i){
                 const float y=250+i*82.f;
                 const char* hints[]={"Supply compression","Asymmetric clipping","Speaker low end","Pick attack"};
                 text(g,{494,y,148,34},Bank::labels[Bank::Sag+i],23,p.text);
-                text(g,{644,y+1,205,32},hints[i],17,p.sub,false);
+                const char* ruHints[]={"Просадка питания","Асимметрия перегруза","Резонанс низов","Атака медиатора"};
+                text(g,{644,y+1,205,32},uiText(hints[i],ruHints[i]),17,p.sub,false);
                 text(g,{850,y,76,34},S(previous[Bank::Sag+i],1),24,p.accent,true,J::centredRight);
             }
             for(int j=0;j<21;++j){
@@ -572,54 +625,85 @@ public:
             for(float x:{140.f,351.f})tube(g,x,436,p.accent,family,previous[Bank::Bias],previous[Bank::Sag]);
             text(g,{61,526,370,29},S(lastHead>=0&&lastHead<headCount?headNames[lastHead]:"RIFT").toUpperCase(),
                  19,p.text,true,J::centred,.15f);
-            hint=nam?"NAM is active. Select a native amp to hear these controls.":
-                 disabled?"The amp is bypassed. Enable it in the chain to hear these controls.":
-                 "Choose Stock and reset both Power amp and Iron for the original circuit.";
+            hint=uiText("Select Stock and reset both Power amp and Iron for the original circuit.",
+                        "Для исходного звука выбери Stock и сбрось настройки оконечника и трансформатора.");
+        }else if(gallery){
+            hint=uiText("Choose a cabinet. Mic settings will stay in place.",
+                        "Выбери кабинет. Настройки микрофонов сохранятся.");
+        }else if(page==1&&dual){
+            speaker(g);
+            text(g,{494,196,430,50},uiText("Dual / IR selected","Выбран режим Dual / IR"),28,p.accent);
+            text(g,{494,259,430,30},uiText("Mic placement needs a single cabinet.",
+                                          "Для настройки микрофонов нужен один кабинет."),19,p.text,false);
+            text(g,{494,294,430,30},uiText("Your IR pair will stay saved.",
+                                          "Настройки пары и импульсы сохранятся."),19,p.sub,false);
+            hint=error.isEmpty()?uiText("Use Dual / IR to edit the pair or load a WAV.",
+                                       "Во вкладке Dual / IR можно настроить пару и загрузить WAV."):error;
         }else if(page==1){
             speaker(g);
-            rect(g,{33,520,426,48},p.inset,8);
-            text(g,{52,526,389,35},"Centre to rim   /   2 to 40 cm",17,p.text,false,J::centred);
-            text(g,{494,106,431,38},"SPEAKER CABINET",18,p.accent,true,J::centredLeft,.1f);
-            for(int i=0;i<2;i++){
-                float y=246+i*126.f;
-                line(g,494,y-9,925,y-9,p.line);
-                disc(g,510,y+18,16,i?p.text:p.accent);
-                text(g,{494,y,32,36},i?"B":"A",19,p.inset,true,J::centred);
+            for(int i=0;i<2;++i){
+                float y=184+i*118.f;
+                line(g,494,y-10,925,y-10,p.line);
+                disc(g,510,y+18,16,i?micB:p.accent);
+                text(g,{494,y,32,36},i?"2":"1",19,p.inset,true,J::centred);
                 for(int j=0;j<2;++j){
                     float x=494+221.f*j;
-                    text(g,{x,y+41,106,29},j?"Distance":"Position",18,p.sub,false);
+                    text(g,{x,y+40,114,29},j?uiText("Distance","Расстояние"):uiText("Position","Позиция"),18,p.sub,false);
                     const auto value=previous[(j?Bank::DynDist:Bank::DynPos)+i];
-                    text(g,{x+94,y+41,114,29},S(value,1)+(j?" cm":" %"),19,p.text,true,J::centredRight);
+                    text(g,{x+111,y+40,97,29},S(value,1)+(j?uiText(" cm"," см"):S(" %")),19,p.text,true,J::centredRight);
                 }
             }
-            line(g,494,489,925,489,p.line);
-            text(g,{494,498,200,32},"MIC BLEND",18,p.sub,true,J::centredLeft,.1f);
-            text(g,{689,498,116,32},"A   "+S(100-10*lastMix,0)+" %",21,p.accent,true,J::centredRight);
-            text(g,{809,498,116,32},"B   "+S(10*lastMix,0)+" %",21,p.text,true,J::centredRight);
-            hint=dual?"Dual cab is active. Turn it off in Cab / IR to use these mic positions.":
-                 disabled?"The cabinet is bypassed. Switch it on in Cab / IR to hear changes.":
-                 "Drag A or B horizontally for position and down for distance.";
+            line(g,494,412,925,412,p.line);
+            text(g,{494,421,196,32},uiText("Mic blend","Баланс микрофонов"),20,p.text);
+            const int percent=juce::roundToInt(10*lastMix);
+            text(g,{671,421,124,32},uiText("Mic 1   ","Мик. 1   ")+S(100-percent)+"%",19,p.accent,true,J::centredRight);
+            text(g,{801,421,124,32},uiText("Mic 2   ","Мик. 2   ")+S(percent)+"%",19,micB,true,J::centredRight);
+            line(g,34,507,926,507,p.line);
+            for(int i=0;i<3;i++){
+                auto x=34+304.f*i;
+                auto label=i==0?uiText("Low cut","Срез НЧ"):i==1?uiText("High cut","Срез ВЧ"):uiText("Classic reflections","Отражения Classic");
+                auto value=i==2?S(sharedValues[i]*10,0)+"%":S(sharedValues[i],0)+uiText(" Hz"," Гц");
+                text(g,{x,514,181,30},label,19,p.sub);
+                text(g,{x+181,514,102,30},value,19,p.text,true,J::centredRight);
+            }
+            hint=uiText("Drag either mic sideways from centre to rim or down to move it away.",
+                        "Тяни микрофон вбок от центра к краю динамика или вниз, чтобы отдалить его.");
         }else{
             const bool iron=page==3;
             if(iron)ironPanel(g);else roomPlan(g);
-            text(g,{494,106,431,38},iron?"VALVES AND TRANSFORMER":"CABINET ROOM",18,p.accent,true,J::centredLeft,.1f);
+            text(g,{494,106,431,38},iron?uiText("VALVES AND TRANSFORMER","ЛАМПЫ И ТРАНСФОРМАТОР"):uiText("CABINET ROOM","АКУСТИКА КОМНАТЫ"),18,p.accent,true,J::centredLeft,.1f);
             static constexpr const char* hints[]={"Level of the first eight wall reflections",
                         "Distance between the side walls","Level of the diffuse tail","High-frequency absorption",
                         "Grid conduction and bias shift","Voltage loss under sustained load",
                         "Recharge time after a loud note","Low-frequency core saturation"};
+            static constexpr const char* ruLabels[]={"Ранние отражения","Размер комнаты","Объём","Поглощение",
+                "Ток сетки","Просадка питания","Восстановление","Трансформатор"};
+            static constexpr const char* ruHints[]={"","","","","Ток сетки и сдвиг смещения","Падение напряжения под нагрузкой",
+                "Время восстановления после громкой ноты","Насыщение сердечника на низких частотах"};
             for(int i=0;i<4;++i){
-                const int index=(iron?Studio::Grid:Studio::Early)+i;
-                const float y=154+i*99.f;
-                text(g,{494,y,290,36},Studio::labels[index],23,p.text);
-                text(g,{494,y+34,430,29},hints[index-Studio::Early],18,p.sub,false);
-                text(g,{782,y,144,36},S(extra[index],index==Studio::Size?1:0)+" "+Studio::units[index],23,p.accent,true,J::centredRight);
+                const int index=(iron?Studio::Grid:Studio::Early)+i,n=index-Studio::Early;
+                const float y=iron?154+i*99.f:154+i*82.f;
+                text(g,{494,y,290,36},uiText(Studio::labels[index],ruLabels[n]),23,p.text);
+                if(iron)text(g,{494,y+34,430,29},uiText(hints[n],ruHints[n]),18,p.sub,false);
+                auto unit=index==Studio::Size?uiText("m","м"):index==Studio::Recovery?uiText("ms","мс"):S("%");
+                text(g,{782,y,144,36},S(extra[index],index==Studio::Size?1:0)+" "+unit,23,p.accent,true,J::centredRight);
             }
-            if(iron)hint=nam?"NAM is active. Select a native amp to hear these controls.":
-                disabled?"Enable the amp to hear the output stage.":
-                "Recovery affects Supply drop. Reset page switches off the Iron controls.";
-            else hint=disabled?"Enable the cabinet block to hear the room.":
-                 "Set Early reflections and Ambience to 0% for the original cabinet sound.";
+            if(iron)hint=uiText("Recovery affects Supply drop. Reset restores the original output stage.",
+                                 "Восстановление влияет на просадку питания. Сброс вернёт исходный звук.");
+            else{
+                text(g,{494,483,290,36},uiText("Classic reflections","Отражения Classic"),23,p.text);
+                text(g,{782,483,144,36},S(sharedValues[2]*10,0)+" %",23,p.accent,true,J::centredRight);
+                hint=uiText("Room settings apply to both single cabinets and Dual / IR.",
+                            "Комната применяется к одиночному кабинету и к паре Dual / IR.");
+            }
         }
+        if(globalOff)hint=uiText("RIFT is bypassed. Changes are saved.","RIFT отключён. Настройки сохранятся.");
+        else if(disabled)hint=isCab()?uiText("Cab is off. Enable it above to hear changes.",
+                                               "Кабинет отключён. Включи его вверху, чтобы услышать изменения."):
+                                       uiText("Enable the amp in the chain to hear changes.",
+                                              "Чтобы услышать изменения, включи усилитель в цепочке.");
+        else if(!isCab()&&nam)hint=uiText("NAM is active. Select a native amp to hear these controls.",
+                                          "Сейчас работает NAM. Выбери встроенный усилитель для этих настроек.");
         line(g,1,589,959,589,p.line);
         text(g,{34,605,724,46},hint,19,p.sub,false);
     }

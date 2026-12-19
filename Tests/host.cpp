@@ -105,15 +105,24 @@ int main(){
             view.setStyle(style);
             p.setCurrentProgram(0);
             auto gesture=[&](float x,float y,float drag=0,int clicks=1){
-                const auto pos=juce::Point<float>(x,y)*(width/1536.f);
+                // Hardware has a different face in each skin. Simulate gestures
+                // where the strip is actually drawn, below the common header.
+                const bool footer=y>866;
+                const float sy=vector?(y<849?244+(y-99)*695/750:939+(y-849)*161/175)
+                                     :(y<400?244+(y-105)*305/295:549+(y-507)*551/517);
+                const float sx=vector&&y<849?(x-246)*1536/1290:x;
+                const auto pos=juce::Point<float>(sx,sy)*(width/1536.f);
                 auto event=juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),
                     pos,juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&view,&view,juce::Time::getCurrentTime(),
                     pos,juce::Time::getCurrentTime(),clicks,drag!=0);
                 view.mouseDown(event);
-                if(drag!=0)view.mouseDrag(event.withNewPosition(pos.translated(vector&&y>866?-drag*width/1536.f:0,drag*width/1536.f)));
+                if(drag!=0)view.mouseDrag(event.withNewPosition(pos.translated(vector&&footer?-drag*width/1536.f:0,drag*width/1536.f)));
                 view.mouseUp(event);
             };
-            auto page=[&](int i){gesture(vector?124:210+i*275,vector?198+i*139:461);};
+            auto page=[&](int i){
+                auto* key=dynamic_cast<juce::Button*>(view.findChildWithID("section"+juce::String(i)));
+                if(key&&key->isVisible())key->onClick();
+            };
             auto select=[&](int i){gesture(vector?366+i*183:1042+i*156,vector?346:243);};
             page(1);select(0);CHECK(p.read(rift::channel)==0);
             select(2);CHECK(p.read(rift::channel)==2);
@@ -122,8 +131,14 @@ int main(){
             gesture(vector?360:170,655,0,2);
             CHECK(std::abs(p.read(rift::gain)-6.4f)<.01f);
             gesture(135,940,-36);CHECK(p.read(rift::input)>1);
-            page(2);select(1);CHECK(p.read(rift::cabType)==1);
-            gesture(vector?944:1192,338);CHECK(p.read(rift::cabinet)==0);
+            page(2);
+            auto* cab=view.findChildWithID("powerView");CHECK(cab&&cab->isVisible());
+            auto* next=dynamic_cast<juce::Button*>(cab->findChildWithID("nextCab"));
+            auto* sw=dynamic_cast<juce::Button*>(cab->findChildWithID("cabSwitch"));
+            CHECK(next&&next->isVisible()&&sw&&sw->isVisible());
+            next->onClick();CHECK(p.read(rift::cabType)==1);
+            sw->onClick();CHECK(p.read(rift::cabinet)==0);
+            cab->setVisible(false);
             page(3);
             auto* editor=view.findChildWithID("masterEq");
             CHECK(editor&&editor->isVisible());
@@ -270,13 +285,13 @@ int main(){
     view.setSize(990,768);view.setTab(1);p.setCurrentProgram(0);
     p.prepareToPlay(48000,512);*p.drumPlay=false;*p.kitVolume=38;
     auto* rack=dynamic_cast<rift::RigView*>(view.findChildWithID("rigView"));
-    auto* flow=dynamic_cast<rift::ChainView*>(view.findChildWithID("chain"));
+    auto* flow=dynamic_cast<rift::GraphView*>(view.findChildWithID("graphView"));
     auto click=[&](const char* id){
         auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
         if(!b||!b->isEnabled())return false;
         b->onClick();return true;
     };
-    CHECK(rack&&flow&&!p.route().advanced&&!click("Edit chain"));
+    CHECK(rack&&flow&&!p.route().advanced&&!click("Full chain"));
     juce::MemoryBlock initial;p.getStateInformation(initial);
     CHECK(click("Amp / NAM"));
     auto headButton=[&](int i){
@@ -314,7 +329,7 @@ int main(){
     std::cout<<"Five native amps, UI selection, state, old projects and program changes OK\n";
     CHECK(click("Advanced")&&flow->isVisible());
     CHECK(capture("chain-editor"));
-    flow->moveBlock(3,8);flow->toggle(rift::Route::Gate);
+    auto order=p.route();order.move(3,8);p.changeRoute(order);p.toggleBlock(rift::Route::Gate);
     CHECK(!p.enabledBlock(0)&&p.route().order[8]==3);
     flow->setVisible(false);
     CHECK(click("Simple")&&p.enabledBlock(0));

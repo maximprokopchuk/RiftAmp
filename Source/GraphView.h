@@ -1,6 +1,7 @@
 #pragma once
 #include "GraphBlocks.h"
-#include "GraphPaint.h"
+#include "GraphGear.h"
+#include "UiLanguage.h"
 
 namespace rift {
 // A single view onto the existing two routes. Keeping the graph constrained to
@@ -42,6 +43,9 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     State state;
     graph::Palette palette;
     Button advanced,split,done,solo[2],invert,undo,redo,reset,back,next,bypass,external;
+    Button pre,post,masterLink,mixer,edit;
+    int preCount=0,postCount=0,boardRev=-1,eqRev=-1,cabVoice=0;
+    bool masterOn=false,mixing=false,ru=false,fromShelf=false;
     Control in[2],out[2],pan[2],blend;
     Combo head,voice,cab;
     std::array<Control,11> dials;
@@ -53,26 +57,55 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     bool hasNAM=false,hasIR=false;
     float levels[2]{};
     Slot pressed,target,hover;
-    bool onPower=false,dragging=false,patching=false;
+    bool dragging=false,patching=false;
     Point pointer;
     float scale()const{return juce::jmax(.01f,juce::jmin((getWidth()-16.f)/width,(getHeight()-14.f)/height));}
     Point origin()const{return {(getWidth()-width*scale())*.5f,(getHeight()-height*scale())*.5f};}
     Point local(const juce::MouseEvent& e)const{return (e.position-origin())/scale();}
     void place(juce::Component& c,Box b){c.setBounds((b*scale()).translated(origin().x,origin().y).toNearestInt());}
-    static Box node(Slot s){return {65.f+70*s.index,118.f+145*s.lane,60,82};}
-    static Box powerArea(Slot s){return node(s).removeFromTop(29).removeFromRight(30);}
-    static Box socket(int side){return graph::centre({side?930.f:30.f,231.5f},45,50);}
-    static Slot hit(Point pt){
-        for(int l=0;l<2;l++)for(int i=0;i<12;i++)
-            if(node({l,i}).expanded(5,3).contains(pt))return {l,i};
+    static Box patch(){return {0,114,width,292};}
+    static Box shelf(){return {0,406,width,99};}
+    static Box socket(int side){return graph::centre({side?928.f:32.f,260.f},46,55);}
+    Box track(int l)const{
+        if(state.split())return {64,152.f+146*l,832,106};
+        return {64,176,832,188};
+    }
+    Box title(int l)const{
+        return {65,state.split()?116.f+146*l:128.f,830,36};
+    }
+    Strip row(int l)const{return Strip(state[l]);}
+    Strip bank()const{return Strip(state[lane],false);}
+    static Box cell(Box area,int count,int i){
+        const float span=area.getWidth()/std::max(1,count);
+        return {area.getX()+span*i,area.getY(),span,area.getHeight()};
+    }
+    Box node(Slot s)const{
+        return cell(track(s.lane),row(s.lane).count,s.index).reduced(5,2);
+    }
+    Box spare(int i)const{return cell({148,412,796,87},bank().count,i).reduced(2,0);}
+    Slot hit(Point pt)const{
+        for(int l=0;l<=int(state.split());l++)for(int i=0;i<row(l).count;i++)
+            if(node({l,i}).expanded(5,2).contains(pt))return {l,i};
         return {};
     }
-    int selectedPosition()const{return position(state[lane].route,block);}
+    int spareHit(Point p)const{
+        for(int i=0;i<bank().count;i++)if(spare(i).contains(p))return i;
+        return -1;
+    }
+    Slot boundary(Point p)const{
+        if(!patch().contains(p))return {};
+        const int l=state.split()&&p.y>=260?1:0,n=row(l).count;
+        const auto b=track(l);
+        return {l,juce::jlimit(0,n,juce::roundToInt((p.x-b.getX())*n/b.getWidth()))};
+    }
+    int selectedPosition()const{return row(lane).index(block);}
     bool locked(int l,int id)const{
         return l==0&&((id==Route::Amplifier&&hasNAM)||(id==Route::Cabinet&&hasIR));
     }
     bool copyAllowed(Slot to)const{
-        return to.lane==lane||(!locked(lane,block)&&!locked(to.lane,block));
+        if(fromShelf)return !state[to.lane].active(block);
+        return to.lane==lane||(!locked(lane,block)&&!locked(to.lane,block)
+                               &&!(block==Route::Cabinet&&cabVoice));
     }
     bool connected()const{return state.split()&&delaySamples>=0&&delaySamples<2048;}
     bool live(int l)const{
@@ -89,7 +122,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     }
     void cancel(){
         pressed=target={};
-        dragging=patching=onPower=false;
+        dragging=patching=fromShelf=false;
         repaint();
     }
     void history(const State& old){
@@ -139,13 +172,30 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         auto s=state;s[lane].toggle(block);publish(s);
     }
     void shift(int offset){
-        if(!state.advanced())return;
+        const int pos=selectedPosition();
+        if(!state.advanced()||pos<0||pos+offset<0||pos+offset>=row(lane).count)return;
         auto s=state;
-        s[lane].route.move(selectedPosition(),selectedPosition()+offset);
+        auto& route=s[lane].route;
+        route.move(position(route,block),position(route,row(lane).ids[pos+offset]));
         publish(s);
     }
     void choose(int l,int id){
-        lane=l;block=id;sync();
+        mixing=false;lane=l;block=id;sync();
+    }
+    void openBlock(int id){
+        if(!editBlock||(id<12&&lane!=0))return;
+        setVisible(false);editBlock(0,id);
+    }
+    void drop(Slot to,bool add){
+        auto s=state;
+        auto& dest=s[to.lane];
+        const int index=insertion(dest,block,to.index);
+        if(to.lane!=lane&&!add)copyBlock(state[lane],dest,block,index);
+        else{
+            if(add&&!dest.active(block))dest.toggle(block);
+            dest.route.move(position(dest.route,block),index);
+        }
+        publish(s);choose(to.lane,block);
     }
     void refresh(bool force=false){
         auto s=snapshot();
@@ -162,6 +212,17 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             revision=version;force=true;
         }
         if(delaySamples!=proc.getLatencySamples()){delaySamples=proc.getLatencySamples();force=true;}
+        if(boardRev!=proc.pedals.revision()){
+            boardRev=proc.pedals.revision();
+            const auto board=proc.pedals.board();
+            preCount=board.split;postCount=board.count-preCount;force=true;
+        }
+        if(eqRev!=proc.masterEq.revision()){
+            eqRev=proc.masterEq.revision();masterOn=proc.masterEq.snapshot().enabled;force=true;
+        }
+        const int speaker=proc.powerStage.snapshot().voice;
+        if(cabVoice!=speaker){cabVoice=speaker;force=true;}
+        if(ru!=uiRussian()){ru=uiRussian();force=true;}
         if(force)sync();
     }
     void timerCallback()override{
@@ -171,7 +232,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             if(peak<.0005f)peak=0;
             if(peak!=levels[l]){
                 levels[l]=peak;
-                auto b=Box(100.f,96.f+145*l,140.f,14.f)*scale();
+                auto b=Box(284.f,title(l).getCentreY()-4,122.f,8.f)*scale();
                 repaint(b.translated(origin().x,origin().y).getSmallestIntegerContainer().expanded(2));
             }
         }
@@ -184,40 +245,92 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             startTimerHz(24);
         }else stopTimer();
     }
+    static String controlName(int id){
+        if(!uiRussian())return spec[id].name;
+        switch(id){
+            case gate:return uiText("Gate","Порог");
+            case transpose:return uiText("Transpose","Транспозиция");
+            case octaveMix:case phaseMix:case chorusMix:case delayMix:case verbMix:return uiText("Mix","Микс");
+            case phaseSpeed:case chorusRate:return uiText("Rate","Скорость");
+            case fuzzTone:case tone:return uiText("Tone","Тон");
+            case level:return uiText("Level","Уровень");
+            case gain:case fuzzAmount:return uiText("Gain","Гейн");
+            case bass:return uiText("Bass","Низ");
+            case mid:return uiText("Mid","Середина");
+            case treble:return uiText("Treble","Верх");
+            case presence:return uiText("Presence","Присутствие");
+            case depth:return uiText("Depth","Глубина");
+            case tightness:return uiText("Tight","Плотность");
+            case sensitivity:return uiText("Sensitivity","Чувствительность");
+            case stringNoise:return uiText("String noise","Шум струн");
+            case impact:return uiText("Impact","Атака");
+            case mic:return uiText("Ribbon","Ленточный");
+            case lowCut:return uiText("Low cut","Срез НЧ");
+            case highCut:return uiText("High cut","Срез ВЧ");
+            case space:return uiText("Room","Комната");
+            case timeMs:return uiText("Time","Время");
+            case feedback:return uiText("Feedback","Повторы");
+            case decay:return uiText("Decay","Затухание");
+            case damp:return uiText("Damping","Демпфирование");
+            default:return spec[id].name;
+        }
+    }
     void sync(){
         juce::ScopedValueSetter<bool> guard(syncing,true);
+        if(!state.split()){lane=0;mixing=false;}
         const auto& b=state[1];
         const auto& current=state[lane];
         const auto editable=state.advanced();
-        advanced.setToggleState(editable,quiet);
-        advanced.setButtonText(editable?"Advanced":"Go Advanced");
+        auto t=uiText;
+        setTitle(t("Signal chain","Цепочка сигнала"));
+        auto text=[](Button& button,const String& title){
+            button.setButtonText(title);button.setTooltip(title);
+        };
+        text(advanced,editable?t("Simple","Простой"):t("Advanced","Расширенный"));
+        text(done,t("Close","Закрыть"));
+        text(split,state.split()?t("Disconnect B","Отключить B"):t("+ Parallel","+ Параллельно"));
         split.setToggleState(state.split(),quiet);
-        split.setButtonText(state.split()?"Split A + B":"Connect B");
+        text(undo,t("Undo","Отмена"));text(redo,t("Redo","Повтор"));
         undo.available(!previous.empty());redo.available(!future.empty());
         const int pos=selectedPosition();
-        back.available(editable&&pos>0);next.available(editable&&pos<11);
+        text(back,t("Earlier","Левее"));text(next,t("Later","Правее"));
+        back.available(editable&&pos>0);next.available(editable&&pos>=0&&pos+1<row(lane).count);
         reset.available(editable&&current.route.order!=Route::standard);
-        reset.setButtonText(lane?"Reset B order":"Reset A order");
-        bypass.available(editable);
-        bypass.setButtonText(current.active(block)?"Bypass":"Enable");
-        bypass.glow=palette.signal[lane];
+        text(reset,t("Reset order ","Сброс порядка ")+(lane?"B":"A"));
+        text(bypass,current.active(block)?t("Remove","Убрать"):t("Add","Добавить"));
+        bypass.available(editable);bypass.glow=palette.signal[lane];
+        text(edit,t("Open ","Открыть ")+shortNames[block]);
+        edit.setVisible(!mixing&&lane==0&&bool(editBlock));
+        for(auto* child:{&back,&next,&bypass})child->setVisible(!mixing);
+        text(pre,t("Pre pedals","Педали до")+(preCount?"  "+String(preCount):String()));
+        text(post,t("Post pedals","Педали после")+(postCount?"  "+String(postCount):String()));
+        text(masterLink,t("Master EQ","Мастер EQ"));
+        masterLink.setToggleState(masterOn,quiet);
+        pre.available(bool(editBlock));post.available(bool(editBlock));
+        masterLink.available(bool(editBlock)||bool(editExternal));
+        const int mix=juce::roundToInt(b.blend);
+        text(mixer,state.split()?t("Mixer   ","Микшер   ")+String(100-mix)+" / "+String(mix):
+                                 t("Signal chain","Цепочка сигнала"));
+        mixer.setToggleState(mixing,quiet);mixer.setEnabled(state.split());
         for(int i=0;i<2;i++){
             in[i].setValue(state[i].values[input],quiet);out[i].setValue(state[i].values[output],quiet);
-            pan[i].setValue(i?b.panB:b.panA,quiet);
+            in[i].setTitle(t("Input","Вход"));out[i].setTitle(t("Output","Выход"));
+            pan[i].setTitle(t("Pan","Панорама"));pan[i].setValue(i?b.panB:b.panA,quiet);
+            text(solo[i],t("Solo ","Соло ")+(i?"B":"A"));
             solo[i].setToggleState(state.split()&&b.solo==i+1,quiet);
-            solo[i].available(connected());
-            enable(in[i],editable);enable(out[i],editable);enable(pan[i],editable);
+            solo[i].setVisible(state.split());solo[i].available(connected());
+            for(auto* c:{&in[i],&out[i],&pan[i]})c->setVisible(mixing);
         }
-        invert.setToggleState(b.invert,quiet);invert.available(editable);
-        blend.setValue(b.blend,quiet);
+        text(invert,t("Invert B","Инверсия B"));
+        invert.setVisible(mixing);invert.setToggleState(b.invert,quiet);
+        blend.setVisible(mixing);blend.setTitle(t("Blend","Баланс"));blend.setValue(b.blend,quiet);
         enable(blend,editable&&!b.solo);
-        head.setVisible(block==Route::Amplifier&&!locked(lane,block));
+        head.setVisible(!mixing&&block==Route::Amplifier&&!locked(lane,block));
         voice.setVisible(head.isVisible());
-        cab.setVisible(block==Route::Cabinet&&!locked(lane,block));
-        external.setVisible(bool(editExternal)&&(block==Route::Equalizer||
+        cab.setVisible(!mixing&&block==Route::Cabinet&&!locked(lane,block)&&!(lane==0&&cabVoice));
+        external.setVisible(!mixing&&bool(editExternal)&&(block==Route::Equalizer||
             (lane==0&&(block==Route::Amplifier||block==Route::Cabinet))));
-        external.setButtonText(block==Route::Equalizer?"Master":block==Route::Amplifier?"NAM":"IR");
-        external.setTooltip(block==Route::Equalizer?"Open the master EQ after the two paths":"Open the external file editor");
+        text(external,block==Route::Equalizer?t("Master","Мастер"):String(block==Route::Amplifier?"NAM":"IR"));
         for(auto* c:{&head,&voice,&cab})c->setEnabled(editable);
         head.setSelectedId(current.head+1,quiet);
         voice.setSelectedId(1+int(current.values[channel]),quiet);
@@ -225,19 +338,20 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         const int count=parameterCount(block);
         for(int i=0;i<int(dials.size());i++){
             auto& d=dials[i];
-            d.setVisible(i<count);
+            d.setVisible(!mixing&&i<count);
             if(i>=count){ids[i]=-1;continue;}
             const int id=sliderIds[block][i];
             const auto& desc=spec[id];
             if(ids[i]!=id){
                 ids[i]=id;
-                d.setTitle(desc.name);
+
                 d.setRange(desc.lo,desc.hi,desc.step);
                 d.setDoubleClickReturnValue(true,desc.def);
                 d.setNumDecimalPlacesToDisplay(desc.step>=1?0:desc.step<.1f?2:1);
                 d.setTextValueSuffix(desc.unit[0]?String(" ")+desc.unit:String());
                 d.bipolar=desc.lo<0&&desc.hi>0;
             }
+            d.setTitle(controlName(id));
             d.setComponentID(String(lane?"B-":"A-")+desc.key);
             d.tint(palette,lane);
             d.setValue(current.values[id],quiet);
@@ -313,128 +427,179 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             g.fillPath(dashes);
         }else graph::stroke(g,p,2.2f);
     }
+    void gear(Graphics& g,Box box,int l,int id)const{
+        graph::hardware(g,box,state[l],id,l?0:cabVoice,locked(l,id));
+    }
+    String caption(int l,int id)const{
+        if(locked(l,id))return id==Route::Amplifier?"NAM":"Dual IR";
+        return shortNames[id];
+    }
+    void arrow(Graphics& g,Point p,Colour c,float size=4)const{
+        Path mark;
+        mark.startNewSubPath(p.x-size*.5f,p.y-size);
+        mark.lineTo(p.x+size*.5f,p.y);mark.lineTo(p.x-size*.5f,p.y+size);
+        g.setColour(c);graph::stroke(g,mark,2);
+    }
+    float markerX(int l)const{
+        const int n=row(l).count;
+        const auto path=track(l);
+        return n?path.getX()+path.getWidth()*target.index/n:path.getCentreX();
+    }
     void drawLane(Graphics& g,int l){
         using namespace graph;
         const auto& c=palette;
         const auto& s=state[l];
-        const float y=145.f*l;
-        const bool passing=live(l)&&state[0].values[power]>.5f;
+        const auto ids=row(l);
         const auto colour=c.signal[l];
-        const auto wire=passing?colour:c.edge;
-        auto badge=Box(65,74+y,33,33);
-        plate(g,badge,colour,colour,6);
-        label(g,badge,l?"B":"A",22,c.dark);
+        const auto wire=live(l)&&state[0].values[power]>.5f?colour:c.edge;
+        const auto header=title(l);
+        const auto path=track(l);
+        const float y=header.getY();
+        if(l==lane&&state.split())plate(g,header.withWidth(38).reduced(3),colour,colour,5);
+        label(g,{65,y,38,36},l?"B":"A",21,l==lane&&state.split()?c.dark:colour);
         String text=locked(l,Route::Amplifier)?"NAM":String(headNames[s.head])+" / "+channels[int(s.values[channel])];
-        label(g,{107,69+y,137,28},text,16.5f,c.ink,Justify::centredLeft);
+        if(!s.active(Route::Amplifier))text=uiText("Amp bypassed","Усилитель выкл.");
+        label(g,{110,y,164,36},text,17,c.ink,Justify::centredLeft);
         float db=juce::Decibels::gainToDecibels(levels[l],-60.f);
         for(int i=0;i<24;i++){
             g.setColour(db>i*2.5f-60?(i<22?colour:Colour(0xffff7463)):c.edge);
-            g.fillRoundedRectangle(107+5.5f*i,99+y,4,6,1);
+            g.fillRoundedRectangle(285+5.f*i,y+15,3.8f,6,1);
         }
-        const float cy=node({l,0}).getCentreY();
-        trace(g,socket(0).getCentre(),{65,cy},wire,l&&!connected());
-        trace(g,{895,cy},socket(1).getCentre(),wire,l&&!connected());
-        for(int i=0;i<11;i++){
-            float x=node({l,i}).getRight();
-            g.setColour(wire);g.drawLine(x,cy,x+10,cy,1.8f);
-            Path arrow;arrow.addTriangle(x+3,cy-3,x+8,cy,x+3,cy+3);g.fillPath(arrow);
+        if(!live(l))label(g,{440,y,300,36},uiText("Muted","Заглушено"),16,c.muted);
+        else if(l&&delaySamples>0)label(g,{460,y,265,36},"B +"+String(delaySamples)+uiText(" samples"," сэмплов"),16,c.muted);
+        const auto cy=path.getCentreY()-10;
+        trace(g,socket(0).getCentre(),{path.getX(),cy},wire);
+        trace(g,{path.getRight(),cy},socket(1).getCentre(),wire);
+        trace(g,{path.getX(),cy},{path.getRight(),cy},wire);
+        const bool marker=dragging&&target.lane==l;
+        const float step=path.getWidth()/std::max(1,ids.count);
+        if(!ids.count)label(g,path.translated(0,14),uiText("Drop effect here","Перетащите эффект сюда"),19,c.muted);
+        for(int i=0;i<=ids.count;i++){
+            if(!marker||target.index!=i)arrow(g,{path.getX()+step*i,cy},wire);
         }
-    }
-    void drawBlock(Graphics& g,Box box,Slot slot,int id,bool floating=false){
-        using namespace graph;
-        auto& c=palette;
-        bool selected=id==block&&slot.lane==lane;
-        bool active=state[slot.lane].active(id);
-        bool over=slot==hover&&!dragging&&!patching;
-        auto colour=c.signal[slot.lane];
-        auto fill=active?c.raised:c.panel;
-        if(selected||floating)fill=fill.interpolatedWith(colour,.18f);
-        auto rim=selected||floating?colour:over?c.ink:active?colour.withAlpha(.45f):c.edge;
-        auto light=active?colour:c.muted.withAlpha(.62f);
-        g.setColour(juce::Colours::black.withAlpha(.35f));
-        g.fillRoundedRectangle(box.translated(0,floating?7:3),8);
-        plate(g,box,fill,rim,8,selected?2.f:1.f);
-        label(g,box.withHeight(25).withWidth(32),String(slot.index+1).paddedLeft('0',2),
-              13.5f,selected?colour:c.muted);
-        const auto p=box.getTopRight().translated(-14,13);
-        if(active){g.setColour(light.withAlpha(.13f));g.fillEllipse(centre(p,19,19));}
-        Path led;
-        led.addCentredArc(p.x,p.y,5.25f,5.25f,0,.62f,5.66f,true);
-        led.startNewSubPath(p.x,p.y-6.5f);led.lineTo(p.x,p.y);
-        g.setColour(light);stroke(g,led,1.85f);
-        glyph(g,box.getCentre(),id,light);
-        const char* text=locked(slot.lane,id)?(id==Route::Amplifier?"NAM":"IR"):shortNames[id];
-        label(g,box.withTrimmedTop(54).reduced(2,0),text,16.6f,selected||active?c.ink:c.muted);
+        for(int i=0;i<ids.count;i++){
+            const int id=ids.ids[i];const Slot slot{l,i};
+            auto b=node(slot);
+            if(marker&&(target.index==i||target.index==i+1))b=b.translated(target.index==i?5.f:-5.f,0);
+            const bool picked=dragging&&!fromShelf&&slot==pressed;
+            const bool selected=!mixing&&l==lane&&id==block;
+            const auto card=b.withSizeKeepingCentre(std::min(123.f,b.getWidth()),b.getHeight()-4);
+            Graphics::ScopedSaveState save(g);
+            if(picked)g.beginTransparencyLayer(.3f);
+            if(selected||(!dragging&&slot==hover)){
+                auto line=selected?colour:c.muted;
+                plate(g,card,line.withAlpha(.08f),line.withAlpha(.66f),8,1.4f);
+            }
+            auto art=card.withTrimmedBottom(state.split()?22.f:30.f).reduced(4,state.split()?4.f:8.f);
+            gear(g,art,l,id);
+            label(g,card.withTop(art.getBottom()),caption(l,id),state.split()?16.f:19.f,selected?colour:c.ink);
+            if(picked)g.endTransparencyLayer();
+        }
+        if(marker){
+            const auto x=markerX(l);
+            const auto ink=copyAllowed(target)?colour:Colour(0xffff7959);
+            g.setColour(ink);
+            g.fillRoundedRectangle(x-2,path.getY()+7,4,path.getHeight()-14,2);
+            for(float v:{path.getY()+7,path.getBottom()-7})g.fillRoundedRectangle(x-7,v-2,14,4,2);
+        }
     }
     void drawGraph(Graphics& g){
         using namespace graph;
-        auto& c=palette;
-        g.setColour(c.dark);
-        g.fillRect(Box(1,63,958,296));
-        g.setColour(c.edge.withAlpha(.42f));
+        const auto& c=palette;
+        g.setColour(c.dark);g.fillRect(patch());
+        g.setColour(c.edge.withAlpha(.44f));
         const auto clip=g.getClipBounds().expanded(3);
-        for(int y=70;y<353;y+=14)for(int x=20;x<954;x+=14)
+        for(int y=120;y<405;y+=14)for(int x=20;x<954;x+=14)
             if(clip.contains(x,y))g.fillEllipse(x,y,1.6f,1.6f);
-        for(int l=0;l<2;l++){
-            drawLane(g,l);
-            Route r=state[l].route;
-            bool preview=dragging&&target.valid()&&target.lane==l&&copyAllowed(target);
-            if(preview)r.move(position(r,block),target.index);
-            for(int i=0;i<12;i++){
-                Slot s{l,i};auto b=node(s);
-                if(!clip.intersects(b.toNearestInt()))continue;
-                if(preview&&i==target.index){
-                    auto color=c.signal[l];
-                    plate(g,b,c.dark,color,8,2);
-                    label(g,b.translated(0,l?19.f:-19.f),l==lane?"Move":"Copy",16,color);
-                }else drawBlock(g,b,s,r.order[i]);
-            }
-        }
+        for(int l=0;l<=int(state.split());l++)drawLane(g,l);
         for(int i=0;i<2;i++){
             const auto p=socket(i).getCentre();
-            const auto color=state.split()?c.signal[1]:c.signal[0];
-            g.setColour(c.dark);g.fillEllipse(centre(p,32,32));
-            g.setColour(color);g.drawEllipse(centre(p,31,31),2);
-            if(i==0){
-                g.drawLine(p.x-7,p.y,p.x+7,p.y,2);
-                if(!state.split())g.drawLine(p.x,p.y-7,p.x,p.y+7,2);
-            }else{
-                Path symbol;symbol.startNewSubPath(p.x-5,p.y-7);symbol.lineTo(p.x+5,p.y);symbol.lineTo(p.x-5,p.y+7);
-                stroke(g,symbol,2.5f);
+            const auto color=c.signal[0];
+            g.setColour(c.dark);g.fillEllipse(centre(p,37,37));
+            g.setColour(color);g.drawEllipse(centre(p,34,34),2);
+            g.setColour(c.edge);g.drawEllipse(centre(p,25,25),3.2f);
+            arrow(g,p,color,5);
+            auto tag=centre(p.translated(i?7.f:-7.f,33),42,20);
+            g.setColour(c.dark);g.fillRoundedRectangle(tag,5);
+            label(g,tag,i?"OUT":"IN",16,c.ink);
+        }
+        const auto colour=c.signal[lane];
+        g.setColour(c.panel);g.fillRect(shelf());
+        if(dragging&&!fromShelf){
+            bool over=shelf().contains(pointer);
+            plate(g,shelf().reduced(15,9),over?colour.withAlpha(.17f):c.dark,over?colour:c.edge,8,2);
+            label(g,shelf(),uiText("Drop to remove from path","Отпустите, чтобы убрать из цепочки"),19,over?colour:c.ink);
+        }else{
+            label(g,{19,428,128,26},uiText("Add to ","Добавить в ")+(lane?"B":"A"),18,colour,Justify::centredLeft);
+            label(g,{19,453,128,24},uiText("Click or drag","Клик или захват"),15,c.muted,Justify::centredLeft);
+            const auto spareIds=bank();
+            if(!spareIds.count)label(g,{150,409,790,94},uiText("All blocks in use","Все блоки в цепочке"),17,c.muted);
+            for(int i=0;i<spareIds.count;i++){
+                auto b=spare(i);
+                int id=spareIds.ids[i];
+                if(block==id||(!dragging&&hover==Slot{2,i}))
+                    plate(g,b.withSizeKeepingCentre(std::min(104.f,b.getWidth()),b.getHeight()),c.raised,c.edge,7);
+                gear(g,b.withTrimmedBottom(23).reduced(3,4),lane,id);
+                label(g,b.removeFromBottom(24),"+ "+caption(lane,id),16,c.ink);
             }
-            label(g,centre(p.translated(0,29),58,22),i?"MIX":"IN",14,c.muted);
         }
         if(patching)trace(g,socket(0).getCentre(),pointer,c.signal[1]);
         if(dragging){
-            Slot s=target.valid()?target:pressed;
-            auto at=pointer.translated(0,s.lane? -44.f:44.f);
-            at.x=juce::jlimit(34.f,width-34.f,at.x);at.y=juce::jlimit(106.f,315.f,at.y);
-            drawBlock(g,node(s).withCentre(at),s,block,true);
+            // The marker is snapped to a gap and may be far from the
+            // pointer on short paths. Put the ghost on the free side.
+            const float edge=target.valid()?markerX(target.lane):pointer.x;
+            const bool right=pointer.x<=95||(pointer.x<width-95&&pointer.x>=edge);
+            auto at=pointer.translated(right?55.f:-55.f,-15);
+            at.y=juce::jlimit(160.f,456.f,at.y);
+            auto ghost=centre(at,76,80);
+            g.beginTransparencyLayer(.88f);
+            plate(g,ghost,c.panel,colour,7);
+            gear(g,ghost.reduced(7),lane,block);
+            g.endTransparencyLayer();
         }
     }
     String hint()const{
-        if(patching)return "Drop the cable on lane B to connect the second path.";
+        auto t=uiText;
+        if(patching)return t("Drop on B to connect, or click IN to toggle parallel.","Клик по IN включает и отключает параллельный путь.");
         if(dragging&&target.valid()){
-            if(!copyAllowed(target))return "External NAM and IR stay in A. Move this block within its own lane.";
-            return String(lane==target.lane?"Move ":"Copy ")+names[block]+" to "+(target.lane?"B":"A")+
-                   "  /  slot "+String(target.index+1)+(lane!=target.lane?"    /    Replaces the matching block":"");
+            if(!copyAllowed(target))return fromShelf?t("Already on this path","Уже в этой цепочке"):
+                t("NAM, IR and custom cabs are available only in A","NAM, IR и расширенные кабинеты доступны только в A");
+            const auto old=row(target.lane).index(block);
+            const auto pos=target.index-int(old>=0&&old<target.index);
+            if(target.lane==lane&&!fromShelf&&pos==old)return t("Current position","Текущая позиция");
+            String action=fromShelf?t("Add ","Добавить "):lane==target.lane?t("Move ","Переместить "):
+                old<0?t("Copy ","Копировать "):t("Replace ","Заменить ");
+            return action+caption(lane,block)+(target.lane?"    /    B    /    ":"    /    A    /    ")+String(pos+1);
         }
-        if(!state.advanced())return "Preview only. Choose Go Advanced to edit the saved routes.";
-        if(state[0].values[power]<.5f)return "RIFT power is off. Turn it on in the main window to hear the graph.";
-        if(state.split()&&!connected())return "The reported latency is outside the mixer range. Only A is audible.";
-        if(locked(lane,block))return block==Route::Amplifier?"The NAM capture replaces the native amplifier.":"The dual cabinet mixer supplies the speakers for lane A.";
-        if(lane&&!state.split())return "Editing B offline. Choose Connect B to hear both paths.";
-        return "Drag within a lane to reorder. Drag across lanes to copy a block. Double-click a knob to reset.";
+        if(dragging)return t("Drop on the cable or press Esc to cancel","Перетащите на линию сигнала. Esc для отмены");
+        if(!state.advanced())return t("Select Advanced to edit the chain","Включите расширенный режим для редактирования");
+        if(state[0].values[power]<.5f)return t("RIFT power is off","RIFT выключен");
+        if(state.split()&&!connected())return t("Latency outside mixer range. Only A is audible.","Задержка вне диапазона микшера. Звучит только A.");
+        if(mixing)return t("Select a block to return to its controls","Выберите блок для настройки");
+        if(state.split())return t("Drag across paths to copy or replace. Drag to the effect bank to remove.",
+                                  "Перетащите блок между путями для копирования или замены. В банк эффектов — для отключения.");
+        return t("Click to edit. Drag to reorder or return a block to the effect bank.",
+                 "Клик открывает блок. Перетащите его в нужное место цепочки или обратно в банк эффектов.");
     }
 public:
+    std::function<void(int,int)> editBlock;
     std::function<void(int)> editExternal;
     explicit GraphView(Processor& p):proc(p){
         setComponentID("graphView");setTitle("Signal graph");setWantsKeyboardFocus(true);
         ids.fill(-1);
         button(advanced,"advanced","Advanced","Switch between Simple and Advanced", [this]{
             auto s=state;s[0].route.advanced=!s.advanced();publish(s);
+            if(!state.advanced())setVisible(false);
         });
-        button(split,"split","Connect B","Connect or disconnect lane B", [this]{branch(!state.split());});
+        button(pre,"pre","Pre","",[this]{openBlock(12);});
+        button(post,"post","Post","",[this]{openBlock(13);});
+        button(masterLink,"master","Master","",[this]{
+            if(editBlock)openBlock(14);
+            else if(editExternal){setVisible(false);editExternal(3);}
+        });
+        button(edit,"edit","Edit","",[this]{openBlock(block);});
+        button(mixer,"mixer","Mixer","",[this]{mixing=!mixing;sync();});
+        button(split,"split","Connect B","Connect or disconnect lane B", [this]{branch(!state.split());mixing=state.split();sync();});
         button(done,"done","Done","Close the graph (Esc)",[this]{setVisible(false);});
         button(undo,"undo","Undo","Undo the last graph edit",[this]{recall(previous,future);});
         button(redo,"redo","Redo","Redo the last graph edit",[this]{recall(future,previous);});
@@ -488,99 +653,116 @@ public:
         blend.tint(palette,1);repaint();
     }
     void resized()override{
-        place(advanced,{546,12,138,39});place(split,{694,12,138,39});place(done,{842,12,97,39});
+        place(advanced,{15,11,114,38});place(undo,{288,11,79,38});place(redo,{375,11,79,38});
+        place(reset,{462,11,161,38});place(split,{664,11,160,38});place(done,{832,11,113,38});
+        place(pre,{99,67,160,38});place(mixer,{295,67,191,38});place(post,{522,67,160,38});place(masterLink,{718,67,143,38});
         for(int i=0;i<2;i++){
-            float y=67.f+145*i;
-            place(in[i],{258,y,157,44});place(out[i],{436,y,161,44});place(pan[i],{616,y,159,44});
-            place(solo[i],{798,y+4,97,36});
+            const float x=48+468.f*i;
+            place(in[i],{x,595,131,54});place(out[i],{x+142,595,134,54});place(pan[i],{x+287,595,133,54});
+            place(solo[i],{809,title(i).getY()+1,86,33});
         }
-        place(blend,{24,364,300,44});place(invert,{340,369,116,36});
-        place(undo,{582,369,83,36});place(redo,{673,369,83,36});place(reset,{767,369,171,36});
-        place(head,{240,429,137,40});place(voice,{385,429,115,40});
-        place(cab,{240,429,260,40});place(external,{509,429,81,40});
-        place(back,{604,429,103,40});place(next,{715,429,103,40});place(bypass,{826,429,112,40});
+        place(blend,{544,515,372,56});place(invert,{340,524,152,38});
+        place(head,{207,516,126,37});place(voice,{338,516,102,37});
+        place(cab,{207,516,233,37});place(external,{445,516,78,37});
+        place(back,{538,516,83,37});place(next,{626,516,83,37});place(bypass,{714,516,89,37});place(edit,{808,516,138,37});
         const int n=parameterCount(block);
         const int rows=n>6?2:1,cols=(n+rows-1)/rows;
-        const float w=std::min(200.f,910.f/cols),h=206.f/rows;
+        const float w=std::min(185.f,925.f/cols),h=135.f/rows;
         for(int i=0;i<n;i++){
             const int row=i/cols,count=std::min(cols,n-row*cols);
-            place(dials[i],Box(480+(i%cols-count*.5f)*w,481+row*h,w,h).reduced(3,2));
+            place(dials[i],Box(480+(i%cols-count*.5f)*w,559+row*h,w,h).reduced(3,1));
         }
     }
     void paint(Graphics& g)override{
         using namespace graph;
         const auto& c=palette;
-        g.fillAll(Colour(0xe0080707));
+        g.fillAll(c.base);
         g.addTransform(juce::AffineTransform::scale(scale()).translated(origin().x,origin().y));
-        plate(g,{0,0,width,height},c.base,c.edge,15,1.5f);
-        for(int i=0;i<2;i++){
-            trace(g,{25,31},{54,22.f+i*18},c.signal[i]);
-            g.setColour(c.signal[i]);g.fillEllipse(50,18+i*18,8,8);
-        }
-        label(g,{70,8,225,47},"SIGNAL GRAPH",24,c.ink,Justify::centredLeft,true,.055f);
-        const auto title=!state.advanced()?"SIMPLE  /  PREVIEW":!connected()?"SERIAL  /  A":
-                         state[1].solo==1?"SOLO  /  A":state[1].solo==2?"SOLO  /  B":"PARALLEL  /  A + B";
-        label(g,{298,9,230,45},title,16,c.muted,Justify::centredLeft,true,.06f);
+        label(g,{135,10,145,39},state.advanced()?uiText("Advanced","Расширенный"):
+                  uiText("Preview","Просмотр"),19,c.signal[0]);
+        for(float x:{277.f,504.f,700.f})arrow(g,{x,86},c.muted);
         drawGraph(g);
-        if(delaySamples>0&&connected())
-            label(g,{458,366,119,40},"B +"+String(delaySamples)+" smp",15,c.muted);
         g.setColour(c.edge);
-        for(float y:{62.f,359.f,417.f,694.f})g.drawLine(1,y,width-1,y);
-        const auto colour=c.signal[lane];
-        plate(g,{23,432,34,34},colour,colour,6);
-        label(g,{23,432,34,34},lane?"B":"A",22,c.dark);
-        label(g,{69,426,161,46},names[block],23,c.ink,Justify::centredLeft);
-        if(locked(lane,block))label(g,{242,430,250,39},block==Route::Amplifier?"NAM capture":"Dual cabinet",18,colour);
-        else if(block!=Route::Amplifier&&block!=Route::Cabinet)
-            label(g,{242,430,250,39},state[lane].active(block)?"ACTIVE":"BYPASSED",16,colour,Justify::centredLeft,true,.055f);
-        label(g,{20,695,920,34},hint(),16.5f,c.muted,Justify::centred,false);
+        for(float y:{59.f,114.f,406.f,505.f,694.f})g.drawLine(1,y,width-1,y);
+        if(mixing){
+            label(g,{28,518,200,53},uiText("Mixer","Микшер"),26,c.ink,Justify::centredLeft);
+            for(int i=0;i<2;i++){
+                auto box=Box(16+468.f*i,599,28,40);
+                label(g,box,i?"B":"A",24,c.signal[i]);
+            }
+        }else{
+            const auto colour=c.signal[lane];
+            plate(g,{17,518,32,32},colour,colour,6);
+            label(g,{17,518,32,32},lane?"B":"A",21,c.dark);
+            label(g,{61,514,141,42},names[block],19,c.ink,Justify::centredLeft);
+            if(locked(lane,block))label(g,{207,516,229,37},block==Route::Amplifier?"NAM":"Dual IR",18,colour);
+            else if(block==Route::Cabinet&&!lane&&cabVoice)
+                label(g,{207,516,229,37},PowerSettings::voices[cabVoice],18,colour);
+        }
+        label(g,{20,695,920,34},dragging?uiText("Esc to cancel","Esc для отмены"):hint(),
+              16.5f,c.muted,Justify::centred,false);
+    }
+    void paintOverChildren(Graphics& g)override{
+        if(!dragging)return;
+        g.addTransform(juce::AffineTransform::scale(scale()).translated(origin().x,origin().y));
+        const auto color=target.valid()&&!copyAllowed(target)?Colour(0xffff7959):palette.signal[target.lane==1];
+        graph::plate(g,{79,64,802,45},palette.dark,color,7);
+        graph::label(g,{90,65,780,42},hint(),19,color);
     }
     void mouseMove(const juce::MouseEvent& e)override{
-        const auto p=local(e);const auto s=hit(p);
+        const auto p=local(e);const int bankItem=spareHit(p);
+        const auto s=bankItem>=0?Slot{2,bankItem}:hit(p);
         if(!(s==hover)){hover=s;repaint();}
-        setMouseCursor(socket(0).contains(p)||(s.valid()&&powerArea(s).contains(p))?
+        setMouseCursor(socket(0).contains(p)||title(0).contains(p)||(state.split()&&title(1).contains(p))?
                        juce::MouseCursor::PointingHandCursor:s.valid()?juce::MouseCursor::DraggingHandCursor:
                        juce::MouseCursor::NormalCursor);
     }
     void mouseExit(const juce::MouseEvent&)override{hover={};repaint();}
+    void focusLost(FocusChangeType)override{
+        if(pressed.valid()||patching)cancel();
+    }
     void mouseDown(const juce::MouseEvent& e)override{
         if(isShowing())grabKeyboardFocus();
         refresh();cancel();
         pointer=local(e);
-        if(!Box(0,0,width,height).contains(pointer)){setVisible(false);return;}
         if(socket(0).contains(pointer)){patching=true;return;}
+        for(int l=0;l<=int(state.split());l++)if(title(l).contains(pointer)){
+            const auto ids=row(l);
+            choose(l,ids.index(block)>=0||!ids.count?block:ids.ids[0]);return;
+        }
+        const int idx=spareHit(pointer);
+        if(idx>=0){
+            if(!state.advanced())return;
+            fromShelf=true;pressed={lane,idx};choose(lane,bank().ids[idx]);return;
+        }
         pressed=hit(pointer);
-        if(!pressed.valid())return;
-        onPower=powerArea(pressed).contains(pointer);
-        choose(pressed.lane,state[pressed.lane].route.order[pressed.index]);
+        if(pressed.valid())choose(pressed.lane,row(pressed.lane).ids[pressed.index]);
     }
     void mouseDrag(const juce::MouseEvent& e)override{
-        if(!patching&&(!pressed.valid()||onPower||!state.advanced()))return;
-        if(!dragging&&e.getDistanceFromDragStart()<4)return;
-        dragging=!patching;pointer=local(e);target=hit(pointer);repaint();
+        if(!patching&&(!pressed.valid()||!state.advanced()))return;
+        if(!dragging&&e.getDistanceFromDragStart()<(e.source.isTouch()?8:4))return;
+        dragging=!patching;pointer=local(e);target=boundary(pointer);repaint();
     }
     void mouseUp(const juce::MouseEvent& e)override{
         refresh();
         auto p=local(e);
-        const Slot to=hit(p);
         if(patching){
             cancel();
             if(socket(0).contains(p))branch(!state.split());
-            else if(to.lane==1)branch(true);
+            else if(patch().contains(p)&&p.y>=260)branch(true);
             return;
         }
         if(!pressed.valid())return;
-        const bool toggle=onPower&&powerArea(pressed).contains(p);
+        const bool add=fromShelf;
+        const auto to=boundary(p);
+        const bool remove=!add&&dragging&&shelf().contains(p);
         const bool move=dragging&&to.valid()&&copyAllowed(to);
+        const bool click=!dragging&&(add?spareHit(p)==pressed.index:hit(p)==pressed);
         cancel();
-        if(toggle)flip();
-        else if(move){
-            auto s=state;
-            if(to.lane==lane)s[lane].route.move(selectedPosition(),to.index);
-            else copyBlock(state[lane],s[to.lane],block,to.index);
-            publish(s);
-            choose(to.lane,block);
-        }
+        if(remove)flip();
+        else if(move)drop(to,add);
+        else if(click&&add)drop({lane,row(lane).count},true);
+        else if(click&&state.advanced()&&!e.mods.isPopupMenu())openBlock(block);
     }
     bool keyPressed(const juce::KeyPress& k)override{
         using K=juce::KeyPress;
@@ -595,14 +777,18 @@ public:
             else recall(previous,future);
             return true;
         }
+        if(k==K::returnKey&&lane==0&&editBlock&&state.advanced()){openBlock(block);return true;}
         if(k==K::spaceKey){flip();return true;}
         if(k==K::upKey||k==K::downKey){
-            int l=k==K::upKey?0:1;choose(l,state[l].route.order[selectedPosition()]);return true;
+            int l=k==K::upKey?0:1;
+            if(l&&!state.split())return false;
+            auto ids=row(l);choose(l,ids.count?ids.ids[juce::jlimit(0,ids.count-1,selectedPosition())]:block);
+            return true;
         }
         if(k.getKeyCode()==K::leftKey||k.getKeyCode()==K::rightKey){
             int d=k.getKeyCode()==K::leftKey?-1:1;
             if(k.getModifiers().isShiftDown())shift(d);
-            else choose(lane,state[lane].route.order[juce::jlimit(0,11,selectedPosition()+d)]);
+            else if(auto ids=row(lane);ids.count)choose(lane,ids.ids[juce::jlimit(0,ids.count-1,selectedPosition()+d)]);
             return true;
         }
         return false;

@@ -113,6 +113,108 @@ void routing(){
     for(int i=0;i<10;++i)CHECK(b.add(P::Tape,i%2==0));
     CHECK(b.valid()&&!b.add(P::Moss,false));
 }
+void catalog(){
+    Rack original,restored;
+    // Frozen IDs, fixed 348-byte FX10 patch, legacy knobs in tenths.
+    constexpr P::Type old[]{P::Moss,P::Amber,P::Razor,P::Gate,P::Compressor,P::Limiter,
+        P::Whammy,P::Harmony,P::Octave,P::Shimmer,P::Hall,P::Plate,P::Tape};
+    for(int i=0;i<13;++i)CHECK(old[i]==i);
+    for(int t=0;t<P::types;++t){
+        const auto type=P::Type(t);
+        for(const auto& model:{P::make(type),P::starter(type)}){
+            B b;CHECK(b.insert(model,0,false)&&b.valid()&&original.set(b));
+            Stream s;original.write(s);
+            CHECK(s.getNumBytesRemaining()==348&&s.data[0]==0x46583130&&s.data[3]==t);
+            for(int j=0;j<4;++j){
+                const int scale=(type>=P::Analog&&type<=P::Dimension&&j==0)?100:10;
+                CHECK(s.data[6+j]==std::round(model.value[j]*scale));
+            }
+            CHECK(restored.restore(&s)&&s.getNumBytesRemaining()==0);
+            CHECK(restored.board().slots[0].value==model.value);
+        }
+    }
+    B full;
+    for(int t=P::PingPong;t<P::types;++t)CHECK(full.insert(P::starter(P::Type(t)),full.count,t>=P::Analog));
+    CHECK(original.set(full));
+    Stream s;original.write(s);CHECK(restored.restore(&s));
+    original.prepare(sr);restored.prepare(sr);
+    auto l=wave(),r=wave(93),a=l,b=r;
+    process(original,l,53,&r);process(restored,a,512,&b);
+    CHECK(l==a&&r==b);
+    s.pos=0;s.data[3]=P::types;CHECK(!restored.restore(&s));
+}
+void delays(){
+    Rack rack;rack.prepare(sr);
+    B ping=one(P::PingPong);
+    ping.slots[0].value={100,50,100,100};
+    auto stereo=[&](const B& board){
+        CHECK(rack.set(board,true));
+        Audio l(sr),r(sr);l[0]=r[0]=1;
+        process(rack,l,79,&r);return std::make_pair(l,r);
+    };
+    const int d=sr/10;
+    auto [l,r]=stereo(ping);
+    CHECK(l[d]==1&&r[d]==0&&l[d*2]==0&&r[d*2]==.5f&&l[d*3]==.25f);
+    ping.slots[0].value[2]=0;
+    auto centered=stereo(ping);CHECK(centered.first==centered.second);
+    Audio impulse(sr);impulse[0]=1;
+    auto mono=render(ping,impulse);CHECK(mono[d]==1&&mono[d*2]==.5f);
+    // A loud phrase ducks the first repeat, without erasing the feedback tail.
+    auto duck=one(P::Ducking);duck.slots[0].value={300,50,100,100};
+    std::fill(impulse.begin()+2*d,impulse.begin()+3*d,.6f);
+    auto under=render(duck,impulse);duck.slots[0].value[2]=0;
+    auto over=render(duck,impulse);
+    CHECK(under[3*d]<.01&&over[3*d]==1&&under[6*d]>.35&&over[6*d]==.5f);
+    auto digital=one(P::Digital);digital.slots[0].value={1800,50,18000,100};
+    // Maximum read distance, both sides of the extension boundary and wrap.
+    for(int rate:{8000,44100,48000,96000,192000,384000}){
+        rack.prepare(rate);CHECK(rack.set(digital,true));
+        int t=rate*18/10;
+        Audio left(2*t+64),right(left.size());left[0]=.5f;right[rate]=.25f;
+        process(rack,left,151,&right);
+        for(int i=0;i<t;++i)CHECK(left[i]==0&&right[i]==0);
+        CHECK(left[t]>.1&&left[2*t]>.01&&right[t]==0&&right[t+rate]>.05);
+    }
+    auto pulse=Audio(sr);pulse[0]=1;
+    digital.slots[0].value[0]=100;
+    auto bright=render(digital,pulse);digital.slots[0].value[2]=1000;
+    CHECK(render(digital,pulse)[d]<.25f*bright[d]);
+}
+void modulationAndCompression(){
+    auto x=wave();
+    for(auto type:{P::Analog,P::Tri,P::Dimension}){
+        B b=one(type);auto& p=b.slots[0];
+        p.value[3]=0;CHECK(render(b,x)==x);
+        p.value[3]=100;p.value[1]=0;
+        Audio impulse(sr);impulse[0]=.5f;
+        const auto taps=render(b,impulse);
+        const int ms=sr/1000;
+        if(type==P::Analog)CHECK(taps[14*ms]>.05&&taps[14*ms+1]>.01);
+        if(type==P::Tri)CHECK(taps[11*ms]>.1&&taps[16*ms]>.1&&taps[21*ms]>.1);
+        if(type==P::Dimension)CHECK(taps[8*ms]>.2&&taps[15*ms]>.2);
+        p.value[1]=68;p.value[0]=.36f;
+        auto slow=render(b,x);p.value[0]=.37f;
+        CHECK(slow!=render(b,x));
+        Rack rack;rack.prepare(sr);CHECK(rack.set(b));
+        auto a=x,r=x;process(rack,a,64,&r);CHECK(a!=r);
+        if(type!=P::Analog){
+            p.value[2]=0;CHECK(rack.set(b,true));
+            a=r=x;process(rack,a,64,&r);CHECK(a==r);
+        }
+    }
+    Audio dc(sr,.5f);
+    auto vca=one(P::VCA);
+    const float threshold=rift::lin(-18);
+    auto v=render(vca,dc);
+    CHECK(std::abs(v.back()-threshold*std::pow(.5f/threshold,1.f/3.f))<.001f);
+    vca.slots[0].value[1]=1;CHECK(render(vca,dc)==dc);
+    auto fet=one(P::FET);
+    auto f=render(fet,dc);CHECK(f[0]>f.back()*2&&f.back()<.3f);
+    fet.slots[0].value[2]=12;CHECK(render(fet,dc)[64]>f[64]);
+    auto opto=one(P::Opto);
+    auto o=render(opto,dc);CHECK(o[0]>o.back()&&o.back()<.45f);
+    opto.slots[0].value[3]=0;CHECK(render(opto,dc)==dc);
+}
 void sound(){
     auto input=wave();
     auto green=render(one(P::Moss),input),yellow=render(one(P::Amber),input),tight=render(one(P::Razor),input);
@@ -225,4 +327,7 @@ void stress(){
            std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
 }
 }
-int main(){routing();sound();withEngine();stress();std::puts("Pedal rack tests passed");}
+int main(){
+    routing();catalog();sound();delays();modulationAndCompression();withEngine();stress();
+    std::puts("Pedal rack tests passed");
+}

@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 #include "DrumMidi.h"
 
 namespace rift {
@@ -79,7 +80,7 @@ class DrumSongView final : public Component,private Timer {
         fill.setEnabled(part.role!=Song::Rest);
         buttons[Edit].setEnabled(part.role!=Song::Rest);
         const bool playing=p.drumPlay->get();
-        buttons[Play].setButtonText(sync?(playing?"Disarm":"Arm DAW"):(playing?"Stop":"Play"));
+        buttons[Play].setButtonText(sync?(playing?uiText("Disarm","Снять"):uiText("Arm DAW","С DAW")):(playing?uiText("Stop","Стоп"):uiText("Play","Пуск")));
         buttons[Play].setToggleState(playing,dontSendNotification);
         repaint();
     }
@@ -202,17 +203,17 @@ class DrumSongView final : public Component,private Timer {
         const int centre=Justification::centred,right=Justification::centredRight;
         auto panel=[&](Box b,Colour colour,float radius=7){g.setColour(colour);g.fillRoundedRectangle(b,radius);};
         panel({0,0,990,78},card,0);
-        label(g,{24,11,266,34},"Song arranger",28,ink);
-        label(g,{25,45,280,22},"DRUM STUDIO    /    4/4",14,accent);
+        label(g,{24,11,266,34},uiText("Song arranger","Песня"),28,ink);
+        label(g,{25,45,280,22},uiText("DRUM STUDIO    /    4/4","БАРАБАНЫ    /    4/4"),14,accent);
         label(g,{438,17,50,42},"BPM",15,muted);
         if(song.follow)label(g,{485,17,117,42},tempoStatus>0?String(tempoStatus*.001,2):String("--"),20,accent,centre);
-        label(g,{560,92,139,36},"DAW start bar",16,song.follow?ink:muted);
+        label(g,{560,92,139,36},uiText("DAW start bar","Такт старта DAW"),16,song.follow?ink:muted);
         label(g,{24,143,560,32},"Arrangement    /    "+String(song.count)+" sections    /    "+String(song.steps()/16)+" bars",18,ink);
-        String status=song.enabled?"Playing song":"Pattern  /  "+String(grooves[p.beat->getIndex()].name);
+        String status=song.enabled?uiText("Playing song","Звучит песня"):uiText("Pattern  /  ","Ритм  /  ")+String(grooves[p.beat->getIndex()].name);
         if(song.enabled&&bar<0)status="Song";
         if(song.follow){
-            if(tempoStatus<=0)status=tempoStatus<0?"Waiting for host BPM and PPQ":"Turn off Follow DAW for local play";
-            else status=!p.drumPlay->get()?"Arm to follow DAW":bar>=0?"DAW  /  Playing":"DAW  /  Armed";
+            if(tempoStatus<=0)status=tempoStatus<0?uiText("Waiting for host BPM and PPQ","Ожидание темпа и позиции DAW"):uiText("Turn off Follow DAW for local play","Для ручного запуска отключи «Темп DAW»");
+            else status=!p.drumPlay->get()?uiText("Arm to follow DAW","Нажми «С DAW» для запуска"):bar>=0?uiText("DAW  /  Playing","DAW  /  Играет"):uiText("DAW  /  Armed","DAW  /  Готово");
         }
         if(bar>=0)status+="    /    Bar "+String(bar+1);
         label(g,{537,143,429,32},status,16,accent,right);
@@ -227,10 +228,11 @@ class DrumSongView final : public Component,private Timer {
         if(song.enabled&&bar>=0){
             float x=24.f+942.f*bar/song.steps()*16.f;panel({x,180,3,44},ink,1);
         }
-        label(g,{25,228,580,22},"Select a section to edit it. Fills play on the last repeat.",15,muted,Justification::centredLeft,false);
+        label(g,{25,228,580,22},uiText("Select a section to edit it. Fills play on the last repeat.","Выбери часть для правки. Сбивка звучит в последнем повторе."),15,muted,Justification::centredLeft,false);
+        static constexpr const char* rh[]={"ТАКТЫ","ЧАСТЬ","РИТМ","ПОВТОР","СБИВКА"};
         const char* headers[]={"BARS","SECTION","PATTERN","REPEAT","FILL"};
         const int xs[]={40,118,249,409,491,628};
-        for(int i=0;i<5;++i)label(g,{float(xs[i]),253,float(xs[i+1]-xs[i]),28},headers[i],13.5f,muted);
+        for(int i=0;i<5;++i)label(g,{float(xs[i]),253,float(xs[i+1]-xs[i]),28},uiText(headers[i],rh[i]),13.5f,muted);
         for(int i=first;i<jmin(song.count,first+8);++i){
             const auto part=song.parts[i];
             const float y=282.f+(i-first)*46;
@@ -247,15 +249,16 @@ class DrumSongView final : public Component,private Timer {
             if(lit==i)panel({618,y+17,8,8},ink,4);
         }
         panel({650,251,316,413},card);
-        label(g,{670,265,280,32},"Section "+String(selected+1)+" of "+String(song.count),21,colour(selected));
+        label(g,{670,265,280,32},uiText("Section ","Часть ")+String(selected+1)+uiText(" of "," из ")+String(song.count),21,colour(selected));
+        static constexpr const char* rt[]={"Роль","Ритм","Тактов","Повторы","Сбивка"};
         const char* tags[]={"Role","Pattern","Bars per pass","Repeats","Final fill"};
-        for(int i=0;i<5;++i)label(g,{670,306.f+48*i,110,36},tags[i],15,muted);
+        for(int i=0;i<5;++i)label(g,{670,306.f+48*i,110,36},uiText(tags[i],rt[i]),15,muted);
         label(g,{24,717,942,32},result.isNotEmpty()?result:
-              song.enabled?"Export includes one pass through the song on GM channel 10. Muted notes are omitted.":
-                           "Pattern mode plays and exports the selected two bars. Choose Song for the full arrangement.",
+              song.enabled?uiText("Export includes one pass through the song on GM channel 10. Muted notes are omitted.","Экспорт сохранит один проход песни на канале GM 10. Заглушённые ряды пропускаются."):
+                           uiText("Pattern mode plays and exports the selected two bars. Choose Song for the full arrangement.","Режим «Ритм» проигрывает и экспортирует два такта. Для всей партии выбери «Песня»."),
               15.5f,result.isNotEmpty()?accent:muted,Justification::centredLeft,false);
-        label(g,{650,674,316,35},song.parts[selected].role==Song::Ending?"Ending hits on beat 4.":
-              song.parts[selected].role==Song::Rest?"Rest leaves space in the song.":"Edits use the shared drum grid.",
+        label(g,{650,674,316,35},song.parts[selected].role==Song::Ending?uiText("Ending hits on beat 4.","Концовка на 4-й доле."):
+              song.parts[selected].role==Song::Rest?uiText("Rest leaves space in the song.","Пауза оставляет пустые такты."):uiText("Edits use the shared drum grid.","Правки меняют общую сетку."),
               15,muted,centre,false);
     }
 public:
@@ -263,7 +266,7 @@ public:
     explicit DrumSongView(Processor& proc):p(proc),tempoLink(*p.bpm,tempo){
         setComponentID("drumSong");setSize(990,768);setOpaque(true);setWantsKeyboardFocus(true);
         auto button=[&](int i,const char* name,int x,int y,int width){
-            auto& b=buttons[i];b.setButtonText(name);b.setComponentID("song"+String(name).removeCharacters(" "));
+            auto& b=buttons[i];b.setButtonText(name);b.setTitle(name);b.setComponentID("song"+String(name).removeCharacters(" "));
             b.onClick=[this,i]{press(i);};b.setMouseCursor(MouseCursor::PointingHandCursor);
             addAndMakeVisible(b);b.setBounds(x,y,width,36);
         };
@@ -297,7 +300,11 @@ public:
         numeric(tempo,"Song tempo",485,21,117,0);
         style();refresh();
     }
-    void start(){timerCallback();refresh();startTimerHz(20);if(isShowing())grabKeyboardFocus();}
+    void start(){
+        constexpr const char* ru[]={"Сетка","Пуск","Экспорт MIDI","Закрыть","Ритм","Песня","По кругу","Темп DAW",
+                                   "Вверх","Вниз","Изменить рисунок","Добавить","Копия","Удалить","Отменить"};
+        for(int i=0;i<actions;i++)buttons[i].setButtonText(uiText(buttons[i].getTitle().toRawUTF8(),ru[i]));
+        timerCallback();refresh();startTimerHz(20);if(isShowing())grabKeyboardFocus();}
     void stop(){stopTimer();}
 };
 }

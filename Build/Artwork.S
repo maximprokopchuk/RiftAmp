@@ -20,3 +20,5 @@ riftArtEnd:
 #endif
 #include "MetalKit.S"
 #include "ToneLogo.S"
+
+#include "InterfaceArt.S"

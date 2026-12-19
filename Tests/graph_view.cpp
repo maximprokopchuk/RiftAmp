@@ -46,13 +46,26 @@ int main(){
     };
     using Point=juce::Point<float>;
     for(int w:{720,990,1536}){
+        view.applyTheme(Theme::get(0));
         p.applyPreset(0,false);p.changeRoute({});
         CHECK(p.parallel.configure(ParallelState{}));
         int h=w==720?559:w==990?768:1192;
         view.setSize(w,h);view.open();
         const float scale=std::min((w-16.f)/960,(h-14.f)/730);
         auto at=[&](float x,float y){return Point(w*.5f+(x-480)*scale,h*.5f+(y-365)*scale);};
-        auto node=[&](int lane,int i){return at(95+70*i,159+145*lane);};
+        auto strip=[&](int lane,bool active=true){
+            auto s=laneB();
+            if(!lane){s.route=p.route();for(int i=0;i<rift::count;i++)s.values[i]=p.read(i);}
+            return GraphBlocks::Strip(s,active);
+        };
+        auto spot=[&](int lane,float index){
+            return at(64+832*index/std::max(1,strip(lane).count),laneB().on?205+146*lane:270);
+        };
+        auto node=[&](int lane,int id){return spot(lane,strip(lane).index(id)+.5f);};
+        auto spare=[&](int lane,int id){
+            auto bank=strip(lane,false);
+            return at(148+796*(bank.index(id)+.5f)/std::max(1,bank.count),450);
+        };
         auto event=[&](Point pt){
             auto t=juce::Time::getCurrentTime();
             return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),pt,
@@ -64,17 +77,21 @@ int main(){
             view.mouseDown(e);view.mouseDrag(end);view.mouseUp(end);
         };
         CHECK(view.isVisible()&&!p.route().advanced&&!laneB().on);
-        drag(node(0,0),node(0,5));
+        drag(node(0,0),spot(0,5));
         CHECK(p.route().order==Route::standard&&!click("bypass"));
         CHECK(render()>0&&p.parallel.takePeak(0)>0&&p.parallel.takePeak(1)==0);
-        const auto jack=at(30,231);
-        drag(jack,node(1,0));
+        const auto jack=at(32,260);
+        drag(jack,at(120,340));
         CHECK(p.route().advanced&&laneB().on);
         CHECK(render()>0&&p.parallel.takePeak(0)>0&&p.parallel.takePeak(1)>0);
         CHECK(click("undo")&&!laneB().on&&!p.route().advanced);
         CHECK(click("redo")&&laneB().on&&p.route().advanced);
         tap(jack);CHECK(!laneB().on&&p.route().advanced);
+        view.editBlock=[](int,int){};view.open();
+        if(w==990)CHECK(save("single"));
         CHECK(click("split")&&laneB().on);
+        if(w==990)CHECK(save("mixer"));
+        view.editBlock={};
         CHECK(set("A-pan",-30)&&set("B-pan",45)&&set("blend",36));
         CHECK(laneB().panA==-30&&laneB().panB==45&&laneB().blend==36);
         CHECK(set("A-output",-8)&&set("B-output",-4));
@@ -98,41 +115,69 @@ int main(){
         CHECK(std::abs(laneB().values[tightness]-8)<.001f&&std::abs(p.read(tightness)-5)<.001f);
         CHECK(click("undo")&&laneB().values[impact]==0);
         CHECK(click("redo")&&laneB().values[impact]==5.5f);
-        drag(node(1,8),node(1,2));
-        CHECK(laneB().route.order[2]==8&&p.route().order==Route::standard);
+        drag(node(1,8),spot(1,2));
+        CHECK(strip(1).index(8)==2&&p.route().order==Route::standard);
         tap(node(1,7));
         CHECK(render()>0);
         juce::Thread::sleep(60);
         juce::Timer::callPendingTimersSynchronously();
+        view.editBlock=[](int,int){};view.open();
         for(int i=0;i<Theme::count;i++){
             view.applyTheme(Theme::get(i));
             CHECK(save(juce::String(w)+"-"+juce::String(i)));
         }
+        view.editBlock={};view.open();
         CHECK(click("reset")&&laneB().route.order==Route::standard);
         tap(node(0,7));
         CHECK(choose("cabinet",3)&&p.read(cabType)==2&&laneB().values[cabType]==1);
-        drag(node(0,6),node(1,2));
-        CHECK(laneB().head==1&&laneB().values[channel]==1&&laneB().route.order[2]==6);
+        drag(node(0,6),spot(1,2));
+        CHECK(laneB().head==1&&laneB().values[channel]==1&&strip(1).index(6)==2);
         CHECK(std::abs(laneB().values[gain]-7.5)<.001f&&p.route().order==Route::standard);
         CHECK(click("undo")&&laneB().head==3&&laneB().route.order==Route::standard);
-        tap(node(1,10));CHECK(click("bypass")&&set("B-timeMs",410));
-        drag(node(1,10),node(0,3));
-        CHECK(p.route().order[3]==10&&p.enabledBlock(10)&&p.read(timeMs)==410);
-        CHECK(laneB().route.order==Route::standard&&laneB().active(10));
-        CHECK(click("earlier")&&p.route().order[2]==10);
-        CHECK(click("later")&&p.route().order[3]==10);
+        tap(node(1,6));CHECK(!laneB().active(10));
+        tap(spare(1,10));CHECK(laneB().active(10)&&set("B-timeMs",410));
+        const auto prevB=laneB().route.order;
+        drag(node(1,10),spot(0,3));
+        CHECK(strip(0).index(10)==3&&p.enabledBlock(10)&&p.read(timeMs)==410);
+        CHECK(laneB().route.order==prevB&&laneB().active(10));
+        CHECK(click("earlier")&&strip(0).index(10)==2);
+        CHECK(click("later")&&strip(0).index(10)==3);
         CHECK(click("reset")&&p.route().order==Route::standard);
-        for(int l=0;l<2;l++)for(int i=0;i<12;i++){
-            bool active=l?laneB().active(i):p.enabledBlock(i);
-            tap(at(111+i*70,131+l*145));
-            CHECK((l?laneB().active(i):p.enabledBlock(i))!=active);
-            CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
-            CHECK((l?laneB().active(i):p.enabledBlock(i))==active);
+        // Replacing an active instance never creates a duplicate.
+        CHECK(set("A-timeMs",500));drag(node(0,10),spot(1,1));
+        CHECK(strip(1).index(10)==1&&laneB().values[timeMs]==500);
+        CHECK(click("undo")&&laneB().values[timeMs]==410);
+        drag(node(0,10),at(420,445));CHECK(!p.enabledBlock(10));
+        drag(spare(0,10),spot(0,1));
+        CHECK(strip(0).index(10)==1&&p.read(timeMs)==500);
+        CHECK(click("undo")&&!p.enabledBlock(10));
+        CHECK(click("redo")&&p.enabledBlock(10));
+        for(int l=0;l<2;l++){
+            tap(at(87,135+146*l));
+            for(int i=0;i<12;i++){
+                if(strip(l).index(i)<0)tap(spare(l,i));
+                CHECK(strip(l).index(i)>=0);
+                tap(node(l,i));CHECK(click("bypass")&&strip(l).index(i)<0);
+                CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+                CHECK(strip(l).index(i)>=0);
+            }
+            if((l?laneB().route:p.route()).order!=Route::standard)CHECK(click("reset"));
         }
-        drag(node(0,1),node(0,11));CHECK(p.route().order[11]==1);
+        CHECK(strip(0).count==12&&strip(1).count==12);
+        // Emptying and rebuilding a path keeps its parameters and order valid.
+        for(int id=0;id<12;id++)drag(node(1,id),at(420,445));
+        CHECK(strip(1).count==0);
+        drag(spare(1,10),spot(1,0));
+        CHECK(strip(1).count==1&&laneB().values[timeMs]==410);
+        CHECK(click("undo")&&strip(1).count==0);
+        for(int id=0;id<12;id++)CHECK(click("undo"));
+        CHECK(strip(1).count==12&&laneB().route.order==Route::standard);
+        if(w==990)CHECK(save("all"));
+        drag(node(0,1),spot(0,12));CHECK(p.route().order[11]==1);
         CHECK(!click("later"));
-        drag(node(1,0),node(1,11));CHECK(laneB().route.order[11]==0);
-        CHECK(click("advanced")&&!p.route().advanced);
+        drag(node(1,0),spot(1,12));CHECK(laneB().route.order[11]==0);
+        CHECK(click("advanced")&&!p.route().advanced&&!view.isVisible());
+        view.open();
         CHECK(laneB().on&&click("advanced")&&p.route().advanced&&laneB().on);
         CHECK(p.route().order[11]==1&&laneB().route.order[11]==0);
         juce::MemoryBlock bytes;
@@ -140,7 +185,7 @@ int main(){
         p.changeRoute({});p.setStateInformation(bytes.getData(),int(bytes.getSize()));
         CHECK(p.route().order[11]==1&&laneB().route.order[11]==0&&laneB().on);
         CHECK(laneB().panA==-30&&laneB().values[timeMs]==410&&laneB().blend==36);
-        auto e=event(node(1,10));auto end=e.withNewPosition(node(0,0));
+        auto e=event(node(1,10));auto end=e.withNewPosition(spot(0,0));
         view.mouseDown(e);view.mouseDrag(end);
         if(w==990)CHECK(save("drag"));
         CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&view.isVisible());
@@ -158,10 +203,23 @@ int main(){
         CHECK(p.configureRig(setup));
         view.open();tap(node(0,6));
         CHECK(!choose("head",2)&&!set("A-gain",5));
-        drag(node(0,6),node(1,0));CHECK(laneB().route.order[0]==1);
-        drag(node(1,5),node(0,0));CHECK(p.route().order==Route::standard);
+        drag(node(0,6),spot(1,0));CHECK(laneB().route.order[0]==1);
+        drag(node(1,6),spot(0,0));CHECK(p.route().order==Route::standard);
         tap(node(0,7));CHECK(!choose("cabinet",1));
         CHECK(p.configureRig({}));
+        int openLane=-1,openId=-1;
+        view.editBlock=[&](int l,int id){openLane=l;openId=id;};
+        view.open();tap(node(1,6));CHECK(view.isVisible()&&openId==-1);
+        for(int id=0;id<12;id++){
+            view.open();tap(node(0,id));CHECK(!view.isVisible()&&openLane==0&&openId==id);
+        }
+        for(int id=12;id<15;id++){
+            view.open();CHECK(click(id==12?"pre":id==13?"post":"master"));
+            CHECK(!view.isVisible()&&openLane==0&&openId==id);
+        }
+        const auto oldLanguage=uiChoice().exchange(true);
+        view.open();if(w==990)CHECK(save("ru"));
+        uiChoice().store(oldLanguage);view.editBlock={};
         view.open();CHECK(click("done")&&!view.isVisible());
         p.parallel.takePeak(0);p.parallel.takePeak(1);
         CHECK(render()>0&&p.parallel.takePeak(0)==0&&p.parallel.takePeak(1)==0);
@@ -182,5 +240,5 @@ int main(){
         auto closed=capture(false),opened=capture(true);
         for(int c=0;c<2;c++)for(int i=0;i<512;i++)CHECK(closed.getSample(c,i)==opened.getSample(c,i));
     }
-    std::cout<<"Graph: gestures, controls, dual routing, state, meters and 13 renders OK\n";
+    std::cout<<"Graph: gestures, controls, dual routing, state, meters, bank, navigation and renders OK\n";
 }

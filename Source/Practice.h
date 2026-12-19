@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 namespace rift {
 class PracticeBar final : public Component {
     Processor& p;
@@ -31,7 +32,7 @@ public:
         tempoLink(*p.bpm,tempo),volumeLink(*p.kitVolume,volume),playLink(*p.drumPlay,transport){
         setOpaque(true);
         transport.setClickingTogglesState(true);
-        transport.onStateChange=[this]{transport.setButtonText(transport.getToggleState()?"STOP":"PLAY");};
+        transport.onStateChange=[this]{transport.setButtonText(transport.getToggleState()?uiText("STOP","СТОП"):uiText("PLAY","ПУСК"));};
         transport.onStateChange();
         pattern.setJustificationType(Justification::centred);
         addAndMakeVisible(transport);addAndMakeVisible(pattern);
@@ -62,12 +63,15 @@ public:
         }
         repaint();
     }
+    void translate(){transport.onStateChange();repaint();}
     void resized()override{
         const int w=getWidth(),y=(getHeight()-32)/2;
-        transport.setBounds(78,y,68,32);
-        pattern.setBounds(160,y,w/4,32);
-        tempo.setBounds(212+w/4,y,112,32);
-        volume.setBounds(375+w/4,y,w-(375+w/4)-90,32);
+        const int a=w<630?58:73,pw=w<630?130:w/4;
+        transport.setBounds(4,y,a,32);
+        pattern.setBounds(a+12,y,pw,32);
+        tempo.setBounds(pattern.getRight()+42,y,106,32);
+        volume.setBounds(tempo.getRight()+39,y,jmax(0,w-(tempo.getRight()+39)-52),32);
+        volume.setTextBoxStyle(w<630?Slider::NoTextBox:Slider::TextBoxRight,false,50,30);
     }
     void animate(){
         int now=p.drumStep.load(std::memory_order_relaxed);
@@ -77,10 +81,10 @@ public:
         const auto& theme=p.palette();
         g.setGradientFill(ColourGradient(theme.tint(0xff292521),0,0,theme.tint(0xff100f0e),0,float(getHeight()),false));
         g.fillAll();g.setColour(theme.tint(0xff51443a));g.drawHorizontalLine(0,0,float(getWidth()));
-        tag(g,"DRUMS",4,74);tag(g,"BPM",pattern.getRight(),52);tag(g,"VOL",tempo.getRight(),51);
+        tag(g,"BPM",pattern.getRight(),42);tag(g,"VOL",tempo.getRight(),39);
         for(int i=0;i<4;i++){
             g.setColour(lit>=0&&i==lit/4%4?orange:theme.tint(0xff564A40));
-            g.fillRoundedRectangle(float(getWidth()-73+15*i),getHeight()*.5f-4,9,8,2);
+            g.fillRoundedRectangle(float(getWidth()-46+12*i),getHeight()*.5f-4,7,8,2);
         }
     }
 };

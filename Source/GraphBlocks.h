@@ -4,7 +4,7 @@
 namespace rift {
 // Keep the graph and the single-lane editor on the same parameter map.
 struct GraphBlocks {
-    static constexpr const char* shortNames[]={"Gate","Pitch","Octave","Phase","Fuzz","Drive","Amp","Cab","EQ","Chorus","Delay","Verb"};
+    static constexpr const char* shortNames[]={"Gate","Pitch","Octave","Phaser","Fuzz","Drive","Amp","Cab","EQ","Chorus","Delay","Reverb"};
     static constexpr const char* names[]={"Gate","Transpose","Octave","Phaser","Fuzz","Overdrive","Amplifier","Cabinet","Graphic EQ","Chorus","Delay","Reverb"};
     static constexpr int sliderIds[][11]={
         {gate,-1},{transpose,-1},{octaveMix,-1},{phaseSpeed,phaseMix,-1},
@@ -22,6 +22,32 @@ struct GraphBlocks {
     static int position(const Route& route,int id)noexcept{
         const auto& order=route.order;
         return int(std::find(order.begin(),order.end(),id)-order.begin());
+    }
+    // The full order, including disabled effects, belongs to the project.
+    // Present the audible order on the cable and the rest in the shelf.
+    struct Strip {
+        Route::Order ids{};
+        int count=0;
+        Strip(const ParallelState& s,bool active=true){
+            for(int id:s.route.order)if(s.active(id)==active)ids[count++]=id;
+        }
+        int index(int id)const{
+            for(int i=0;i<count;++i)if(ids[i]==id)return i;
+            return -1;
+        }
+    };
+    // Convert a visible insertion boundary into the final index in Route.
+    // Removed blocks keep their parameter values and relative order.
+    static int insertion(const ParallelState& s,int id,int gap){
+        const Strip row(s);
+        const int from=position(s.route,id);
+        if(!row.count)return from;
+        gap=std::clamp(gap,0,row.count);
+        const int current=row.index(id);
+        if(current>=0&&(gap==current||gap==current+1))return from;
+        const int before=gap<row.count?position(s.route,row.ids[gap]):
+                         position(s.route,row.ids[row.count-1])+1;
+        return before-int(from<before);
     }
     // Both lanes have one instance of each effect. A drop into the other
     // lane replaces its matching effect and moves it to the indicated slot.

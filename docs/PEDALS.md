@@ -1,8 +1,16 @@
 # Pedalboard
 
-Choose **PRE** or **POST** below the library, then click any of the 13 pedals to add it. The list reads from top to bottom. PRE receives the guitar before the main RIFT processing. POST receives the completed rig, including its cabinet and any built-in effects. The main rig keeps its own internal routing. The practice drums sit outside the pedalboard.
+Open **Pedals → Catalog** or **FX → Catalog**. The first opens on PRE and the second on POST. In Advanced use **Pre pedals** or **Post pedals** above the signal map.
 
-![Pedalboard editor](screens/next/pedals.png)
+![All 31 effects grouped by family](screens/ui/catalog.png)
+
+Nine **Path** models edit the built-in blocks directly. The other 22 are **Board** pedals. Open a model and read its guide to see which controls shape the attack, width or tone. Select a variant and adjust it before choosing **Add**. Choose **Replace** when changing an existing board slot. A board pedal starts processing audio only after insertion.
+
+![Stereo ping pong with separate width and mix controls](screens/ui/delay.png)
+
+PRE receives the guitar before the two paths. POST receives the mixed paths. The practice drums sit outside the pedalboard.
+
+![Pedalboard editor](screens/ui/board.png)
 
 A board holds **12 instances total**. Use **Duplicate** to copy a sound with independent controls. Drag a row above or below the main rig to change the order. The **Earlier**, **Later** and **Move to PRE/POST** buttons work too. Click a row to edit it, drag a knob vertically and double-click to reset that knob. Click a row LED or the metal footswitch to bypass one pedal. Closing the board leaves the effects running.
 
@@ -31,6 +39,15 @@ With the board focused, Space toggles the selected effect, Up and Down move it w
 | Canyon | A hall with eight long, damped feedback paths. Pre-delay separates pick attack from the first reflections. |
 | Alloy | A brighter plate with shorter paths, stronger diffusion and less pitch modulation than Canyon. |
 | Spool | Stereo tape echoes from 35 to 800 ms. Age adds saturation, darker repeats, wow and flutter. Time changes bend the repeats. |
+| Ping Pong | Alternates echoes across stereo. Start at 375 ms for a dotted eighth at 120 BPM. Use Width to bring the repeats toward the centre. |
+| Digital | Clean repeats with high cut. Keep the mix low for rhythm guitar. |
+| Ducking | Reduces the echoes under the dry notes. Raise Duck for space between phrases. |
+| Analog | Modulated single chorus with a darker tone control for clean arpeggios. |
+| Tri | Three modulated voices for a fuller, moving texture. |
+| Dimension | Stereo modulation. Check mono compatibility before committing to a wide setting. |
+| FET | Drive the input and set the attack for a quick response to pick transients. |
+| Opto | A smoother gain change. Increase Recovery to hold sustained notes together. |
+| VCA | Set the threshold and ratio for repeatable control over rhythm peaks. |
 
 The three drives oversample the nonlinear stage at 2× and include output Level and Blend controls. Each active POST chain has an output guard that starts at 0.94 linear amplitude. It protects sample peaks before drums. Inter-sample peaks and the final drum mix can still exceed that level.
 

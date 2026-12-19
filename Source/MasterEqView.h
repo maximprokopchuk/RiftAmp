@@ -1,5 +1,6 @@
 #pragma once
 #include "MasterEq.h"
+#include "UiLanguage.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <vector>
@@ -301,7 +302,7 @@ class MasterEqView final : public juce::Component, private juce::Timer {
         auto& b=state.bands[selected];auto& l=state.lanes[lane];
         cancelDrag();notice={};
         if(a==Close||a==Graphic){setVisible(false);if(a==Graphic&&showGraphic)showGraphic();return;}
-        if(a==Language){ru=!ru;captions();controls();return;}
+        if(a==Language){ru=!ru;if(languageChanged)languageChanged(ru);captions();controls();return;}
         if(a==Analyse||a==Freeze){
             if(a==Analyse){listen=!listen;hold=false;}else hold=!hold;
             capture();controls();return;
@@ -496,6 +497,7 @@ class MasterEqView final : public juce::Component, private juce::Timer {
     void timerCallback()override{refresh();}
 public:
     std::function<void()> changed,showGraphic;
+    std::function<void(bool)> languageChanged;
     explicit MasterEqView(MasterEq& processor):eq(processor){
         setComponentID("masterEq");setWantsKeyboardFocus(true);
         const char* ids[]={"Analyzer","Freeze","Reset","Power","Close","Equalizer","Multiband",
@@ -520,7 +522,7 @@ public:
         pull();
     }
     void open(){
-        multiband=false;pen=false;pull();resized();setVisible(true);toFront(true);capture();startTimerHz(24);
+        ru=uiRussian();captions();multiband=false;pen=false;pull();resized();setVisible(true);toFront(true);capture();startTimerHz(24);
         if(isShowing())grabKeyboardFocus();
     }
     void visibilityChanged()override{

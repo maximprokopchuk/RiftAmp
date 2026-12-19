@@ -2,25 +2,23 @@
 
 [Signal chain](RIG.md) · [Parallel amps](PARALLEL.md) · [На русском](GRAPH.ru.md)
 
-Open **Tools → Signal graph** to edit both paths in one window. Opening the graph leaves the sound alone. **Simple** previews the saved routes while playing A in its original order. Choose **Go Advanced** to edit them. Press the lit **Advanced** button to return to Simple.
+Click **Advanced**. The cable runs from **IN** to **OUT** and shows the active blocks. The effect bank below it holds the bypassed blocks of the selected path.
 
-![Crown 80 and Forge 51 in parallel with a 36 percent contribution from B](screens/rig/graph.png)
+![Crown 80 and Forge 51 in parallel](screens/rig/graph.png)
 
 ## Build a two-amp sound
 
-1. Lower your monitoring volume. In Advanced, select **Amp** on A, pick **Crown 80** and try the **Crunch** channel. Select Amp on B, then **Forge 51** and **Lead**. B can be edited while disconnected.
-2. Drag a cable from **IN** to any block on B, or click **Connect B**. Either action switches on Advanced and feeds the same signal to the start of both lanes. The cables show which paths reach the mixer. Click the minus sign at IN or the lit **Split A + B** button to disconnect B.
-3. Match levels with **Solo A** and **Solo B**. Click the active solo again to return to the mix. Each lane has its own **Input**, **Output** and **Pan**. The segmented meter under each amp name shows the lane peak before blending, pan and solo.
-4. Start with **36% B**. At the center of **Blend**, each lane contributes half of its signal. Try **Invert B** if the mix loses low end. Pan affects stereo outputs only.
-5. Select **EQ** in B and drag it in front of Amp. Listen for changes to how the amp breaks up. Click the block's power icon to compare with EQ bypassed. **Reset B order** restores positions without changing the controls.
+1. Lower your monitor level. Try Crown 80 and Crunch in A. Click **Full chain**, then **Connect B**.
+2. Select the amp in B and choose Forge 51 and Lead beneath the map. Open **Mixer**.
+3. Listen to Solo A and Solo B in turn. Match levels, then click the active solo again.
+4. Start with 36% B. At the centre of Blend both lanes contribute equally. Try **Invert B** if the mix loses low end. Pan affects stereo outputs only.
 
 ## Edit, copy and undo
 
-Click a block to reveal its controls. Drag a knob to adjust it or double-click to restore its default. Drag a block within its row to reorder. During a drag, the highlighted slot previews the destination. Release outside either row or press Esc to cancel.
+Drag a block along the cable to reorder it, across paths to copy it, or into the effect bank to bypass it. A copy replaces the matching block. It includes the native amp model and channel or the base cabinet type. External NAM and IR files stay in A. Esc cancels the gesture.
 
-Dragging across rows **copies** the source block's settings and bypass state. The matching block already in the destination row moves to the drop position. The original remains in place. Copying an amp includes the native head and channel. Copying a cabinet includes its factory model. Lane-level settings and the power stage stay in their original lanes.
+Click an active block in A for its full editor. Select a block in B to edit beneath the map. EQ on the cable affects nine fixed bands within one path. **Master EQ** affects both paths after mixing. **Undo** and **Redo** cover up to 48 map edits. Presets and outside changes to these settings reset the graph history.
 
-**Undo** and **Redo** cover the last 48 graph edits. A continuous drag counts as one edit. Loading a preset or receiving other changes to these settings from outside the graph clears the local history. Changes are applied immediately. **Done** closes the graph. The original chain editor and Parallel amps share these settings with the graph.
 
 | Shortcut with the graph focused | Action |
 |---|---|

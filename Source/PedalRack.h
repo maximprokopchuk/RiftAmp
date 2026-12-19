@@ -8,8 +8,10 @@ namespace rift {
 
 struct PedalDial { const char *label,*unit; float lo,hi,init,step=1; };
 struct Pedal {
+    // Patch IDs are persistent. Always append new pedals before types.
     enum Type { Moss, Amber, Razor, Gate, Compressor, Limiter, Whammy, Harmony,
-                Octave, Shimmer, Hall, Plate, Tape, types };
+                Octave, Shimmer, Hall, Plate, Tape, PingPong, Digital, Ducking,
+                Analog, Tri, Dimension, FET, Opto, VCA, types };
     using Dial=PedalDial;
     struct Model { const char *name,*family; unsigned colour; Dial controls[4]; };
     inline static constexpr Model models[]={
@@ -25,8 +27,18 @@ struct Pedal {
         {"Halo","Shimmer",0xd898ff,{{"Decay","s",.5f,12,5,.1f},{"Glow","%",0,100,45},{"Tone","%",0,100,62},{"Mix","%",0,100,28}}},
         {"Canyon","Hall reverb",0x76adff,{{"Decay","s",.5f,12,3,.1f},{"Pre-delay","ms",0,160,29},{"Tone","%",0,100,50},{"Mix","%",0,100,24}}},
         {"Alloy","Plate reverb",0x7de0ce,{{"Decay","s",.3f,8,2,.1f},{"Pre-delay","ms",0,160,12},{"Tone","%",0,100,70},{"Mix","%",0,100,22}}},
-        {"Spool","Tape delay",0xe6a16c,{{"Time","ms",35,800,375},{"Feedback","%",0,90,37},{"Age","%",0,100,45},{"Mix","%",0,100,30}}}
+        {"Spool","Tape delay",0xe6a16c,{{"Time","ms",35,800,375},{"Feedback","%",0,90,37},{"Age","%",0,100,45},{"Mix","%",0,100,30}}},
+        {"Ping Pong","Delay",0x4ccbd9,{{"Time","ms",20,1800,375},{"Feedback","%",0,92,32},{"Width","%",0,100,94},{"Mix","%",0,100,26}}},
+        {"Digital","Delay",0x73a3f6,{{"Time","ms",20,1800,375},{"Feedback","%",0,92,32},{"High cut","Hz",1000,20000,18000,50},{"Mix","%",0,100,26}}},
+        {"Ducking","Delay",0x8691ea,{{"Time","ms",20,1800,375},{"Feedback","%",0,92,32},{"Duck","%",0,100,65},{"Mix","%",0,100,26}}},
+        {"Analog","Chorus",0x7acfa5,{{"Rate","Hz",.05f,6,.45f,.01f},{"Depth","%",0,100,46},{"Tone","%",0,100,54},{"Mix","%",0,100,26}}},
+        {"Tri","Chorus",0x6dbacb,{{"Rate","Hz",.05f,6,.45f,.01f},{"Depth","%",0,100,46},{"Spread","%",0,100,75},{"Mix","%",0,100,26}}},
+        {"Dimension","Chorus",0x9d8de2,{{"Rate","Hz",.05f,6,.45f,.01f},{"Depth","%",0,100,46},{"Width","%",0,100,83},{"Mix","%",0,100,26}}},
+        {"FET","Compressor",0xea9876,{{"Input","dB",-12,24,5,.1f},{"Ratio",":1",1,20,4,.5f},{"Attack","ms",.1f,12,2,.1f},{"Release","ms",20,800,80}}},
+        {"Opto","Compressor",0xefc682,{{"Reduction","%",0,100,38},{"Recovery","ms",80,1600,430},{"Makeup","dB",0,18,3,.1f},{"Mix","%",0,100,90}}},
+        {"VCA","Compressor",0xc994bf,{{"Threshold","dB",-60,0,-18},{"Ratio",":1",1,20,3,.1f},{"Attack","ms",.5f,80,17,.5f},{"Release","ms",20,850,105}}}
     };
+    static_assert(std::size(models)==types);
     Type type=Moss;
     int id=0;
     bool enabled=true;
@@ -35,6 +47,20 @@ struct Pedal {
         Pedal p;p.type=t;
         for(int i=0;i<4;i++)p.value[i]=models[t].controls[i].init;
         return p;
+    }
+    // Suggested settings in the catalog. Insertion and old patches keep the
+    // existing factory defaults until the player explicitly applies a recipe.
+    static Pedal starter(Type t){
+        static constexpr std::array<float,4> presets[]={
+            {14,51,4,91},{38,53,1,77},{12,67,4,92},{-60,35,110,58},
+            {-25,3,14,3},{1,-1.5f,110,8},{12,100,25,100},{7,-5,35,33},
+            {55,9,47,85},{5.2f,36,59,23},{2.7f,32,49,21},{1.6f,15,62,18},
+            {330,29,38,23},{375,36,93,24},{250,25,15000,23},{425,40,70,30},
+            {.36f,42,46,29},{.49f,34,81,27},{.27f,16,85,18},
+            {4,4,3.5f,92},{46,380,3,82},{-20,3,17,110}
+        };
+        static_assert(std::size(presets)==types);
+        auto p=make(t);p.value=presets[t];return p;
     }
     const Model& model()const{return models[type];}
     void adjust(int i,float v){
@@ -107,8 +133,46 @@ struct Ring {
         return mix(raw[a],d<filled?raw[b]:0.f,delay-d);
     }
 };
+// Long delays reuse the stereo tape/reverb arena first. Only slots assigned
+// a 1.8 s delay need the additional frames, allocated before publication.
+// Both segments are interleaved full-rate float. The valid count makes a
+// reset constant time even if a different pedal previously owned this slot.
+struct EchoLine {
+    float *first=nullptr,*rest=nullptr;
+    int capacity=0,split=0,pos=0,filled=0;
+    int delay=0,target=0,fade=0,fadeLength=0;
+    static int frames(float rate){return int(std::ceil(rate*1.8f))+1;}
+    void bind(std::vector<float>& base,std::vector<float>& ext,float sr,float ms){
+        first=base.data();rest=ext.data();split=int(base.size()/2);capacity=frames(sr);
+        delay=target=int(std::round(ms*sr/1000.f));
+        fadeLength=int(.012f*sr);
+    }
+    float* frame(int i)const{return i<split?first+2*i:rest+2*(i-split);}
+    void push(float l,float r){
+        auto* p=frame(pos);p[0]=l;p[1]=r;
+        if(++pos==capacity)pos=0;
+        if(filled<capacity)++filled;
+    }
+    void tap(int samples,float& l,float& r)const{
+        if(samples>filled){l=r=0;return;}
+        auto* p=frame(pos<samples?pos+capacity-samples:pos-samples);l=p[0];r=p[1];
+    }
+    // Crossfade between stationary heads, avoiding a pitch dive on time edits.
+    void read(int samples,float& l,float& r){
+        if(!fade&&samples!=delay){target=samples;fade=fadeLength;}
+        tap(delay,l,r);
+        if(fade){
+            float a,b;tap(target,a,b);
+            const float m=1.f-float(--fade)/fadeLength;
+            l=mix(l,a,m);r=mix(r,b,m);
+            if(!fade)delay=target;
+        }
+    }
+};
 struct Cell {
     Ring lane[2],diffuse[4],tank[8];
+    EchoLine echo;
+    double phase=0;
     float laps[8]{},loss[8]{},tail[8]{};
     One dark[8],hp[2],lp[2],dc[2];
     HalfbandPair os[2];
@@ -120,7 +184,7 @@ struct Cell {
 };
 class Unit {
     float sr=48000,speed=0,dcCut=0;
-    std::vector<float> memory;
+    std::vector<float> memory,extension;
     Cell s;
     Pitch voice[2][2];
     int kind=-1,update=0;
@@ -135,7 +199,11 @@ class Unit {
         auto* ptr=memory.data();
         if(kind==Pedal::Tape){
             for(auto& line:s.lane)line.bind(ptr,int(sr*.81f)+4);
-        }else if(kind>=Pedal::Shimmer){
+        }else if(kind>=Pedal::PingPong&&kind<=Pedal::Ducking){
+            s.echo.bind(memory,extension,sr,p.value[0]);
+        }else if(kind>=Pedal::Analog&&kind<=Pedal::Dimension){
+            for(auto& line:s.lane)line.bind(ptr,int(sr*.04f)+4);
+        }else if(kind>=Pedal::Shimmer&&kind<=Pedal::Plate){
             for(auto& line:s.lane)line.bind(ptr,int(sr*.16f)+4);
             for(int i=0;i<4;i++)s.diffuse[i].bind(ptr,int(sr*(.0027f+i*.0017f))|1);
             constexpr float ms[]{.0297f,.0341f,.0397f,.0437f,.0481f,.0513f,.0587f,.0631f};
@@ -177,6 +245,22 @@ class Unit {
             s.ratio[0]=.5f;s.ratio[1]=2;s.cut=coeff(450+78*c);
         }else if(kind==Pedal::Tape){
             s.cut=coeff(11800-99*c);s.amount=b*.01f;
+        }else if(kind==Pedal::FET){
+            s.level=lin(a);s.threshold=lin(-18);s.amount=1/b-1;
+            s.attack=smooth(c);s.release=smooth(d);
+        }else if(kind==Pedal::Opto){
+            s.level=lin(c);s.threshold=lin(-29);s.amount=-.009f*a;
+            s.attack=smooth(16);s.release=smooth(b);s.cut=smooth(45);
+        }else if(kind==Pedal::VCA){
+            s.threshold=lin(2*a);s.amount=.5f*(1/b-1);
+            s.attack=smooth(c);s.release=smooth(d);
+        }else if(kind>=Pedal::Analog&&kind<=Pedal::Dimension){
+            s.amount=2*pi*a/sr;s.depth=b*.00001f*sr;s.level=c*.01f;
+            s.cut=coeff(1000+83*c);
+        }else if(kind>=Pedal::PingPong&&kind<=Pedal::Ducking){
+            s.hold=int(std::round(goal[0]*sr/1000.f));s.amount=b*.01f;
+            s.depth=c*.01f;s.cut=coeff(c);
+            s.attack=smooth(2);s.release=smooth(95);
         }else{
             for(int i=0;i<8;i++)s.loss[i]=lin(-60*s.laps[i]/(sr*a));
             s.cut=coeff(1100+125*c);
@@ -245,6 +329,76 @@ class Unit {
         s.lane[1].push(sat(grit*(r+s.amount*mix(b,a,.23f)))/grit);
         l=mix(l,a,s.blend);r=mix(r,b,s.blend);
     }
+    void echo(float& l,float& r,bool mono){
+        float a,b;s.echo.read(s.hold,a,b);
+        float sendL=l,sendR=r,wet=s.blend;
+        if(kind==Pedal::PingPong){
+            // Launch in the left channel. Width pans only the return, leaving
+            // the two alternating feedback paths intact even in mono.
+            sendL=.5f*(l+r)+b*s.amount;sendR=a*s.amount;
+            const float mid=(a+b)*(mono?1.f:.5f),side=.5f*(a-b)*s.depth;
+            a=mid+side;b=mid-side;
+        }else{
+            if(kind==Pedal::Digital){
+                a=s.lp[0].lp(a,s.cut);b=s.lp[1].lp(b,s.cut);
+            }else{
+                const float peak=std::max(std::abs(l),std::abs(r));
+                s.envelope=mix(s.envelope,peak,peak>s.envelope?s.attack:s.release);
+                wet*=1-s.depth*std::min(1.f,s.envelope*8.f);
+            }
+            sendL+=s.amount*a;sendR+=s.amount*b;
+        }
+        s.echo.push(std::clamp(sendL,-16.f,16.f),std::clamp(sendR,-16.f,16.f));
+        l=l*(1-s.blend)+wet*a;r=r*(1-s.blend)+wet*b;
+    }
+    void chorus(float& l,float& r){
+        const float u=float(std::sin(s.phase));
+        const float v=kind==Pedal::Tri?.8660254f*float(std::cos(s.phase)):0.f;
+        s.phase+=s.amount;if(s.phase>=2*pi)s.phase-=2*pi;
+        const float ms=.001f*sr;
+        auto voiceMix=[&](int ch,float x){
+            auto& line=s.lane[ch];
+            const float pan=(ch?-1.f:1.f)*s.level;
+            float y=0;
+            if(kind==Pedal::Analog){
+                const float tap=line.tap(14*ms+(ch?-1.f:1.f)*4.2f*s.depth*u);
+                y=s.lp[ch].lp(sat(.9f*tap)/.9f,s.cut);
+            }else if(kind==Pedal::Tri){
+                // Three independent read heads with 120-degree LFO spacing.
+                const float a=line.tap(11*ms+4*s.depth*u);
+                const float b=line.tap(16*ms+4*s.depth*(v-.5f*u));
+                const float c=line.tap(21*ms+4*s.depth*(-v-.5f*u));
+                y=((1+pan)*a+b+(1-pan)*c)/3;
+            }else{
+                const float a=line.tap(8*ms+s.depth*u);
+                const float b=line.tap(15*ms-s.depth*u);
+                y=.5f*((1+pan)*a+(1-pan)*b);
+            }
+            line.push(x);
+            return mix(x,y,s.blend);
+        };
+        l=voiceMix(0,l);r=voiceMix(1,r);
+    }
+    void compress(float& l,float& r){
+        // All detectors are stereo linked. FET tracks peaks with a driven
+        // input, Opto combines fast and slow recovery, VCA measures power.
+        const float peak=std::max(std::abs(l),std::abs(r));
+        const float input=kind==Pedal::VCA?.5f*(l*l+r*r):kind==Pedal::FET?peak*s.level:peak;
+        s.envelope=mix(s.envelope,input,input>s.envelope?s.attack:s.release);
+        float detector=s.envelope;
+        if(kind==Pedal::Opto){
+            s.floor=mix(s.floor,input,input>s.floor?s.attack:s.cut);
+            detector=mix(s.floor,s.envelope,.65f);
+        }
+        float g=detector<=s.threshold?1.f:std::pow(detector/s.threshold,s.amount);
+        if(kind==Pedal::FET){
+            g*=s.level;
+            l=sat(l*g*.8f)*1.25f;r=sat(r*g*.8f)*1.25f;
+        }else{
+            if(kind==Pedal::Opto)g=mix(1.f,g*s.level,s.blend);
+            l*=g;r*=g;
+        }
+    }
     void room(float& l,float& r){
         float send[2]{l,r};
         for(int j=0;j<2;++j){
@@ -281,7 +435,14 @@ public:
     void prepare(float rate){
         sr=rate;speed=smooth(6);dcCut=coeff(16);kind=-1;
         memory.resize(int(sr*1.64f)+32);
+        std::vector<float>().swap(extension);
         for(auto& pair:voice)for(auto& v:pair)v.prepare(sr);
+    }
+    // Control thread only, before publishing a board. Once allocated the
+    // extension never moves until the host stops and prepares the rack again.
+    void reserveFor(Pedal::Type type){
+        if(type>=Pedal::PingPong&&type<=Pedal::Ducking&&extension.empty())
+            extension.resize(2*(EchoLine::frames(sr)-int(memory.size()/2)));
     }
     void reset(){kind=-1;}
     void run(const Pedal& p,float* left,float* right,int n,float expression) noexcept{
@@ -319,8 +480,11 @@ public:
                     if(s.amount==1&&std::abs(s.ratio[0]-1)<.001f)s.ratio[0]=1;
                 }
                 l=pitch(0,l);r=right?pitch(1,r):l;
-            }else if(kind==Pedal::Tape)tape(l,r);
-            else room(l,r);
+            }else if(kind<=Pedal::Plate)room(l,r);
+            else if(kind==Pedal::Tape)tape(l,r);
+            else if(kind<=Pedal::Ducking)echo(l,r,!right);
+            else if(kind<=Pedal::Dimension)chorus(l,r);
+            else compress(l,r);
             if(right){left[i]=safe(l);right[i]=safe(r);}
             else left[i]=safe(.5f*(l+r));
         }
@@ -347,12 +511,20 @@ class PedalRack {
     bool prepared=false,active=false;
     float expression=1;
     std::array<pedals::Unit,Board::capacity> effects;
+    void reserveFor(const Board& board){
+        for(int i=0;i<board.count;++i){
+            const auto& p=board.slots[i];
+            effects[p.id].reserveFor(p.type);
+        }
+    }
+    // Legacy slots use tenths. Only the new chorus rates need hundredths.
+    static int scale(const Pedal& p,int j){return p.model().controls[j].step<.1f?100:10;}
     static Words encode(const Board& b){
         Words w{};w[0]=b.count;w[1]=b.split;
         for(int i=0,k=2;i<b.count;++i){
             const auto& p=b.slots[i];
             w[k++]=p.type;w[k++]=p.id;w[k++]=int(p.enabled);
-            for(float v:p.value)w[k++]=int(std::round(v*10));
+            for(int j=0;j<4;++j)w[k++]=int(std::round(p.value[j]*scale(p,j)));
         }
         return w;
     }
@@ -363,7 +535,7 @@ class PedalRack {
             if(w[k]<0||w[k]>=Pedal::types||(w[k+2]&~1))return false;
             auto& p=b.slots[i];
             p.type=Pedal::Type(w[k++]);p.id=w[k++];p.enabled=w[k++]!=0;
-            for(float& v:p.value)v=float(w[k++])/10;
+            for(int j=0;j<4;++j)p.value[j]=float(w[k++])/scale(p,j);
         }
         for(int k=2+7*b.count;k<int(w.size());++k)if(w[k])return false;
         return b.valid();
@@ -412,6 +584,7 @@ public:
         if(!b.valid())return false;
         const auto w=encode(b);
         std::lock_guard<std::mutex> lock(guard);
+        if(prepared)reserveFor(b);
         serial.fetch_add(1);saved=b;
         if(fresh)session.fetch_add(1);
         for(size_t i=0;i<w.size();++i)wire[i]=w[i];
@@ -436,8 +609,10 @@ public:
         set({});return false;
     }
     void prepare(double rate){
+        std::lock_guard<std::mutex> lock(guard);
         float sr=std::clamp(float(rate),8000.f,384000.f);
         for(auto& effect:effects)effect.prepare(sr);
+        reserveFor(saved);
         prepared=true;active=false;seen=-1;
     }
     // Audio thread only, call pre() and post() around the complete existing rig.

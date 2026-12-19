@@ -61,8 +61,7 @@ class Control final:public juce::Slider {
               signal,Justify::centredRight);
         const float y=.775f*h,a=h*.145f,bx=x-a;
         const float at=a+float(valueToProportionOfLength(getValue()))*(bx-a);
-        const auto p=juce::Line<float>({a,y},{bx,y});
-        g.setColour(edge);g.drawLine(p,h*.09f);
+        g.setColour(edge);g.drawLine(a,y,bx,y,h*.09f);
         g.setColour(signal);
         g.drawLine(bipolar?x*.5f:a,y,at,y,h*.09f);
         if(bipolar)g.drawLine(x*.5f,y-h*.09f,x*.5f,y+h*.09f,1.5f);
@@ -96,7 +95,7 @@ class Control final:public juce::Slider {
         const auto angle=value-pi*.5f;
         const auto marker=Point(std::cos(angle),std::sin(angle))*radius;
         g.drawLine(juce::Line<float>(p+marker*.23f,p+marker*.74f),pen);
-        const auto font=std::min({28.f,b.getWidth()*.153f,h*.157f});
+        const auto font=std::min({22.f,b.getWidth()*.147f,h*.197f});
         label(g,b.withHeight(h*.18f),getTitle(),font,ink);
         label(g,b.withTrimmedTop(h*.79f),getTextFromValue(getValue()),font,signal);
     }
@@ -125,76 +124,4 @@ public:
         else drawDial(g,b);
     }
 };
-inline void glyph(Graphics& g,Point p,int id,Colour ink){
-    Graphics::ScopedSaveState save(g);
-    g.addTransform(juce::AffineTransform::translation(p.x-16,p.y-12));
-    g.setColour(ink);
-    Path line;
-    auto seg=[&](float x,float y,float a,float b){line.startNewSubPath(x,y);line.lineTo(a,b);};
-    switch(id){
-        case 0:
-            for(int i=0;i<7;i++){
-                static constexpr float amplitude[]={3,6,2,9,12,6,3};
-                seg(1+5*i,12-amplitude[i],1+5*i,12+amplitude[i]);
-            }
-            break;
-        case 1:
-            seg(8,21,8,2);seg(2,8,8,2);line.lineTo(14,8);
-            seg(24,2,24,21);seg(18,15,24,21);line.lineTo(30,15);break;
-        case 2:
-            for(int k=0;k<2;k++){
-                line.startNewSubPath(1,6+12*k);
-                for(int i=1;i<=29;i++)line.lineTo(i+1,6+12*k-5*std::sin(i*(k?.21666f:.43332f)));
-            }
-            break;
-        case 3:
-            for(float y:{5.f,12.f,19.f}){
-                line.startNewSubPath(1,y);line.cubicTo(11,y-11,19,y+11,31,y);
-            }
-            break;
-        case 4:
-            line.startNewSubPath(1,16);
-            for(int i=0;i<3;i++){line.lineTo(i*9+8,3);line.lineTo(i*9+6,21);}
-            line.lineTo(31,8);break;
-        case 5:
-            seg(1,20,7,20);line.cubicTo(14,20,14,4,24,4);line.lineTo(31,4);
-            seg(1,11,8,11);seg(24,13,31,13);break;
-        case 6:
-            line.addRoundedRectangle(1,5,30,18,3);
-            line.addRoundedRectangle(10,1,12,4,1);
-            seg(1,14,31,14);
-            for(int i=0;i<4;i++)g.fillEllipse(4+i*7,17,3,3);
-            break;
-        case 7:
-            line.addRoundedRectangle(5,1,22,22,2);
-            for(int i=0;i<4;i++)line.addEllipse(8+(i%2)*9,4+(i/2)*9,7,7);
-            break;
-        case 8:
-            for(int i=0;i<4;i++){
-                float x=4+i*8,y=5+(i*7)%14;
-                seg(x,2,x,y-3);seg(x,y+3,x,22);seg(x-3,y,x+3,y);
-            }
-            break;
-        case 9:
-            for(int i=0;i<3;i++){
-                line.startNewSubPath(1,12);line.cubicTo(10,2-i*4,25,20+i*4,31,12);
-            }
-            break;
-        case 10:
-            for(int i=0;i<5;i++){
-                g.setColour(ink.withMultipliedAlpha(1-.15f*i));
-                g.fillRoundedRectangle(2+i*6,1+i*2,4,22-i*4,2);
-            }
-            break;
-        case 11:
-            g.fillEllipse(1,10,4,4);
-            for(int i=0;i<4;i++){
-                float x=7+i*6,r=4+2.35f*i;
-                line.startNewSubPath(x,12-r);
-                line.quadraticTo(x+r*.75f,12,x,12+r);
-            }
-            break;
-    }
-    g.setColour(ink);stroke(g,line,2);
-}
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 namespace rift {
 class LeadResponse final: public Component {
     Processor& proc;
@@ -52,7 +53,11 @@ public:
         for(auto& c:controls)c.setColour(Slider::trackColourId,accent);
         repaint();
     }
-    void open(){setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
+    void open(){
+        close.setButtonText(uiText("Done","Готово"));
+        reset.setButtonText(uiText("Reset","Сброс"));
+        lead.setButtonText(uiText("Use Lead","На Lead"));
+setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
     void refresh(){
         bool active=proc.read(channel)==2;
         lead.setVisible(!active);
@@ -86,12 +91,16 @@ public:
             g.setColour(col);g.setFont(FontOptions(float(h),bold?Font::bold:Font::plain));
             g.drawFittedText(s,x,y+top,width,27,Justification::centredLeft,1);
         };
-        line("LEAD RESPONSE",20,452,20,accent,true);
+        line(uiText("LEAD RESPONSE","ОТКЛИК КАНАЛА LEAD"),20,452,20,accent,true);
         const Colour muted(0xffc6b6a7);
-        line(lead.isVisible()?"Select Lead to hear these controls.":"Original response at 5 / 5 / 5 / 0. Double-click to reset.",49,452,15,muted);
+        line(lead.isVisible()?uiText("Select Lead to hear these controls.","Выбери канал Lead, чтобы услышать изменения."):uiText("Original response at 5 / 5 / 5 / 0. Double-click to reset.","Исходный отклик 5 / 5 / 5 / 0. Двойной щелчок для сброса."),49,452,15,muted);
         for(int i=0;i<rows;++i){
             line(spec[first+i].name,87+i*74,148,17,Colour(0xfff9ead4),true);
-            line(hints[i],117+i*74,452,15,muted);
+            constexpr const char* ru[]={"Срез низа перед перегрузом для плотного палм-мьюта.",
+                "Подъём тихих нот для тэппинга и легато без изменения гейта.",
+                "Подавление шороха струн. Ноль отключает обработку.",
+                "Усиление атаки и контроль баса между ударами."};
+            line(uiText(hints[i],ru[i]),117+i*74,452,15,muted);
         }
     }
 };

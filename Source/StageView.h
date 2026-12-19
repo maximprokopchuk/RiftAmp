@@ -1,4 +1,5 @@
 #pragma once
+#include "UiLanguage.h"
 #include "StageSet.h"
 namespace rift {
 // Editor / MIDI dispatch on the message thread. No callbacks from processBlock.
@@ -34,7 +35,7 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
             if(scene>=0){
                 const float h=b.getHeight();
                 StageView::text(g,{0,h*.05f,b.getWidth(),h*.63f},String(scene+1),h*.6f,fg,true,Justification::centred);
-                StageView::text(g,{7,h*.64f,b.getWidth()-14,h*.26f},enabled?getButtonText():"EMPTY",
+                StageView::text(g,{7,h*.64f,b.getWidth()-14,h*.26f},enabled?getButtonText():uiText("EMPTY","ПУСТО"),
                      h*.157f,fg,true,Justification::centred);
             }else StageView::text(g,b.reduced(4),getButtonText(),jmin(b.getWidth()*.16f,b.getHeight()*.41f),fg,true,Justification::centred);
         }
@@ -146,7 +147,7 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
         buttons();
     }
     void mode(bool value){
-        editing=value;edit.setButtonText(value?"Perform":"Edit set");edit.setTitle(edit.getButtonText());
+        editing=value;edit.setButtonText(value?uiText("Perform","Играть"):uiText("Edit set","Правка"));edit.setTitle(edit.getButtonText());
         for(auto* pad:{&earlier,&later,&remove,&undo,&reload,&current,&importTone,&update,&add})pad->setVisible(value);
         sound.setVisible(value);title.setVisible(value);
         for(auto* pad:{&scenes[0],&scenes[1],&scenes[2],&scenes[3],&prev,&next})pad->setVisible(!value);
@@ -261,6 +262,19 @@ public:
         style();mode(false);
     }
     void open(){
+        close.setButtonText(uiText("Done","Готово"));
+        prev.setButtonText(uiText("Previous","Назад"));
+        next.setButtonText(uiText("Next","Вперёд"));
+        earlier.setButtonText(uiText("Move up","Вверх"));
+        later.setButtonText(uiText("Move down","Вниз"));
+        remove.setButtonText(uiText("Remove","Удалить"));
+        undo.setButtonText(uiText("Undo","Отмена"));
+        reload.setButtonText(uiText("Reload","Вернуть"));
+        current.setButtonText(uiText("Use current","Текущий"));
+        importTone.setButtonText(uiText("Open .rift","Из .rift"));
+        update.setButtonText(uiText("Update song","Обновить"));
+        add.setButtonText(uiText("+ Add song","+ Песня"));
+
         setVisible(true);toFront(true);
         if(isShowing())grabKeyboardFocus();
         const bool ok=set.loaded()||set.load();
@@ -324,17 +338,17 @@ public:
             Path stripe;stripe.addRectangle(43.f+i*12,29.f,8.f,27.f);
             g.setColour(c.accent);g.fillPath(stripe,AffineTransform::shear(-.34f,0));
         }
-        text(g,{85,17,232,48},"STAGE",34,c.fg,true,Justification::centredLeft,.12f);
-        if(bypassed)text(g,{277,17,331,48},"AMP BYPASSED",21,Colour(0xffff8978),true,Justification::centred,.08f);
+        text(g,{85,17,232,48},uiText("STAGE","КОНЦЕРТ"),34,c.fg,true,Justification::centredLeft,.12f);
+        if(bypassed)text(g,{277,17,331,48},uiText("AMP BYPASSED","УСИЛИТЕЛЬ В ОБХОДЕ"),21,Colour(0xffff8978),true,Justification::centred,.08f);
         g.setColour(c.edge);g.drawLine(23,84,935,84);
         tile(g,{22,107,326,547},c.black,c.edge);
-        text(g,{41,112,212,37},"SET LIST",16,c.muted,true,Justification::centredLeft,.13f);
-        text(g,{222,112,102,37},String(set.size())+(set.size()==1?" SONG":" SONGS"),14,c.muted,true,Justification::centredRight,.06f);
-        if(!set.size())text(g,{50,330,264,42},"No songs yet",24,c.muted,true,Justification::centred);
+        text(g,{41,112,212,37},uiText("SET LIST","СЕТ-ЛИСТ"),16,c.muted,true,Justification::centredLeft,.13f);
+        text(g,{222,112,102,37},String(set.size())+(set.size()==1?uiText(" SONG"," ТРЕК"):uiText(" SONGS"," В СПИСКЕ")),14,c.muted,true,Justification::centredRight,.06f);
+        if(!set.size())text(g,{50,330,264,42},uiText("No songs yet","Пока нет песен"),24,c.muted,true,Justification::centred);
         if(editing){
             tile(g,{373,107,562,547},c.panel,c.edge);
-            text(g,{400,127,400,40},selected>=0?"EDIT SONG   /   "+number(selected+1):"NEW SONG",20,c.accent,true,Justification::centredLeft,.08f);
-            text(g,{400,254,410,32},"FACTORY OR SAVED TONE",16,c.muted,true,Justification::centredLeft,.09f);
+            text(g,{400,127,400,40},selected>=0?uiText("EDIT SONG   /   ","ПРАВКА   /   ")+number(selected+1):uiText("NEW SONG","НОВАЯ ПЕСНЯ"),20,c.accent,true,Justification::centredLeft,.08f);
+            text(g,{400,254,410,32},uiText("FACTORY OR SAVED TONE","ЗАВОДСКОЙ ИЛИ СВОЙ ПРЕСЕТ"),16,c.muted,true,Justification::centredLeft,.09f);
             g.setColour(c.edge);g.drawLine(400,507,908,507);
         }else{
             const int pos=active();
@@ -350,18 +364,18 @@ public:
                 }
                 g.setColour(c.accent.withAlpha(.06f));g.strokePath(wire,PathStrokeType(1.f));
             }
-            text(g,{397,123,338,38},match?"SONG   "+number(pos+1)+"   /   "+number(set.size()):"CURRENT TONE",
+            text(g,{397,123,338,38},match?uiText("SONG   ","ПЕСНЯ   ")+number(pos+1)+"   /   "+number(set.size()):uiText("CURRENT TONE","ТЕКУЩИЙ ЗВУК"),
                  18,c.accent,true,Justification::centredLeft,.1f);
-            if(drawnScene>=0)text(g,{735,123,174,38},"SCENE   "+String(drawnScene+1),18,c.accent,true,Justification::centredRight,.1f);
+            if(drawnScene>=0)text(g,{735,123,174,38},uiText("SCENE   ","СЦЕНА   ")+String(drawnScene+1),18,c.accent,true,Justification::centredRight,.1f);
             String name=match?set.songs()[size_t(pos)].title:drawnPatch;
             text(g,{395,158,514,83},name,62,c.fg,true,Justification::centredLeft,-.035f);
             auto head=nam?"NAM":headNames[jlimit(0,headCount-1,drawnHead)];
             text(g,{399,247,501,34},String(head)+"    /    "+channels[jlimit(0,2,drawnChannel)],24,c.accent);
-            text(g,{399,287,508,39},match?"Tone    /    "+drawnPatch:"Select a song to recall its sound.",19,c.muted,false);
-            text(g,{374,356,160,40},"SCENES",16,c.muted,true,Justification::centredLeft,.11f);
+            text(g,{399,287,508,39},match?uiText("Tone    /    ","Звук    /    ")+drawnPatch:uiText("Select a song to recall its sound.","Выбери песню для загрузки звука."),19,c.muted,false);
+            text(g,{374,356,160,40},uiText("SCENES","СЦЕНЫ"),16,c.muted,true,Justification::centredLeft,.11f);
             if(!hasBank)
-                text(g,{528,356,405,40},"Use a saved tone with scenes",17,c.muted,false,Justification::centredRight);
-            else text(g,{560,356,373,40},"KEYS    1    2    3    4",15,c.muted,true,Justification::centredRight,.06f);
+                text(g,{528,356,405,40},uiText("Use a saved tone with scenes","Выбери пресет со сценами"),17,c.muted,false,Justification::centredRight);
+            else text(g,{560,356,373,40},uiText("KEYS    1    2    3    4","КЛАВИШИ    1    2    3    4"),15,c.muted,true,Justification::centredRight,.06f);
         }
         g.setColour(c.edge);g.drawLine(23,679,935,679);
         auto info=notice;
