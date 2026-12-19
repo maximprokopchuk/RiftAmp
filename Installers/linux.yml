@@ -31,6 +31,10 @@ overrides:
       - libXext
       - alsa-lib
 contents:
+  - src: Assets/Icon/rift-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/rift.png
+    file_info:
+      mode: 0644
   - src: build-out/app/RIFT
     dst: /usr/bin/rift
     file_info:

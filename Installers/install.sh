@@ -18,10 +18,12 @@ if [ -e /usr/lib/vst3/RIFT.vst3 ]; then
 fi
 test -s "RIFT.vst3/$lib"
 test -s rift
+test -s rift-256.png
 if [ -e "$HOME/.local/bin/rift" ] || [ -e "$HOME/.local/share/applications/rift.desktop" ]; then
   echo 'RIFT already exists in your local applications.' >&2
   exit 1
 fi
+install -D -m 644 rift-256.png "$HOME/.local/share/icons/hicolor/256x256/apps/rift.png"
 install -D -m 755 rift "$HOME/.local/bin/rift"
 mkdir -p "$HOME/.local/share/applications"
 awk -v path="$HOME/.local/bin/rift" '/^Exec=/ {print "Exec=\"" path "\"";next} {print}' rift.desktop > "$HOME/.local/share/applications/rift.desktop"

@@ -208,8 +208,10 @@ int main(){
         stream.setPosition(0);stream.truncate();
         return juce::PNGImageFormat().writeImageToStream(im,stream);
     };
-    view.setTab(1);
+    CHECK(!p.modernLead->get());
     p.setCurrentProgram(0);
+    CHECK(p.modernLead->get());
+    view.setTab(1);
     response->open();CHECK(capture("response"));response->setVisible(false);
     cal->open();CHECK(press("primary"));
     // The dry channel reads -30 dBFS even while the drums play and the amp is bypassed.
@@ -481,7 +483,7 @@ int main(){
     CHECK(!restored.rig.setup().nam&&!restored.rig.setup().dual);
     p.setStateInformation(initial.getData(),int(initial.getSize()));
     rack->setVisible(false);
-    p.setCurrentProgram(8);response->open();
+    p.setCurrentProgram(8);view.setTab(1);response->open();
     auto responseMatches=[&](int program){
         auto v=rift::preset(program);
         for(int k=rift::power+1;k<rift::count;k++){

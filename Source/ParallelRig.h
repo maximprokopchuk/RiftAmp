@@ -165,6 +165,7 @@ public:
                 lastDelay=nextDelay;nextDelay=latency;delayFade=rampLength;
             }
         }
+        other.setModern(primary.modern());
         other.setQuality(quality);other.setLowTune(lowTune);
         float bL[chunk],bR[chunk];
         for(int pos=0;pos<frames;pos+=chunk){

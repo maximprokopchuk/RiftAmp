@@ -8,6 +8,7 @@ int main(){
     CHECK(languageFile().replaceWithText("en")&&!uiRussian());
     auto first=std::make_unique<Processor>(),second=std::make_unique<Processor>();
     auto& p=*first;auto& q=*second;
+    CHECK(p.modernLead->get()&&q.modernLead->get());
     p.prepareToPlay(48000,64);
     auto r=p.route();r.advanced=true;p.changeRoute(r);
     auto eq=p.masterEq.snapshot();eq.enabled=true;eq.bands[0].gain=-5;
@@ -28,6 +29,9 @@ int main(){
     CHECK(q.masterEq.snapshot().curves[2].points[0].db==-4);
     auto old=p.patch("Legacy",false);old.getDynamicObject()->removeProperty("masterEq");
     for(auto* par:p.powerStage.studio.values)old["values"].getDynamicObject()->removeProperty(par->getParameterID());
+    old["values"].getDynamicObject()->removeProperty("modernLead");
+    CHECK(q.recall(old)&&!q.modernLead->get());
+    CHECK(q.recall(data)&&q.modernLead->get());
     CHECK(q.recall(old)&&!q.masterEq.snapshot().enabled&&q.powerStage.snapshot().studio.iron==0);
     std::unique_ptr<AudioProcessorEditor> editor(p.createEditor());
     auto& view=*editor;
@@ -54,6 +58,9 @@ int main(){
     CHECK(click("Simple"));
     const bool originalLanguage=uiRussian();
     p.setCurrentProgram(0);
+    CHECK(click("section1")&&p.modernLead->get());
+    CHECK(click("Modern Lead")&&!p.modernLead->get());
+    CHECK(click("Modern Lead")&&p.modernLead->get());
     for(int width:{720,990,1536}){
         view.setSize(width,roundToInt(width*1192./1536.));
         for(int style=0;style<3;++style){

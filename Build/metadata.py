@@ -6,7 +6,7 @@ info=dict(CFBundleName='RIFT',CFBundleDisplayName='RIFT',CFBundlePackageType='BN
           CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.19.0',CFBundleVersion='0.19.0',
           LSMinimumSystemVersion='11.0',NSHighResolutionCapable=True,NSHumanReadableCopyright='RIFT Audio')
 if fmt=='app':
-    info.update(CFBundlePackageType='APPL',CFBundleIdentifier='audio.rift.RIFT.desktop',
+    info.update(CFBundlePackageType='APPL',CFBundleIconFile='RIFT.icns',CFBundleIdentifier='audio.rift.RIFT.desktop',
                 NSMicrophoneUsageDescription='RIFT uses your selected audio input for real-time guitar monitoring.',
                 NSPrincipalClass='NSApplication',LSApplicationCategoryType='public.app-category.music')
 if au:
