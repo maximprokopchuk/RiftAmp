@@ -5,6 +5,7 @@
 #include "TunerView.h"
 #include "Console.h"
 #include "RigView.h"
+#include "ToneDeck.h"
 #include "LibraryView.h"
 #include "SceneView.h"
 #include "PedalView.h"
@@ -31,13 +32,14 @@ class Panel final: public AudioProcessorEditor,private Timer {
     DiagnosticsView diagnostics{proc};
     GraphView graph{proc};
     RigView settings{proc};
+    ToneDeck toneDeck{proc};
     ParallelState strip;
     NavKey simple{"Simple",NavKey::Mode},advanced{"Advanced",NavKey::Mode},routing{"Full chain",NavKey::Link};
     NavKey compareButton{"A / B"},stageButton{"Stage"},language{"Language",NavKey::Link};
     NavKey skinButton{"theme",NavKey::Gear},bypass{"Power",NavKey::Power},calibrate{"cal"},tunerButton{"tune"};
     NavKey model{"Amp / NAM",NavKey::Link},responseButton{"Response"},powerButton{"Power amp"},iron{"Iron"};
     NavKey voice{"Modern Lead",NavKey::Switch};
-    NavKey nam{"NAM library"},ampSwitch{"Amp bypass",NavKey::Switch};
+    NavKey tones{"TONE3000",NavKey::Link},nam{"NAM library"},ampSwitch{"Amp bypass",NavKey::Switch};
     NavKey masterButton{"Open master EQ",NavKey::Link},catalog{"Catalog",NavKey::Link},board{"Board",NavKey::Link};
     NavKey drums{"Drums",NavKey::Link},scenes{"Scenes",NavKey::Link};
     NavKey section[5],block[12],pedal[7];
@@ -59,7 +61,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         if(id==Route::Cabinet){powerView.open(1);return;}
         if(id==Route::Equalizer){setTab(3);return;}
         setTab(pages[id]);
-        if(id==Route::Amplifier){if(proc.rig.setup().nam)settings.open(0);}
+        if(id==Route::Amplifier){if(proc.rig.setup().nam&&!toneDeck.hasTone())settings.open(0);}
         else pedalView.openEffect(id);
     }
     void compareTone(){
@@ -99,6 +101,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void updateRigBar(){
         if(russian!=uiRussian())translate();
         const auto r=proc.route();
+        toneDeck.refresh();
         bypass.setToggleState(on(power),dontSendNotification);
         const bool modern=proc.modernLead->get();
         voice.setToggleState(modern,dontSendNotification);
@@ -120,8 +123,11 @@ class Panel final: public AudioProcessorEditor,private Timer {
             const bool failed=proc.rig.status().error.isNotEmpty();
             modelIsNam=s.nam;
             model.liveHead=s.nam?nullptr:&strip.head;
-            model.setButtonText(NavKey::headCaption(s.nam&&s.files[2].online?String("TONE3000"):s.nam?(failed?uiText("Check NAM","Ошибка NAM"):String("NAM")):
+            model.setTooltip(toneDeck.hasTone()?toneDeck.getTitle():String());
+            model.setButtonText(NavKey::headCaption(toneDeck.hasTone()?"TONE3000  A"+String(s.files[2].tone.architecture):s.nam?(failed?uiText("Check NAM","Ошибка NAM"):String("NAM")):
                                 String(headNames[shownHead])));
+            tones.setButtonText(toneDeck.hasTone()?uiText("Browse packs","Все наборы"):String("TONE3000"));
+            tones.setTooltip(uiText("Browse the TONE3000 catalog","Открыть каталог TONE3000"));
             ampSwitch.setButtonText(proc.enabledBlock(6)?uiText("Amp on","Усил. вкл"):uiText("Amp off","Усил. выкл"));
             ampSwitch.setToggleState(proc.enabledBlock(6),dontSendNotification);
             for(int i=0;i<rift::count;i++)strip.values[i]=val(i);
@@ -140,7 +146,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void installRig(){
         auto add=[this](NavKey& b){keys.push_back(&b);addAndMakeVisible(b);};
         for(auto* b:{&simple,&advanced,&routing,&compareButton,&stageButton,&language,&skinButton,&bypass,&calibrate,&tunerButton,
-                     &model,&voice,&responseButton,&powerButton,&iron,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
+                     &model,&voice,&responseButton,&powerButton,&iron,&tones,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
         for(int i=0;i<5;i++){
             auto& key=section[i];key.face=NavKey::Section;key.index=sectionIds[i];key.lane=&strip;
             key.setComponentID("section"+String(i));key.onClick=[this,i]{selectSection(i);};add(key);
@@ -155,6 +161,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
             key.setComponentID("effect"+String(id));key.setButtonText(GraphBlocks::names[id]);
             key.onClick=[this,id]{editBlock(id);};add(key);
         }
+        addChildComponent(toneDeck);
+        toneDeck.browse=[this]{settings.openCatalog(true);};
+        tones.onClick=[this]{settings.openCatalog(false);};
+        settings.showAmp=[this]{graph.setVisible(false);setTab(1);};
         addChildComponent(pedalView);addChildComponent(powerView);
         addChildComponent(sceneView);addChildComponent(drumEditor);
         addChildComponent(stage);addChildComponent(eqView);
@@ -549,11 +559,18 @@ public:
         place(routing,right+6,104,1516-right-6,54,full);
         const bool amp=tab==1,effects=tab==0||tab==4;
         place(model,26,183,242,48,amp);
-        place(voice,278,183,155,48,amp);
-        place(responseButton,full?440:648,182,193,51,amp);
-        place(powerButton,full?643:851,182,202,51,amp);
-        place(iron,full?856:1064,182,113,51,amp);
-        place(nam,full?987:1195,182,239,51,amp);
+        const bool online=amp&&toneDeck.hasTone();
+        toneDeck.setVisible(online);
+        if(online){
+            const int bottom=style==1?914:style==2?939:982;
+            toneDeck.setBounds((Rect(0,244,1536,float(bottom-244))*scale()).toNearestInt());
+        }
+        place(voice,278,183,155,48,amp&&!online);
+        place(responseButton,444,182,183,51,amp&&!online);
+        place(powerButton,637,182,178,51,amp&&!online);
+        place(iron,825,182,100,51,amp&&!online);
+        place(tones,full?936:1062,183,full?162:196,48,amp);
+        place(nam,full?1105:1268,182,full?178:231,51,amp);
         place(ampSwitch,1297,183,214,48,amp&&full);
         place(masterButton,1035,180,472,53,tab==3);
         for(int i=0;i<7;i++)place(pedal[i],30+(i%4)*224,183,213,50,effects&&((i>=4)==(tab==4)));
@@ -599,6 +616,10 @@ public:
         g.setColour(tinted(0xff11100f));g.fillRoundedRectangle(16,100,329,64,10);
         g.setColour(tinted(0xff242221));g.fillRect(0,168,1536,76);
         g.setColour(tinted(0xff393631));for(int y:{93,167,243,1099})g.drawHorizontalLine(y,0,1536);
+        if(tab==1&&toneDeck.hasTone()){
+            g.setColour(textCol);g.setFont(FontOptions(25.f,Font::bold));
+            g.drawText(toneDeck.modelName(),294,182,617,50,Justification::centredLeft);
+        }
         if(tab==3)label(g,{22,180,486,53},uiText("GRAPHIC EQ    /    9 BANDS","ГРАФИЧЕСКИЙ EQ    /    9 ПОЛОС"),24,amber);
         strip.head=proc.ampModel->getIndex();
         if(tab==1)console.art.select(Head(strip.head),shownSkin);

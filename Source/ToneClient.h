@@ -8,19 +8,21 @@ struct Pack {
     int id=0;
     String title,creator,gear,format,license,details,image,avatar;
     Image cover,portrait;
+    int a1=-1,a2=-1,custom=-1;
 };
-struct Capture {String name,address,size;};
+struct Capture {String name,address,size,key;};
 enum Action {Login,Poll,List,Variants,Download,Logout,Pinned};
 struct Job {
     Action action=List;
     String text;
     int tab=0,page=1,toneId=0,architecture=1,index=0;
+    bool tryAlternate=false;
 };
 struct Result {
     Action action=List;
     String error,user,code,description,modelName;
-    int seconds=0,pages=1;
-    bool connected=false;
+    int seconds=0,pages=1,architecture=0;
+    bool connected=false,noModels=false;
     Image avatar;
     std::vector<Pack> packs;
     std::vector<Capture> models;
@@ -36,6 +38,9 @@ class Client {
     double expires=0,next=0;
     std::deque<double> requests;
     static String escape(const String& s){return URL::addEscapeChars(s,true,false);}
+    static String singleLine(String text,int limit){
+        return text.substring(0,limit).replaceCharacters("\r\n\t","   ").trim();
+    }
     void clear(){
         key.clear();device.clear();code.clear();token.clear();user.clear();
         userAvatar={};current.clear();next=expires=0;
@@ -79,7 +84,7 @@ class Client {
         if(!data.isObject())result.error="Invalid response from TONE3000.";
         return data;
     }
-    Image picture(String address){
+    Image picture(String address,int limit=80){
         if(!trustedResource(address)||Thread::currentThreadShouldExit())return {};
         auto r=fetch({address,{},{},1536*1024},true);
         if(r.code!=200||r.bytes.getSize()<32)return {};
@@ -100,7 +105,9 @@ class Client {
         }
         if(w<=0||h<=0||w>4096||h>4096||int64(w)*h>10000000)return {};
         auto img=ImageFileFormat::loadFrom(b,n);
-        return img.isValid()?img.rescaled(80,80):Image{};
+        if(!img.isValid()||jmax(w,h)<=limit)return img;
+        const double scale=double(limit)/jmax(w,h);
+        return img.rescaled(jmax(1,roundToInt(w*scale)),jmax(1,roundToInt(h*scale)));
     }
     void list(const Job& j,Result& r){
         const String page="page="+String(jlimit(1,10000,j.page))+"&page_size=4";
@@ -126,16 +133,41 @@ class Client {
         }
     }
     bool addPack(const var& item,Result& r){
-            Pack p;p.id=int(item["id"]);p.title=item["title"].toString().substring(0,160);
+            Pack p;p.id=int(item["id"]);p.title=singleLine(item["title"].toString(),160);
             if(p.id<=0||p.title.isEmpty())return false;
-            p.creator=item["user"]["username"].toString().substring(0,80);
-            p.gear=item["gear"].toString();p.format=item["format"].toString();
-            p.license=item["license"].toString().substring(0,64);
-            p.details=item["description"].toString().substring(0,480);
+            p.creator=singleLine(item["user"]["username"].toString(),80);
+            p.gear=singleLine(item["gear"].toString(),48);p.format=singleLine(item["format"].toString(),24);
+            p.license=singleLine(item["license"].toString(),64);
+            const auto description=item["description"].toString().trim();
+            p.details=description.length()>8192?description.substring(0,8192)+"...":description;
+            auto count=[&](const char* key){return item[key].isInt()?int(item[key]):-1;};
+            p.a1=count("a1_models_count");p.a2=count("a2_models_count");p.custom=count("custom_models_count");
             auto images=item["images"];if(images.size())p.image=images[0].toString();
             p.avatar=item["user"]["avatar_url"].toString();
-            p.cover=picture(p.image);p.portrait=picture(p.avatar);
+            p.cover=picture(p.image,384);p.portrait=picture(p.avatar);
             r.packs.push_back(std::move(p));return true;
+    }
+    // Only the list is fetched here. A download still needs an explicit selection.
+    void variants(int toneId,int architecture,Result& r){
+        r.architecture=architecture;
+        const auto data=api("models?tone_id="+String(toneId)+"&architecture="+String(architecture)+"&page=1&page_size=300",r);
+        if(r.error.isNotEmpty())return;
+        auto* items=data["data"].getArray();
+        if(!items){r.error="Invalid model list from TONE3000. Please retry.";return;}
+        for(const auto& item:*items){
+            const auto url=item["model_url"].toString();
+            if(int(item["tone_id"])!=toneId||!trustedResource(url))continue;
+            String name=singleLine(item["name"].toString(),160);
+            if(name.isEmpty())name="Model "+String(int(current.size())+1);
+            const auto id=item["id"].toString();
+            const auto identity=id.isNotEmpty()&&id.containsOnly("0123456789")?id:
+                "#"+String(int(current.size()))+" "+name;
+            current.push_back({name,url,singleLine(item["size"].toString(),32),identity});
+            r.models.push_back({name,{},current.back().size,identity});
+            if(current.size()==300)break;
+        }
+        if(!items->isEmpty()&&current.empty())
+            r.error="No usable download links in this list. Retry or choose another pack.";
     }
     void run(const Job& j,Result& r){
         if(j.action==Logout){clear();return;}
@@ -179,7 +211,7 @@ class Client {
             auto profile=api("user",r);
             if(r.error.isNotEmpty()){clear();return;}
             if(profile["data"].isObject())profile=profile["data"].clone();
-            user=profile["username"].toString().substring(0,64);
+            user=singleLine(profile["username"].toString(),64);
             userAvatar=picture(profile["avatar_url"].toString());
             list(j,r);return;
         }
@@ -197,17 +229,17 @@ class Client {
         }
         if(j.action==Variants){
             current.clear();
-            if(j.toneId<=0){r.error="Select a tone first.";return;}
-            auto data=api("models?tone_id="+String(j.toneId)+"&architecture="+String(j.architecture)+"&page=1&page_size=300",r);
-            if(r.error.isNotEmpty())return;
-            if(auto* array=data["data"].getArray())for(auto item:*array){
-                auto url=item["model_url"].toString();
-                if(int(item["tone_id"])!=j.toneId||!trustedResource(url))continue;
-                current.push_back({item["name"].toString().substring(0,160),url,item["size"].toString().substring(0,32)});
-                r.models.push_back({current.back().name,{},current.back().size});
-                if(current.size()==300)break;
+            if(j.toneId<=0||(j.architecture!=1&&j.architecture!=2)){r.error="Select a tone first.";return;}
+            variants(j.toneId,j.architecture,r);
+            // Trending and Latest can include packs that only offer the other
+            // architecture. Respect manual changes and never mask API errors.
+            if(j.tryAlternate&&r.error.isEmpty()&&current.empty())
+                variants(j.toneId,3-j.architecture,r);
+            if(r.error.isEmpty()&&current.empty()){
+                r.noModels=true;
+                r.error=j.tryAlternate?"No A1 or A2 models available for this pack.":
+                    "No models for A"+String(j.architecture)+". Try A"+String(3-j.architecture)+".";
             }
-            if(current.empty())r.error="No NAM models for this architecture. Try A1 or A2.";
             return;
         }
         if(!isPositiveAndBelow(j.index,int(current.size()))){r.error="Select a model first.";return;}

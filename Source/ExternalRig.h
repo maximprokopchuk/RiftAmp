@@ -7,12 +7,23 @@
 #include "CabinetData.h"
 
 namespace rift {
+// Only held in memory alongside the preview, including A/B slots. Never
+// serialised. In particular there are no credentials or signed URLs here.
+struct OnlineTone {
+    int pack=0,architecture=0;
+    juce::String key,title,model,creator,gear,license;
+    juce::Image cover;
+    bool includesCab()const{return gear.equalsIgnoreCase("amp-cab")||gear.equalsIgnoreCase("full-rig");}
+    juce::int64 reference()const{return (juce::int64(pack)<<2)|architecture;}
+};
+
 // Store the original data so an offline bounce or a different machine does
 // not need the user's plug-in directory, external paths or a network service.
 struct RigFile {
     juce::String name;
     juce::MemoryBlock bytes;
     bool online=false;
+    OnlineTone tone;
 };
 struct RigSetup {
     bool dual=false,nam=false,align=false,invert=false;
@@ -127,6 +138,11 @@ public:
     }
     void release()noexcept{reading.store(nullptr);}
     RigSetup setup()const{juce::ScopedLock guard(lock);return settings;}
+    OnlineTone currentTone()const{
+        juce::ScopedLock guard(lock);
+        return settings.nam&&settings.files[2].online&&active&&active->hasModel
+            ?settings.files[2].tone:OnlineTone{};
+    }
     RigInfo status()const{juce::ScopedLock guard(lock);return info;}
     void prepare(double rate){
         juce::ScopedLock guard(lock);

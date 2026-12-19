@@ -1,12 +1,7 @@
 #pragma once
 #include "ToneClient.h"
-extern "C" const unsigned char riftToneBegin[],riftToneEnd[],riftMarkBegin[],riftMarkEnd[];
+#include "ToneStatus.h"
 namespace rift {
-inline Image toneLogo(bool small=false){
-    auto* a=small?riftMarkBegin:riftToneBegin;
-    auto* b=small?riftMarkEnd:riftToneEnd;
-    return ImageFileFormat::loadFrom(a,size_t(b-a));
-}
 class ToneView final : public Component,private Timer,private Thread {
     Processor& proc;
     t3k::Client client;
@@ -20,25 +15,47 @@ class ToneView final : public Component,private Timer,private Thread {
     String code,notice,user;
     Colour accent{0xffffa448};
     std::vector<t3k::Pack> packs;
-    TextEditor key,query,filter;
-    StringArray variants;
-    void filterModels(){
+    TextEditor key,query,filter,description;
+    std::vector<t3k::Capture> variants;
+    OnlineTone current;
+    int listArchitecture=1,requested=1,revision=-1;
+    bool empty=false,bothEmpty=false,fromBookmark=false,direct=false;
+    String bypass;
+    bool cabinetOn=false;
+    int arch()const{return architecture.getSelectedId();}
+    int64 ref()const{return detail()?(int64(packs[size_t(selected)].id)<<2)|arch():0;}
+    bool matches(int i)const{
+        return detail()&&current.reference()==ref()&&isPositiveAndBelow(i,int(variants.size()))
+            &&current.key==variants[size_t(i)].key;
+    }
+    bool loaded()const{return matches(models.getSelectedId()-1);}
+    void filterModels(bool fresh=false){
         const auto text=filter.getText().trim();
+        int choice=fresh?0:models.getSelectedId();
         models.clear(dontSendNotification);
-        for(int i=0;i<variants.size();++i)if(variants[i].containsIgnoreCase(text))
-            models.addItem(variants[i],i+1);
-        if(models.getNumItems())models.setSelectedItemIndex(0,dontSendNotification);
-        else models.setTextWhenNothingSelected("No matching models");
+        for(int i=0;i<int(variants.size());++i){
+            auto& m=variants[size_t(i)];
+            const auto label=m.size.isEmpty()?m.name:m.name+"   /   "+m.size;
+            if(text.isNotEmpty()&&!label.containsIgnoreCase(text))continue;
+            models.addItem(label,i+1);
+            if(fresh&&matches(i))choice=i+1;
+        }
+        if(models.getNumItems()){
+            const auto n=models.indexOfItemId(choice);
+            models.setSelectedItemIndex(jmax(0,n),dontSendNotification);
+        }
+        notice.clear();
         resized();repaint();
     }
     TextButton close{"Done"},login{"Connect"},activate{"Open activation page"},site{"Browse TONE3000"},
                logout{"Sign out"},search{"Search"},back{"Back"},prev{"Previous"},next{"Next"},load{"Load model"},settings{"Get client ID"};
     TextButton pin{"Pin pack"},recall{"Pinned pack"};
+    TextButton recover{"Recover"},play{"Go to Amp"};
     ComboBox category,architecture,models;
     static void artwork(Graphics& g,Rectangle<int> r,const Image& img,String label,bool portrait){
         g.setColour(portrait?Colour(0xff51473f):Colour(0xff161412));
         g.fillRoundedRectangle(r.toFloat(),5.f);
-        if(img.isValid()){g.drawImageWithin(img,r.getX(),r.getY(),r.getWidth(),r.getHeight(),RectanglePlacement::centred);return;}
+        if(img.isValid()){g.setOpacity(1.f);g.drawImageWithin(img,r.getX(),r.getY(),r.getWidth(),r.getHeight(),RectanglePlacement::centred);return;}
         g.setColour(Colour(0xffe6ae7d));
         if(portrait){
             g.setFont(FontOptions(.78f*r.getHeight(),Font::bold));
@@ -66,7 +83,10 @@ class ToneView final : public Component,private Timer,private Thread {
             g.setColour(Colour(0xffc7bcb3));g.setFont(FontOptions(15.f));
             g.drawText("@"+pack.creator,92,32,287,23,Justification::centredLeft);
             g.drawText(pack.gear+"   /   "+pack.format.toUpperCase()+"   >",447,6,191,26,Justification::centredRight);
-            g.drawText(pack.license,411,32,227,23,Justification::centredRight);
+            String availability;
+            if(pack.a1==0&&pack.a2>0)availability="A2   /   ";
+            else if(pack.a2==0&&pack.a1>0)availability="A1   /   ";
+            g.drawText(availability+pack.license,411,32,227,23,Justification::centredRight);
         }
     };
     Row rows[4];
@@ -76,40 +96,66 @@ class ToneView final : public Component,private Timer,private Thread {
         result=client.perform(job);
         ready.store(true,std::memory_order_release);
     }
-    void request(t3k::Action type){
+    void request(t3k::Action type,bool autoSelect=false,int64 packRef=0){
         if(busy)return;
         job={type,type==t3k::Login?key.getText():query.getText().trim(),category.getSelectedItemIndex(),
-             page,detail()?packs[size_t(selected)].id:0,architecture.getSelectedId(),models.getSelectedId()-1};
+             page,detail()?packs[size_t(selected)].id:0,arch(),models.getSelectedId()-1,autoSelect};
         if(type==t3k::Pinned){
-            const auto ref=proc.toneBookmark.load();
+            const auto ref=packRef?packRef:proc.toneBookmark.load();
             job.toneId=int(ref>>2);job.architecture=int(ref&3);
-            architecture.setSelectedId(job.architecture,dontSendNotification);
+            requested=job.architecture;
         }
         if(type==t3k::Login)key.clear();
         if(type==t3k::List){selected=-1;packs.clear();}
-        if(type==t3k::Variants){variants.clear();filter.setText({},false);models.clear(dontSendNotification);}
-        notice=type==t3k::Poll?"Waiting for confirmation...":type==t3k::Download?"Preparing model...":"Connecting to TONE3000...";
+        if(type==t3k::Variants){
+            empty=false;variants.clear();filter.setText({},false);models.clear(dontSendNotification);
+        }
+        notice=type==t3k::Poll?uiText("Waiting for confirmation...","Ожидание подтверждения..."):
+               type==t3k::Download?uiText("Loading the selected model...","Загрузка выбранной модели..."):
+               type==t3k::Variants?uiText("Checking available models...","Проверка доступных моделей..."):
+               uiText("Connecting to TONE3000...","Подключение к TONE3000...");
         ready=false;busy=true;pollTime=0;
         if(!startThread()){job={};busy=false;notice="Could not start the network worker.";}
         resized();repaint();
     }
     void refreshList(){page=1;request(t3k::List);}
+    void openPack(int i,bool bookmarked=false){
+        selected=i;fromBookmark=bookmarked;listArchitecture=arch();
+        if(!bookmarked)requested=listArchitecture;
+        auto& p=packs[size_t(i)];
+        const int count=requested==1?p.a1:p.a2,other=requested==1?p.a2:p.a1;
+        const int choice=count==0&&other>0?3-requested:requested;
+        architecture.setSelectedId(choice,dontSendNotification);
+        description.setText(p.details.isEmpty()?uiText("No description from the creator.","Автор не добавил описание."):p.details,false);
+        description.setCaretPosition(0);
+        description.scrollEditorToPositionCaret(10,12);
+        request(t3k::Variants,true);
+    }
+    void updateTone(){
+        const auto stamp=proc.rig.revision.load();
+        const auto off=toneBypass(proc);
+        const auto cab=proc.enabledBlock(Route::Cabinet);
+        if(stamp==revision&&off==bypass&&cabinetOn==cab)return;
+        if(stamp!=revision)current=proc.rig.currentTone();
+        revision=stamp;bypass=off;cabinetOn=cab;
+        resized();repaint();
+    }
     void clearPreview(){
         auto s=proc.rig.setup();
         if(s.files[2].online){
             s.files[2]={};s.nam=false;proc.configureRig(s);
         }
     }
-    void finish(t3k::Result r){
+    void finish(t3k::Result r,bool automatic){
         busy=false;connected=r.connected;code=r.code;user=r.user;avatar=r.avatar;
         notice=r.error;
         if(cancelPending){
             cancelPending=false;
             if(r.action==t3k::Login||r.action==t3k::Poll){request(t3k::Logout);return;}
-            if(r.action==t3k::Download){notice="Preview cancelled.";return;}
+            if(r.action==t3k::Download&&connected){notice=uiText("Load cancelled.","Загрузка отменена.");resized();repaint();return;}
         }
         if(!connected){
-            variants.clear();if(onSignOut)onSignOut();
+            variants.clear();description.setText({},false);if(onSignOut)onSignOut();
             packs.clear();selected=-1;models.clear(dontSendNotification);
             for(auto& row:rows)row.pack={};
             if(code.isNotEmpty()){
@@ -122,31 +168,45 @@ class ToneView final : public Component,private Timer,private Thread {
             }
         }else if(r.error.isEmpty()){
             if(r.action==t3k::Pinned&&r.packs.size()==1){
-                packs=std::move(r.packs);selected=0;page=pages=1;
-                request(t3k::Variants);return;
+                packs=std::move(r.packs);openPack(0,true);return;
             }
             if(r.action==t3k::Poll||r.action==t3k::List){
                 packs=std::move(r.packs);selected=-1;pages=r.pages;
                 if(packs.empty())notice="No results. Try a different query, category or NAM architecture.";
-                else notice="Select a tone to view its models. Downloads start only when you choose Load model.";
+                else if(!current.pack)notice=uiText("Select a pack to view its models. Choose Load model to download.",
+                                                     "Открой набор, выбери модель и нажми «Загрузить».");
             }else if(r.action==t3k::Variants){
-                for(auto& model:r.models)variants.add(model.name+"   /   "+model.size);
-                filterModels();
-                notice="Lower the monitor volume before loading. Models vary in level.";
+                architecture.setSelectedId(r.architecture,dontSendNotification);
+                variants=std::move(r.models);
+                filterModels(true);
             }else if(r.action==t3k::Download&&detail()){
                 auto& pack=packs[size_t(selected)];
+                auto& capture=variants[size_t(models.getSelectedId()-1)];
                 auto s=proc.rig.setup();
-                s.nam=true;s.files[2]={r.modelName+"  /  @"+pack.creator+"  /  "+pack.license,std::move(r.file),true};
-                if(proc.configureRig(s)){
-                    notice=proc.enabledBlock(Route::Amplifier)?"Active for this session. Open the pack again after reloading the project.":"Model loaded. Enable the Amp block to hear it.";
-                }else notice=proc.rig.status().error;
+                s.nam=true;
+                s.files[2]={r.modelName+"  /  @"+pack.creator+"  /  A"+String(arch()),std::move(r.file),true,
+                            {pack.id,arch(),capture.key,pack.title,r.modelName,pack.creator,pack.gear,pack.license,pack.cover}};
+                if(!proc.configureRig(s))notice=proc.rig.status().error;
+                updateTone();
             }
+        }else if(r.action==t3k::Variants&&r.noModels){
+            empty=true;bothEmpty=automatic;
+            if(automatic&&detail()&&packs[size_t(selected)].custom>0)
+                notice=uiText("This pack uses a custom architecture. Choose an A1 or A2 pack.",
+                              "В этом наборе своя архитектура. Выбери набор A1 или A2.");
+            else if(automatic)notice=uiText("No A1 or A2 models in this pack. Choose another pack.",
+                                             "В наборе нет моделей A1 и A2. Выбери другой набор.");
+            else notice=uiText("This pack has no models for A","В наборе нет моделей для A")+String(arch())+".";
         }
         resized();repaint();
     }
     void timerCallback()override{
+        if(isShowing()&&connected)updateTone();
         if(busy&&ready.load(std::memory_order_acquire)&&!isThreadRunning()){
-            job={};finish(std::move(result));result={};ready=false;
+            // finish() can immediately start the next request (pinned packs).
+            auto completed=std::move(result);const auto automatic=job.tryAlternate;
+            job={};result={};ready=false;
+            finish(std::move(completed),automatic);
         }else if(!busy&&pollTime>0&&Time::getMillisecondCounterHiRes()>=pollTime)request(t3k::Poll);
     }
     void hide(){
@@ -155,32 +215,49 @@ class ToneView final : public Component,private Timer,private Thread {
         if(!connected&&!busy&&code.isNotEmpty())request(t3k::Logout);
     }
 public:
-    std::function<void()> onSignOut;
+    std::function<void()> onSignOut,onReturnToAmp;
     explicit ToneView(Processor& p,t3k::Client api=t3k::Client{}):Thread("RIFT catalog"),proc(p),client(std::move(api)){
         setComponentID("toneView");setWantsKeyboardFocus(true);
-        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall}){
+        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall,&recover,&play}){
             b->setComponentID(b->getButtonText());addAndMakeVisible(b);
         }
-        close.onClick=[this]{hide();};
+        close.onClick=[this]{hide();if((direct||current.pack)&&onReturnToAmp)onReturnToAmp();};
+        play.onClick=close.onClick;
         site.onClick=[] {URL("https://www.tone3000.com/").launchInDefaultBrowser();};
         settings.onClick=[] {URL("https://www.tone3000.com/settings").launchInDefaultBrowser();};
         login.onClick=[this]{if(!busy)request(t3k::Login);};
         activate.onClick=[] {URL("https://www.tone3000.com/activate").launchInDefaultBrowser();};
         logout.onClick=[this]{request(t3k::Logout);};
         search.onClick=[this]{category.setSelectedId(1,dontSendNotification);refreshList();};
-        back.onClick=[this]{selected=-1;notice.clear();refreshList();};
+        back.onClick=[this]{
+            if(busy)return;
+            selected=-1;notice.clear();architecture.setSelectedId(listArchitecture,dontSendNotification);
+            if(fromBookmark)request(t3k::List);
+            else{resized();repaint();}
+        };
         prev.onClick=[this]{--page;request(t3k::List);};
         next.onClick=[this]{++page;request(t3k::List);};
         pin.onClick=[this]{
             if(!detail()||busy)return;
-            auto ref=(int64(packs[size_t(selected)].id)<<2)|architecture.getSelectedId();
-            proc.toneBookmark=proc.toneBookmark.load()==ref?0:ref;
-            proc.dirty();
-            notice=proc.toneBookmark.load()?"Pack ID pinned to this project. Reconnect and choose Pinned pack to browse it again.":"Project bookmark removed.";
-            resized();repaint();
+            proc.toneBookmark=proc.toneBookmark.load()==ref()?0:ref();
+            proc.dirty();resized();repaint();
         };
-        recall.onClick=[this]{request(t3k::Pinned);};
-        load.onClick=[this]{request(t3k::Download);};
+        recall.onClick=[this]{if(proc.toneBookmark.load())request(t3k::Pinned);};
+        load.onClick=[this]{if(detail()&&models.getSelectedId()&&!loaded())request(t3k::Download);};
+        recover.onClick=[this]{
+            if(busy||!detail())return;
+            if(!variants.empty()){filter.setText({},false);filterModels(true);return;}
+            if(empty&&bothEmpty){back.onClick();return;}
+            if(empty)architecture.setSelectedId(3-arch(),dontSendNotification);
+            requested=arch();request(t3k::Variants);
+        };
+        addAndMakeVisible(description);description.setComponentID("packDescription");
+        description.setMultiLine(true,true);description.setReadOnly(true);description.setCaretVisible(false);
+        description.setScrollbarsShown(true);description.setIndents(10,6);
+        description.setFont(FontOptions(15.f));
+        description.setColour(TextEditor::backgroundColourId,Colour(0xff242321));
+        description.setColour(TextEditor::outlineColourId,Colour(0xff403c38));
+        description.setColour(TextEditor::textColourId,Colour(0xffdfd7cf));
         for(auto* field:{&key,&query,&filter}){
             addAndMakeVisible(field);field->setJustification(Justification::centredLeft);field->setInputRestrictions(field==&key?256:120);
             field->setColour(TextEditor::backgroundColourId,Colour(0xff121211));
@@ -200,32 +277,66 @@ public:
         }
         category.addItemList({"Search","Favorites","Downloaded","Created","Trending","Latest"},1);
         category.setSelectedId(5,dontSendNotification);
+        models.setComponentID("modelChoices");architecture.setComponentID("architecture");
+        models.onChange=[this]{if(!busy){notice.clear();resized();repaint();}};
         architecture.addItemList({"A1","A2"},1);architecture.setSelectedId(1,dontSendNotification);
         category.onChange=[this]{if(connected)refreshList();};
-        architecture.onChange=[this]{if(connected){if(detail())request(t3k::Variants);else refreshList();}};
+        architecture.onChange=[this]{if(connected){if(detail()){requested=arch();request(t3k::Variants);}else refreshList();}};
         for(int i=0;i<4;i++){
             addAndMakeVisible(rows[i]);
             rows[i].setComponentID("pack"+String(i));
             rows[i].onClick=[this,i]{
                 if(!isPositiveAndBelow(i,int(packs.size())))return;
                 if(packs[size_t(i)].format!="nam"){notice="This browser supports NAM packs. Choose a NAM tone.";repaint();return;}
-                selected=i;request(t3k::Variants);
+                openPack(i);
             };
         }
         startTimer(100);
     }
     ~ToneView()override{stopTimer();signalThreadShouldExit();waitForThreadToExit(-1);}
-    void open(Colour colour){
-        accent=colour;
-        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall}){
+    void open(Colour colour,bool focusLoaded=false,bool fromAmp=false){
+        direct=fromAmp;accent=colour;
+        updateTone();
+        close.setButtonText(uiText("Done","Готово"));
+        site.setButtonText(uiText("Browse TONE3000","Сайт TONE3000"));
+        search.setButtonText(uiText("Search","Найти"));
+        prev.setButtonText(uiText("Previous","Назад"));
+        next.setButtonText(uiText("Next","Далее"));
+        query.setTextToShowWhenEmpty(uiText("Search amps, makers or pedals","Найти усилитель, автора или педаль"),Colours::lightgrey);
+        const auto cat=category.getSelectedId();
+        category.clear(dontSendNotification);
+        category.addItemList({uiText("Search","Поиск"),uiText("Favorites","Избранное"),uiText("Downloaded","Загруженные"),
+                              uiText("Created","Мои наборы"),uiText("Trending","Популярное"),uiText("Latest","Новинки")},1);
+        category.setSelectedId(cat,dontSendNotification);
+        back.setButtonText(uiText("Back","Назад"));
+        play.setButtonText(uiText("Go to Amp","К усилителю"));
+        filter.setTextToShowWhenEmpty(uiText("Filter models by name","Поиск по названию модели"),Colours::lightgrey);
+        architecture.setTooltip(uiText("NAM architecture. A pack may offer just one version.",
+                                       "Архитектура NAM. В наборе может быть только одна версия."));
+        pin.setTooltip(uiText("Save the pack and its A1/A2 version in this project. The sound is temporary.",
+                              "Запоминает набор и версию A1/A2 в проекте. Звук действует до закрытия проекта."));
+        for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall,&recover,&play}){
             bool hot=b==&login||b==&activate||b==&load||b==&search;
             b->setColour(TextButton::buttonColourId,hot?accent:Colour(0xff322f2c));
             b->setColour(TextButton::textColourOffId,hot?Colours::black:Colours::white);
         }
+        play.setColour(TextButton::buttonColourId,Colour(0xff82e2b0));
+        play.setColour(TextButton::textColourOffId,Colours::black);
         setVisible(true);toFront(false);resized();repaint();
+        if(direct&&!focusLoaded&&connected&&!busy&&detail())back.onClick();
+        if(focusLoaded&&connected&&!busy&&current.pack){
+            if(detail()&&ref()==current.reference()&&!variants.empty()){
+                filter.setText({},false);filterModels(true);
+            }else{
+                if(detail()){
+                    selected=-1;architecture.setSelectedId(listArchitecture,dontSendNotification);
+                }
+                request(t3k::Pinned,false,current.reference());
+            }
+        }
         if(isShowing())grabKeyboardFocus();
     }
-    bool keyPressed(const KeyPress& k)override{if(k!=KeyPress::escapeKey)return false;hide();return true;}
+    bool keyPressed(const KeyPress& k)override{if(k!=KeyPress::escapeKey)return false;close.onClick();return true;}
     void resized()override{
         auto b=card();
         auto put=[&](Component& c,bool visible,int x,int y,int w,int h=35,bool enabled=true){
@@ -236,25 +347,47 @@ public:
         put(close,true,598,16,79);put(site,true,428,16,160);
         put(key,start,58,277,385,40);put(login,start,452,277,181,40);
         put(settings,start,58,338,158);put(activate,pending,223,314,254,42);
-        logout.setButtonText(pending?"Cancel":"Sign out");put(logout,connected||pending,328,16,92);
-        put(category,list,24,76,156);put(query,list,189,76,314);put(search,list,511,76,91);
-        put(architecture,connected,610,76,67);
+        logout.setButtonText(pending?uiText("Cancel","Отмена"):uiText("Sign out","Выйти"));put(logout,connected||pending,328,16,92);
+        // Only the search endpoint accepts an architecture filter.
+        const bool searching=category.getSelectedId()==1;
+        put(category,list,24,76,156);put(query,list,189,76,searching?314:388);
+        put(search,list,searching?511:585,76,91);
+        if(detail())put(architecture,true,24,337,76);
+        else put(architecture,list&&searching,610,76,67);
         for(int i=0;i<4;i++){
             bool on=list&&i<int(packs.size());
             if(on){rows[i].pack=packs[size_t(i)];rows[i].setTitle(rows[i].pack.title);}
             put(rows[i],on,24,125+68*i,652,62);
         }
         put(prev,list,24,406,108,33,page>1);put(next,list,570,406,106,33,page<pages);
-        put(back,detail(),24,76,94);put(filter,detail(),128,76,312);
-        const auto ref=proc.toneBookmark.load();
-        pin.setButtonText(detail()&&(ref>>2)==packs[size_t(selected)].id&&(ref&3)==architecture.getSelectedId()?"Unpin pack":"Pin pack");
-        put(pin,detail(),452,76,145);
-        put(recall,list&&ref>0,143,405,126);
-        put(models,detail(),24,340,468,40);put(load,detail(),504,340,172,40,models.getSelectedId()!=0);
+        put(back,detail(),24,76,90);
+        const auto bookmark=proc.toneBookmark.load();
+        const bool pinned=detail()&&bookmark==ref();
+        pin.setButtonText((pinned?uiText("Unpin A","Открепить A"):uiText("Pin A","Закрепить A"))+String(arch()));
+        put(pin,detail(),530,76,146,35,pinned||!variants.empty());
+        recall.setButtonText(uiText("Pinned pack","Закладка")+String("  A")+String(int(bookmark&3)));
+        put(recall,list&&bookmark>0,143,405,138);
+        put(description,detail(),24,223,652,101);
+        put(filter,detail(),111,337,350,35,!variants.empty());
+        const bool chosen=models.getSelectedId()!=0;
+        const bool active=loaded();
+        models.setTextWhenNothingSelected(busy?uiText("Checking models...","Проверяем модели..."):
+            !variants.empty()?uiText("Nothing matches this filter","Нет совпадений"):
+            empty?uiText("No models available","Нет доступных моделей"):uiText("Could not fetch models","Не удалось получить список"));
+        put(models,detail(),24,383,468,40,chosen);
+        load.setButtonText(busy&&chosen?uiText("Loading...","Загружаем..."):uiText("Load model","Загрузить"));
+        put(load,detail()&&!active&&(chosen||busy),504,383,172,40,chosen&&!active);
+        put(play,detail()&&active,504,383,172,40);
+        recover.setButtonText(!variants.empty()?uiText("Clear filter","Сбросить фильтр"):
+             empty?(bothEmpty?uiText("Other packs","Другие наборы"):uiText("Show A","Открыть A")+String(3-arch())):
+             uiText("Retry","Повторить"));
+        put(recover,detail()&&!busy&&!chosen,504,383,172,40);
     }
     void paint(Graphics& g)override{
         const auto b=card();
         auto title=[&](String text,int x,int y,int w,int h,float font,bool hot=false,int lines=1){
+            Graphics::ScopedSaveState save(g);
+            if(!g.reduceClipRegion(Rectangle<int>(b.getX()+x,b.getY()+y,w,h)))return;
             g.setColour(hot?accent:Colour(0xfff0e9df));
             g.setFont(FontOptions(font,hot?Font::bold:Font::plain));
             g.drawFittedText(text,b.getX()+x,b.getY()+y,w,h,Justification::centredLeft,lines,.8f);
@@ -280,16 +413,51 @@ public:
         }else{
             artwork(g,{b.getX()+195,b.getY()+22,25,25},avatar,user,true);title("@"+user,224,18,98,33,14);
             if(!detail()){
-                title("Page "+String(page)+" / "+String(pages),283,407,197,31,16);
+                title(uiText("Page ","Страница ")+String(page)+" / "+String(pages),294,407,119,31,16);
+                if(current.pack&&!busy&&notice.isEmpty())
+                    title(uiText("Loaded","Загружена")+"   /   A"+String(current.architecture)+"   /   "+current.model,24,459,652,42,16,true,2);
             }else{
                 auto& p=packs[size_t(selected)];
-                title("MODEL DETAILS",135,76,303,34,16,true);
-                artwork(g,{b.getX()+24,b.getY()+132,126,126},p.cover,p.title,false);
-                title(p.title,166,123,509,44,22,true,2);
-                artwork(g,{b.getX()+166,b.getY()+173,25,25},p.portrait,p.creator,true);title("@"+p.creator,199,168,470,35,17);
-                title(p.gear+"   /   "+p.format.toUpperCase()+"   /   "+p.license,166,204,506,31,16);
-                title(p.details,166,238,505,85,15,false,4);
-                title("Pin pack saves its ID only. Sign in again to reopen the pack.\nThe online sound remains temporary. Use a licensed local file to embed it.",24,392,652,51,16,false,2);
+                const auto bookmark=proc.toneBookmark.load();
+                const bool pinned=bookmark==ref();
+                title(pinned?uiText("Pinned to this project. Sound is temporary.","Набор закреплён. Звук только на время сессии."):
+                      bookmark?uiText("Pinning replaces your project bookmark.","Новый набор заменит закладку в проекте."):
+                               uiText("Pin a pack to find it again in this project.","Закрепи набор, чтобы вернуться к нему в проекте."),128,76,396,35,15);
+                artwork(g,{b.getX()+24,b.getY()+121,92,92},p.cover,p.title,false);
+                title(p.title,132,118,544,47,22,true,2);
+                artwork(g,{b.getX()+132,b.getY()+167,21,21},p.portrait,p.creator,true);
+                title("@"+p.creator,161,164,510,26,16);
+                auto gear=p.gear=="amp-cab"?uiText("Amp + Cab","Усилитель + кабинет"):p.gear;
+                title(gear+"    /    "+p.format.toUpperCase()+(p.license.isEmpty()?String():"    /    "+p.license),132,190,542,24,15);
+                if(!variants.empty()){
+                    auto amount=uiText("Models","Моделей")+"   "+String(models.getNumItems())+" / "+String(int(variants.size()));
+                    if(arch()!=requested)amount=uiText("Only A","Только A")+String(arch())+"   /   "+amount;
+                    title(amount,474,337,202,35,15,true);
+                }
+                if(notice.isNotEmpty()){title(notice,24,439,650,64,16,true,3);return;}
+                auto line=[&](String text,Colour color){
+                    g.setColour(color);g.setFont(FontOptions(17.f,Font::bold));
+                    g.drawFittedText(text,b.getX()+25,b.getY()+433,650,26,Justification::centredLeft,1,.85f);
+                };
+                if(loaded()){
+                    const bool on=bypass.isEmpty();
+                    line((on?uiText("Active","Активна"):uiText("Loaded","Загружена"))+String("    /    A")+String(arch())+"    /    "+
+                         (on?uiText("Ready to play","Можно играть"):bypass),on?Colour(0xff82e2b0):accent);
+                    title(toneCabHint(current.includesCab(),cabinetOn),24,459,652,24,15,current.includesCab()&&cabinetOn);
+                    title(uiText("Session only. Load the model again after reopening your project.",
+                                 "После открытия проекта модель нужно загрузить заново."),24,483,652,24,15);
+                }else if(!models.getSelectedId()){
+                    title(uiText("Try a shorter name or clear the filter.","Попробуй другое название или сбрось фильтр."),24,453,652,32,16,true);
+                }else{
+                    line(uiText("Lower the monitor volume before loading.","Убавь громкость перед загрузкой."),accent);
+                    title(current.pack?uiText("Current model   /   ","Сейчас загружена   /   ")+current.model:
+                          uiText("Loading replaces the amp model in this session.","Загрузка заменит модель усилителя в этой сессии."),24,459,652,24,15);
+                    const bool withCab=p.gear=="amp-cab"||p.gear=="full-rig";
+                    title(withCab?toneCabHint(true,cabinetOn):
+                        uiText("Reload the model when you reopen the project.","При открытии проекта загрузи модель заново."),
+                        24,483,652,24,15);
+                }
+                return;
             }
         }
         title(notice,24,457,652,50,16,true,2);

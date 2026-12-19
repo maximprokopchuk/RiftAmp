@@ -13,6 +13,8 @@ class RigView final:public Component {
     CabButton browse{"Browse tones"};
     Image brand=toneLogo();
     bool online=false;
+    int64 bookmark=0;
+    OnlineTone tone;
     CabButton close{"Done"},loadModel{"Load .nam"},enableModel{"Use NAM"},clearModel{"Remove"};
     CabButton openIR[2],removeIR[2],flip{"Invert B"},autoAlign{"Auto align"},reset{"Reset phase"};
     CabButton enablePair{"Dual cab"},switchCab{"Cabinet on"},tuning{"Low Tune"};
@@ -91,6 +93,7 @@ class RigView final:public Component {
         info=proc.rig.status();
         if(info.error.isNotEmpty())message=info.error;
         dual=data.dual;nam=data.nam;online=data.files[2].online;
+        tone=data.files[2].tone;bookmark=proc.toneBookmark.load();
         for(int i=0;i<3;i++)names[i]=data.files[i].name;
         for(int i=0;i<2;++i){
             auto& box=source[i];
@@ -115,7 +118,7 @@ class RigView final:public Component {
             change([this](RigSetup& s){s.offsetMs=offset.getValue();});
     }
 public:
-    std::function<void()> openMics,openRoom;
+    std::function<void()> openMics,openRoom,showAmp;
     explicit RigView(Processor& p):proc(p){
         setComponentID("rigView");setWantsKeyboardFocus(true);
         const char* ids[]={"openMics","dualPage","openRoom"};
@@ -174,6 +177,10 @@ public:
         libraryButton.onClick=[this]{shelf.open(accent);};
         shelf.onBrowse=browse.onClick;
         catalog.onSignOut=[this]{shelf.clearOnline();};
+        catalog.onReturnToAmp=[this]{
+            shelf.setVisible(false);setVisible(false);
+            if(showAmp)showAmp();
+        };
         addChildComponent(catalog);
         close.onClick=[this]{setVisible(false);};
         loadModel.onClick=[this]{pick(2);};
@@ -245,6 +252,7 @@ public:
         // An import selects the pair but respects an explicit host bypass.
         return message.isEmpty();
     }
+    void openCatalog(bool current){open(0);catalog.open(accent,current,true);}
     void openLibrary(){open(0);shelf.open(accent);}
     void open(int index){
         shelf.setVisible(false);
@@ -255,7 +263,7 @@ public:
     void refresh(){
         if(isVisible()&&selected!=proc.ampModel->getIndex())refreshHead();
         if(isVisible()&&(globalOff!=(proc.read(rift::power)<.5f)||russian!=uiRussian())){labels();repaint();}
-        if(isVisible()&&(stamp!=proc.rig.revision.load()||switchCab.getToggleState()!=proc.enabledBlock(Route::Cabinet)))sync();
+        if(isVisible()&&(stamp!=proc.rig.revision.load()||bookmark!=proc.toneBookmark.load()||switchCab.getToggleState()!=proc.enabledBlock(Route::Cabinet)))sync();
     }
     bool keyPressed(const KeyPress& k)override{
         if(k!=KeyPress::escapeKey)return false;
@@ -367,12 +375,16 @@ public:
             title(uiText("AMP MODEL","МОДЕЛЬ УСИЛИТЕЛЯ"),29,73,490,19,true);
             title(nam?uiText("Turn NAM off below to select a built-in amp.","Отключи NAM, чтобы выбрать встроенный усилитель."):
                 uiText(hints[proc.ampModel->getIndex()],ruHints[proc.ampModel->getIndex()]),29,153,632,16);
-            title("NEURAL AMP MODELER",29,204,238,17,true);
+            title(tone.pack?"TONE3000    /    A"+String(tone.architecture)+(nam?"    /    ON":"    /    OFF"):String("NEURAL AMP MODELER"),29,204,238,17,true);
             title(names[2].isEmpty()?uiText("No model loaded","Модель не загружена"):names[2],274,204,385,17);
-            title(nam?String(int(info.modelRate))+uiText(" Hz     /     Rate conversion delay  "," Гц     /     Задержка пересчёта  ")+String(info.latency)+uiText(" samples"," сэмпл."):
+            if(nam&&tone.includesCab()&&proc.enabledBlock(Route::Cabinet))
+                title(toneCabHint(true,true),182,309,469,16,true);
+            else title(nam?String(int(info.modelRate))+uiText(" Hz     /     Rate conversion delay  "," Гц     /     Задержка пересчёта  ")+String(info.latency)+uiText(" samples"," сэмпл."):
                       uiText("Turn off the cabinet for captures that include a speaker.","Если в модели уже есть кабинет, отключи его в RIFT."),182,309,469,16,true);
             g.drawImageWithin(brand,b.getX()+29,b.getY()+367,181,31,RectanglePlacement::centred);
-            title(online?uiText("TONE3000 preview. Saving this session restores the native amp on reopen.","Демо TONE3000. При открытии проекта вернётся встроенный усилитель."):
+            if(!online&&bookmark)title("TONE3000   /   A"+String(int(bookmark&3))+uiText(" pack pinned. Sign in and load a model to use it.",
+                " закреплён. Войди в каталог и загрузи модель."),29,406);
+            else title(online?uiText("TONE3000 preview. Saving this session restores the native amp on reopen.","Демо TONE3000. При открытии проекта вернётся встроенный усилитель."):
                          uiText("Only local files are embedded in projects. Check licenses before sharing.","В проект встраиваются только локальные модели. Учитывай их лицензии."),29,406);
         }else{
             title(uiText("QUALITY & PITCH","КАЧЕСТВО И СТРОЙ"),29,24,515,23,true);

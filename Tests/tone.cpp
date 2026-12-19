@@ -4,7 +4,7 @@ using namespace rift::t3k;
 #define REQUIRE(x) do{if(!(x))throw std::runtime_error("Test failure line "+std::to_string(__LINE__));}while(false)
 int main(){
     double now=0;
-    int calls=0,polls=0,loads=0;
+    int calls=0,polls=0,loads=0,lookups=0;
     auto reply=[](int n,String body){return Reply{n,MemoryBlock(body.toRawUTF8(),body.getNumBytesAsUTF8()),{}};};
     auto fixture=[&](const Request& req)->Reply {
         ++calls;
@@ -30,6 +30,17 @@ int main(){
             if(req.address.contains("wrong"))return reply(401,"{}");
             return reply(200,R"({"data":[{"id":123,"title":"Test","gear":"amp","format":"nam","user":{"username":"builder"},"images":[],"license":"cc-by"}],"total_pages":2})");
         }
+        if(req.address.startsWith(root+"models?")){
+            ++lookups;
+            if(req.address.contains("tone_id=321&")){
+                if(req.address.contains("architecture=1&"))return reply(200,R"({"data":[]})");
+                return reply(200,R"({"data":[{"tone_id":321,"model_url":"https://www.tone3000.com/api/v1/models/1","name":"A2 only"}]})");
+            }
+            if(req.address.contains("tone_id=322&"))return reply(200,R"({"data":[]})");
+            if(req.address.contains("tone_id=323&"))return reply(403,"{}");
+            if(req.address.contains("tone_id=324&"))return reply(200,R"({"data":[{"tone_id":324,"model_url":"https://invalid.example/a"}]})");
+            if(req.address.contains("tone_id=325&"))return reply(200,R"({"error":true})");
+        }
         if(req.address.startsWith(root+"models?"))return reply(200,R"({"data":[{"tone_id":123,"model_url":"https://www.tone3000.com/api/v1/models/1","name":"Fixture","size":"lite"},{"tone_id":123,"model_url":"https://www.tone3000.com@invalid.example/api/v1/models/2"}]})");
         REQUIRE(req.address==root+"models/1");
         return {302,{},"https://storage.example.supabase.co/item"};
@@ -54,6 +65,20 @@ int main(){
     REQUIRE(models.models.size()==1&&models.models[0].address.isEmpty()&&loads==0);
     auto file=client.perform({Download});
     REQUIRE(file.modelName=="Fixture"&&file.file.getSize()==2&&loads==1);
+    lookups=0;
+    auto fallback=client.perform({Variants,{},0,1,321,1,0,true});
+    REQUIRE(fallback.architecture==2&&fallback.models.size()==1&&fallback.error.isEmpty()&&loads==1&&lookups==2);
+    auto manual=client.perform({Variants,{},0,1,321,1});
+    REQUIRE(manual.models.empty()&&manual.error.contains("Try A2")&&lookups==3);
+    REQUIRE(client.perform({Download}).file.isEmpty());
+    auto empty=client.perform({Variants,{},0,1,322,2,0,true});
+    REQUIRE(empty.error.contains("A1 or A2")&&lookups==5);
+    for(int id:{323,324,325}){
+        int before=lookups;
+        auto failed=client.perform({Variants,{},0,1,id,1,0,true});
+        REQUIRE(failed.connected&&failed.error.isNotEmpty()&&failed.models.empty()&&lookups==before+1);
+        REQUIRE(client.perform({Download}).file.isEmpty()&&loads==1);
+    }
     auto gone=client.perform({List,"wrong"});
     REQUIRE(!gone.connected&&gone.error.isNotEmpty());
     client.perform({Login,"public-123"});now+=601;

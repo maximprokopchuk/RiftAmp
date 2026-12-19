@@ -4,11 +4,13 @@
 
 [Цепочка эффектов, свои кабинеты, NAM и качество звука](docs/RIG.ru.md)
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.19.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.20.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
-## Тестовая модель Razor
+## RIFT 0.20.0 Beta 1
 
-Razor доступен в этой ветке. Установщики 0.19.0 Beta 1 по ссылке выше содержат пять прежних моделей.
+### Усилитель Razor
+
+Шестая модель усилителя в RIFT даёт резкую атаку и короткий, собранный низ на палм-мьютах. Если активна модель NAM или TONE3000, отключи её, чтобы услышать Razor.
 
 ![Панель Razor с диагональными прорезями и металлической эмблемой](docs/screens/rig/razor.png)
 
@@ -20,7 +22,11 @@ Razor доступен в этой ветке. Установщики 0.19.0 Bet
 
 У старых проектов, сцен и пресетов сохраняется выбор усилителя. Если в DAW записана автоматизация **Amp model** в долях от 0 до 1, проверь переключения. Теперь у этого параметра шесть положений. Для пробы сохрани копию проекта.
 
-## RIFT 0.19.0 Beta 1
+### TONE3000 на экране усилителя
+
+Открой **Усилитель → TONE3000**. RIFT проверит вторую версию NAM, если в первой нет моделей. Описание набора можно прокручивать отдельно. Убавь громкость и нажми **Загрузить**, затем **К усилителю**. На экране останутся обложка, название модели, автор и статус. В Advanced те же сведения видны в блоке T3K ветки A.
+
+Если в модели уже есть кабинет, сравни звук с отключённым кабинетом RIFT. Закладка сохраняет набор и версию A1 или A2. После повторного открытия проекта загрузи модель заново. [Инструкция и скриншоты](docs/TONE3000.md#подключение)
 
 <img src="Assets/Icon/rift-256.png" align="right" width="92" alt="Новая иконка RIFT">
 
@@ -140,7 +146,7 @@ Modern подаёт на перегруз меньше затяжного бас
 
 ---
 
-**RIFT 0.19.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
+**RIFT 0.20.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
 
 RIFT обрабатывает гитару в реальном времени и работает с уже записанной чистой дорожкой. Внутри шесть усилителей с тремя каналами у каждого, шесть заводских кабинетов, девятиполосный эквалайзер и стереоэффекты. Усилитель открывается с пресетом **01 Tectonic Rhythm**.
 
@@ -173,7 +179,11 @@ RIFT обрабатывает гитару в реальном времени и
 
 [<img src="Assets/Tone3000.png" width="172" alt="TONE3000">](https://www.tone3000.com/)
 
-**Amp / NAM → Browse tones** открывает каталог TONE3000. Введи только **Publishable Key** из [настроек TONE3000](https://www.tone3000.com/settings) в RIFT. Нажми **Connect** и подтверди код на [странице активации](https://www.tone3000.com/activate). Выбери модель и убавь громкость перед **Load model**. Для игры через встроенный усилитель и загрузки локальных файлов регистрация не нужна.
+**Усилитель → TONE3000** открывает каталог TONE3000. Введи только **Publishable Key** из [настроек TONE3000](https://www.tone3000.com/settings) в RIFT. Нажми **Connect** и подтверди код на [странице активации](https://www.tone3000.com/activate). Выбери модель и убавь громкость перед **Load model**. Для игры через встроенный усилитель и загрузки локальных файлов регистрация не нужна.
+
+Нажми **К усилителю**, чтобы увидеть загруженную модель, набор и автора. **Закрепить A1** или **Закрепить A2** сохраняет закладку на набор и версию. Если в модели уже есть кабинет, сравни звук с отключённым кабинетом RIFT.
+
+![Экран усилителя с моделью TONE3000](docs/screens/rig/tone-amp-ru.png)
 
 **Онлайн-модель действует в текущем сеансе.** При повторном открытии проекта с онлайн-моделью включится встроенный усилитель. Если нужно сохранить точный звук, запиши обработанную дорожку или используй локальный файл, который разрешено встраивать. [Инструкция и скриншоты](docs/TONE3000.md#подключение) · [Сравнение Ironclad с Guitarix](docs/IRONCLAD.md)
 
@@ -228,28 +238,28 @@ RIFT каждые 20 мс измеряет более громкий из кан
 
 ## Установка
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.19.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.20.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
 
 | Система | Файл | Что установится |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.19.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.19.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Linux-amd64.deb) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.20.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.20.0-beta.1/RIFT-0.20.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
+| Windows 10 или 11, x64 | [RIFT-0.20.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.20.0-beta.1/RIFT-0.20.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.20.0-beta.1/RIFT-0.20.0-Linux-amd64.deb) | Приложение и системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.20.0-beta.1/RIFT-0.20.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.20.0-beta.1/RIFT-0.20.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
 
 > **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
 <details>
 <summary>Как проверить установщик перед запуском</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.20.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
 
 | Система | Команда |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.19.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.19.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.19.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.20.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.20.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.20.0-Linux-*` |
 
 Сравни все 64 символа полученной суммы со строкой своего файла. Регистр букв не важен. Если суммы отличаются, не запускай установщик.
 
