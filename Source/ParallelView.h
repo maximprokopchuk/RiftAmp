@@ -1,12 +1,12 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
-#include "ParallelRig.h"
+#include "GraphBlocks.h"
 #include "Theme.h"
 
 namespace rift {
 // Lane A keeps the regular controls and automation. This overlay edits B and
 // the split/merge mixer without commandeering any of the lane A parameters.
-class ParallelView final:public juce::Component,private juce::Timer {
+class ParallelView final:public juce::Component,private juce::Timer,private GraphBlocks {
     using Box=juce::Rectangle<float>;
     using Point=juce::Point<float>;
     using Graphics=juce::Graphics;
@@ -29,15 +29,6 @@ class ParallelView final:public juce::Component,private juce::Timer {
     bool led=false,advanced=false;
     Colour accent,ink,muted,edge,bg,panel,raised,dark;
     static constexpr float width=960,height=700;
-    static constexpr const char* shortNames[]={"Gate","Pitch","Octave","Phase","Fuzz","Drive","Amp","Cab","EQ","Chorus","Delay","Verb"};
-    static constexpr const char* names[]={"Gate","Transpose","Octave","Phaser","Fuzz","Overdrive","Amplifier","Cabinet","Graphic EQ","Chorus","Delay","Reverb"};
-    static constexpr int sliderIds[][11]={
-        {gate,-1},{transpose,-1},{octaveMix,-1},{phaseSpeed,phaseMix,-1},
-        {fuzzAmount,fuzzTone,-1},{drive,tone,level,-1},
-        {gain,bass,mid,treble,presence,depth,master,tightness,sensitivity,stringNoise,impact},
-        {mic,lowCut,highCut,space,-1},{band0,band1,band2,band3,band4,band5,band6,band7,band8,-1},
-        {chorusRate,chorusMix,-1},{timeMs,feedback,delayMix,-1},{decay,damp,verbMix,-1}
-    };
     float scale()const{return juce::jmax(.01f,juce::jmin((getWidth()-20.f)/width,(getHeight()-16.f)/height));}
     Point origin()const{return {(getWidth()-width*scale())*.5f,(getHeight()-height*scale())*.5f};}
     Point local(const juce::MouseEvent& e)const{return (e.position-origin())/scale();}
