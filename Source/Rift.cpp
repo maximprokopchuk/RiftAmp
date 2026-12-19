@@ -84,7 +84,8 @@ public:
         if(data.hasProperty("masterEq")){
             MemoryBlock bytes;
             const auto code=data["masterEq"].toString();
-            if(code.length()>2048||!code.startsWith(String(MasterEq::bytes)+".")||
+            if(code.length()>4096||(!code.startsWith(String(MasterEq::bytes)+".")&&
+               !code.startsWith(String(MasterEq::legacyBytes)+"."))||
                !bytes.fromBase64Encoding(code))return false;
             MemoryInputStream input(bytes,false);
             if(!MasterEq::readPatch(&input,eq)||!input.isExhausted())return false;

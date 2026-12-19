@@ -1,5 +1,5 @@
 #pragma once
-#include "AudioMath.h"
+#include "EqContour.h"
 #include <atomic>
 #include <complex>
 #include <cstdint>
@@ -21,7 +21,12 @@ struct MasterEqState {
     };
     bool enabled=false,compressor=false;
     float trim=0,low=160,high=2400;
-    std::array<Band,6> bands{{
+    static constexpr int bandCount=12,curveCount=4;
+    // Preserve the six original slots and their order for 0.17 sessions.
+    std::array<bool,bandCount> placed{};
+    std::array<EqContour,curveCount> curves{};
+    bool visible(int i)const{return placed[i]||bands[i].gain!=0||bands[i].range!=0;}
+    std::array<Band,bandCount> bands{{
         {70,0,.7f,-30,0,20,240,LowShelf},
         {165,0,1.1f},{420,0,1.2f},{1200,0,1.3f},{3500,0,1.6f},
         {8400,0,.7f,-30,0,6,130,HighShelf}
@@ -33,6 +38,7 @@ struct MasterEqState {
             return within(b.threshold,-72,0)&&within(b.attack,.5f,200)&&within(b.release,15,1500);
         };
         if(!within(trim,-24,12)||!within(low,40,600)||!within(high,800,10000))return false;
+        for(auto& c:curves)if(!c.valid())return false;
         for(auto& b:bands)
             if(!common(b)||!within(b.frequency,20,20000)||!within(b.gain,-18,18)||
                !within(b.q,.3f,10)||!within(b.range,-12,12)||
@@ -168,6 +174,79 @@ struct Filter {
         return float(c.m0*x+c.m1*v1+c.m2*v2);
     }
 };
+// The editor fits the sum of all strokes to a single bank of minimum-phase
+// filters. No FFT buffering or solver on the audio thread. The white response
+// uses these actual kernels, not the idealised control points.
+struct ContourBank {
+    static constexpr int n=41;
+    using Gains=std::array<float,n>;
+    struct Grid {
+        float hz[n],q[n],rate;
+        double w[n];
+        explicit Grid(float sr):rate(sr){
+            const auto ratio=std::pow(std::min(1000.f,.455f*sr/20),1.f/(n-1));
+            const double step=std::log(ratio);
+            for(int j=0;j<n;++j){
+                hz[j]=20*std::pow(ratio,float(j));
+                const double x=pi*hz[j]/sr;
+                w[j]=std::tan(x);
+                q[j]=float(std::max(.45,std::sin(2*x)/(3.8*x*step)));
+            }
+        }
+        Kernel design(int j,float db)const{
+            Kernel k;k.design(rate,hz[j],q[j],db,State::Bell);return k;
+        }
+    };
+    static Gains fit(const State& s,float rate){
+        Gains out{},error{};
+        bool any=false;
+        for(auto& c:s.curves)any|=c.size&&c.active&&c.amount>0;
+        if(!any)return out;
+        Grid grid(rate);
+        for(int i=0;i<n;++i){
+            const auto x=std::log10(grid.hz[i]/20)/3;
+            for(auto& c:s.curves)if(c.active)error[i]+=c.at(x);
+            error[i]=std::clamp(error[i],-36.f,18.f);
+        }
+        // Coordinate descent in dB. Bound both the combined target above
+        // and each correction so contradictory, narrow strokes stay stable.
+        for(int pass=0;pass<9;++pass)for(int k=0;k<n;++k){
+            const int j=pass%2?n-1-k:k;
+            const float next=std::clamp(out[j]+error[j],-24.f,18.f);
+            if(std::abs(next-out[j])<.001f)continue;
+            const auto prev=grid.design(j,out[j]),now=grid.design(j,next);
+            for(int i=0;i<n;++i)
+                error[i]-=float(10*std::log10(now.response(grid.w[i])/prev.response(grid.w[i])));
+            out[j]=next;
+        }
+        return out;
+    }
+    Grid grid{48000};
+    Gains target{},current{};
+    struct Section {Kernel kernel;Filter channel[2];};
+    std::array<Section,n> sections{};
+    std::array<int,n> used{};
+    int count=0;
+    bool settling=false;
+    void update(bool start,float speed){
+        if(!settling&&!start)return;
+        if(start)sections={};
+        count=0;settling=false;
+        for(int j=0;j<n;++j){
+            auto& g=current[j];const auto goal=target[j];
+            g=start?goal:mix(g,goal,speed);
+            if(std::abs(g-goal)<.0002f)g=goal;else settling=true;
+            if(!g){sections[j]={};continue;}
+            sections[j].kernel=grid.design(j,g);used[count++]=j;
+        }
+    }
+    void tick(float& l,float& r){
+        for(int i=0;i<count;++i){
+            auto& s=sections[used[i]];
+            l=s.channel[0].tick(l,s.kernel);r=s.channel[1].tick(r,s.kernel);
+        }
+    }
+};
 struct Envelope {
     float power=0,db=0;
     void detect(float l,float r,float speed){
@@ -204,7 +283,11 @@ struct Lane {
 
 class MasterEq {
     using State=MasterEqState;
-    static constexpr int count=5+9*6+6*3,magic=0x45513231;
+    static constexpr int previous=5+9*6+6*3,magic=0x45513231;
+    static constexpr int count=5+10*State::bandCount+6*3+State::curveCount*(3+2*EqContour::capacity);
+    using Bank=eq_detail::ContourBank;
+    Bank contour;
+    std::array<std::atomic<float>,Bank::n> contourWire{};
     static constexpr int step=16;
     using Words=std::array<float,count>;
     static_assert(std::atomic<int>::is_always_lock_free&&std::atomic<float>::is_always_lock_free);
@@ -216,8 +299,8 @@ class MasterEq {
     std::atomic<int> serial{0};
     int seen=-1;
     std::atomic<float> rate{48000};
-    std::array<std::atomic<float>,9> meters{};
-    std::array<eq_detail::Band,6> bands{};
+    std::array<std::atomic<float>,State::bandCount+3> meters{};
+    std::array<eq_detail::Band,State::bandCount> bands{};
     std::array<eq_detail::Lane,3> lanes{};
     eq_detail::Split split[2][2];
     float sr=48000,delta=0,slide=0,envSpeed=0,gainSpeed=0,fadeStep=0;
@@ -235,14 +318,20 @@ class MasterEq {
         for(auto& e:b.lanes){
             put(e.active);put(e.threshold);put(e.ratio);put(e.attack);put(e.release);put(e.makeup);
         }
+        for(bool used:b.placed)put(used);
+        for(auto& c:b.curves){
+            put(float(c.size));put(c.active);put(c.amount);
+            for(auto& p:c.points){put(p.x);put(p.db);}
+        }
         return w;
     }
-    static bool decode(const Words& w,State& b){
+    static bool decode(const Words& w,State& b,bool legacy=false){
         int i=0;bool ok=true;
         auto get=[&](){return w[i++];};
         auto flag=[&](){const float v=get();if(v!=0&&v!=1)ok=false;return v==1;};
         b.enabled=flag();b.compressor=flag();b.trim=get();b.low=get();b.high=get();
-        for(auto& e:b.bands){
+        for(int j=0;j<(legacy?6:State::bandCount);++j){
+            auto& e=b.bands[j];
             e.active=flag();
             const auto shape=get();
             if(shape!=0&&shape!=1&&shape!=2)return false;
@@ -252,6 +341,17 @@ class MasterEq {
         for(auto& e:b.lanes){
             e.active=flag();e.threshold=get();e.ratio=get();e.attack=get();e.release=get();e.makeup=get();
         }
+        if(legacy){
+            for(int j=0;j<6;++j)b.placed[j]=true;
+        }else{
+            for(auto& used:b.placed)used=flag();
+            for(auto& c:b.curves){
+                const float n=get();
+                if(!(n>=0&&n<=EqContour::capacity)||n!=std::floor(n))return false;
+                c.size=int(n);c.active=flag();c.amount=get();
+                for(auto& p:c.points){p.x=get();p.db=get();}
+            }
+        }
         return ok&&b.valid();
     }
     void refresh(){
@@ -259,8 +359,11 @@ class MasterEq {
         if(version==seen||(version&1))return;
         Words w{};
         for(int i=0;i<count;++i)w[i]=wire[i].load();
+        Bank::Gains next{};
+        for(int j=0;j<Bank::n;++j)next[j]=contourWire[j].load();
         State b;
         if(serial.load()!=version||!decode(w,b))return;
+        if(contour.target!=next){contour.target=next;contour.settling=true;}
         target=b;seen=version;
     }
     void silence(){
@@ -268,7 +371,8 @@ class MasterEq {
         running=false;wet=0;
     }
     void configure(bool start){
-        for(int i=0;i<6;++i){
+        contour.update(start,slide);
+        for(int i=0;i<State::bandCount;++i){
             auto& stage=bands[i];auto& b=target.bands[i];
             const float speed=start?1:slide;
             stage.hz=mix(stage.hz,b.frequency,speed);
@@ -321,6 +425,7 @@ class MasterEq {
             }
             l=stage.filter[0].tick(l,stage.eq);r=stage.filter[1].tick(r,stage.eq);
         }
+        contour.tick(l,r);
         const float lowL=split[0][0].lp(l,cut[0]),lowR=split[1][0].lp(r,cut[0]);
         const float midL=split[0][1].lp(l-lowL,cut[1]),midR=split[1][1].lp(r-lowR,cut[1]);
         const float x[]={lowL,midL,l-lowL-midL},y[]={lowR,midR,r-lowR-midR};
@@ -341,18 +446,22 @@ class MasterEq {
         if(!wet&&!target.enabled)silence();
     }
 public:
-    static constexpr int bytes=8+4*count;
+    static constexpr int bytes=8+4*count,legacyBytes=8+4*previous;
+    // 0..5 and 6..8 are the legacy band and compressor meters.
+    static constexpr int bandMeter(int i){return i<6?i:i+3;}
     MasterSpectrum spectrum;
     MasterEq(){set({});prepare(48000);}
     int revision()const noexcept{return serial.load();}
     float sampleRate()const noexcept{return rate.load();}
-    float meter(int i)const noexcept{return i>=0&&i<9?meters[i].load(std::memory_order_relaxed):0;}
+    float meter(int i)const noexcept{return i>=0&&i<State::bandCount+3?meters[i].load(std::memory_order_relaxed):0;}
     State snapshot()const{std::lock_guard<std::mutex> lock(guard);return saved;}
     bool set(const State& b){
         if(!b.valid())return false;
         auto w=encode(b);
         std::lock_guard<std::mutex> lock(guard);
+        const auto gains=Bank::fit(b,rate.load());
         serial.fetch_add(1);saved=b;
+        for(int j=0;j<Bank::n;++j)contourWire[j]=gains[j];
         for(int i=0;i<count;++i)wire[i]=w[i];
         serial.fetch_add(1);return true;
     }
@@ -361,10 +470,12 @@ public:
         for(auto v:encode(snapshot()))out.writeFloat(v);
     }
     template<class Stream>static bool readPatch(Stream* in,State& result){
-        if(!in||in->getNumBytesRemaining()<bytes||in->readInt()!=magic||in->readInt()!=count)return false;
+        if(!in||in->getNumBytesRemaining()<8||in->readInt()!=magic)return false;
+        const int length=in->readInt();
+        if((length!=count&&length!=previous)||in->getNumBytesRemaining()<4*length)return false;
         Words w{};
-        for(auto& v:w)v=in->readFloat();
-        State b;if(!decode(w,b))return false;
+        for(int j=0;j<length;++j)w[j]=in->readFloat();
+        State b;if(!decode(w,b,length==previous))return false;
         result=b;return true;
     }
     template<class Stream>bool restore(Stream* in){
@@ -372,7 +483,16 @@ public:
     }
     void prepare(double hz)noexcept{
         sr=std::isfinite(hz)?std::clamp(float(hz),8000.f,384000.f):48000.f;
-        rate=sr;delta=1000*step/sr;slide=1-std::exp(-delta/8);
+        if(rate.load()!=sr){
+            std::lock_guard<std::mutex> lock(guard);
+            rate=sr;
+            const auto gains=Bank::fit(saved,sr);
+            serial.fetch_add(1);
+            for(int j=0;j<Bank::n;++j)contourWire[j]=gains[j];
+            serial.fetch_add(1);
+        }
+        contour.grid=Bank::Grid(sr);
+        delta=1000*step/sr;slide=1-std::exp(-delta/8);
         envSpeed=1-std::exp(-1/(sr*.004f));gainSpeed=1-std::exp(-1/(sr*.002f));
         fadeStep=1/(.005f*sr);seen=-1;started=false;silence();spectrum.prepare(sr);
     }
@@ -395,7 +515,7 @@ public:
         }
         if(capture)spectrum.finish();
         if(running){
-            for(int i=0;i<6;++i)meters[i].store(bands[i].envelope.db,std::memory_order_relaxed);
+            for(int i=0;i<State::bandCount;++i)meters[bandMeter(i)].store(bands[i].envelope.db,std::memory_order_relaxed);
             for(int i=0;i<3;++i)meters[6+i].store(lanes[i].envelope.db,std::memory_order_relaxed);
         }
     }

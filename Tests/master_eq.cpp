@@ -130,6 +130,47 @@ void equalizer(){
     process(eq,x,64,&y);CHECK(eq.meter(2)<-8.9);CHECK(std::abs(rms(x)/rms(y)-.01)<.00001);
     Audio silence(sr*2);process(eq,silence);CHECK(std::abs(eq.meter(2))<.002);
 }
+void contours(){
+    rift::EqInk ink;
+    ink.start(.75f,0);ink.line(.56f,6);ink.line(.43f,0);ink.line(.15f,-6);
+    auto c=ink.finish();CHECK(c.size>=4&&c.valid());
+    CHECK(c.at(.13f)<0&&c.at(.57f)>5);
+    State s;s.enabled=true;
+    s.curves[0]=c;
+    s.curves[1].size=3;
+    s.curves[1].points={{{.41f,0},{.56f,-3},{.74f,0}}};
+    for(int rate:{44100,48000,96000}){
+        const auto f=20*std::pow(1000.,.56);
+        auto fit=rift::eq_detail::ContourBank::fit(s,float(rate));
+        rift::eq_detail::ContourBank::Grid grid{float(rate)};
+        double db=0;
+        for(int i=0;i<rift::eq_detail::ContourBank::n;++i)
+            db+=10*std::log10(grid.design(i,fit[i]).response(std::tan(tau*.5*f/rate)));
+        auto sum=gain(s,f,.02f,rate);
+        std::printf("Draw %d Hz | two layers %.4f dB, graph %.4f dB\n",rate,sum,db);
+        CHECK(std::abs(db-sum)<.01&&std::abs(sum-3)<.8);
+        s.curves[1].active=false;
+        CHECK(std::abs(gain(s,f,.02f,rate)-6)<1);
+        s.curves[1].active=true;
+    }
+    s.bands[11].gain=-5;s.bands[11].frequency=7400;
+    Eq e;CHECK(e.set(s));
+    Stream a;e.write(a);State copy;CHECK(Eq::readPatch(&a,copy));
+    CHECK(copy.curves[0].size==c.size&&copy.curves[1].points[1].db==-3&&copy.bands[11].gain==-5);
+    auto x=wave(230,.2f),y=x;
+    e.prepare(96000);process(e,x,17);
+    Eq e2;e2.prepare(96000);CHECK(e2.set(copy));process(e2,y,512);CHECK(x==y);
+    auto bad=s;bad.curves[0].points[0].x=1;CHECK(!e.set(bad));
+    bad=s;bad.curves[0].size=20;CHECK(!e.set(bad));
+    // The 0.17 record ends after band 6 and the three compressor lanes.
+    e.set(program());Stream old;e.write(old);
+    old.data.erase(old.data.begin()+2+5+54,old.data.begin()+2+5+108);
+    old.data.resize(Eq::legacyBytes/4);old.data[1]=int(old.data.size())-2;
+    old.writeInt(0x53434e31);
+    CHECK(Eq::readPatch(&old,copy)&&old.readInt()==0x53434e31);
+    CHECK(copy.bands[5].range==-5&&copy.bands[6].range==0&&copy.lanes[1].ratio==4.5f);
+    CHECK(copy.placed[5]&&!copy.placed[6]&&copy.curves[0].size==0);
+}
 void multiband(){
     State s;s.enabled=s.compressor=true;
     for(auto& l:s.lanes){l.threshold=-32;l.ratio=5;l.active=false;}
@@ -202,4 +243,4 @@ void stress(){
                std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
 }
 }
-int main(){serialization();bypass();equalizer();multiband();fft();stress();std::puts("Master EQ tests passed");}
+int main(){serialization();bypass();equalizer();contours();multiband();fft();stress();std::puts("Master EQ tests passed");}
