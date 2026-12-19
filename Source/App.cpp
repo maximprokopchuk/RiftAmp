@@ -325,6 +325,12 @@ public:
             if(cc==24)*p.drumPlay=!p.drumPlay->get();
             if(cc==25)panel.compareFromController();
             if(cc==26||cc==27)p.applyPreset((p.getCurrentProgram()+numPresets+(cc==26?-1:1))%numPresets,true);
+            if(cc>=31&&cc<=34)p.recallScene(cc-31);
+            if(cc==37||cc==38){
+                auto* param=p.pars[cc==37?gain:output];
+                param->setValueNotifyingHost(value/127.f);
+            }
+            if(cc==39)*p.kitVolume=roundToInt(value*100.f/127);
             if(cc>=28&&cc<=30)live.practice.loop.request(cc==28?practice::Action::pedal:cc==29?practice::Action::stop:practice::Action::play);
         };
         devices.onClick=[this]{settings.refresh();settings.setVisible(true);};
@@ -342,6 +348,7 @@ public:
         std::unique_ptr<XmlElement> state;
         if(file.existsAsFile())state=parseXML(file);
         if(state){
+            if(state->hasAttribute("midiBindings"))foot.restore(state->getStringAttribute("midiBindings"));
             MemoryBlock data;
             if(data.fromBase64Encoding(state->getStringAttribute("amp")))
                 live.proc.setStateInformation(data.getData(),int(data.getSize()));
@@ -364,6 +371,7 @@ public:
         XmlElement state("RIFT");
         MemoryBlock data;live.proc.getStateInformation(data);
         state.setAttribute("amp",data.toBase64Encoding());
+        state.setAttribute("midiBindings",foot.bindings());
         if(auto dev=manager.createStateXml())state.addChildElement(dev.release());
         file.getParentDirectory().createDirectory();state.writeTo(file);
         manager.closeAudioDevice();
