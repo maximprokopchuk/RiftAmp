@@ -6,25 +6,28 @@ namespace rift {
 // A separate trailing state block keeps all the 0.16 IDs and byte offsets.
 class StudioParameters {
 public:
-    enum Index{MicA,MicB,Early,Size,Ambience,Damping,Count};
+    enum Index{MicA,MicB,Early,Size,Ambience,Damping,Grid,Supply,Recovery,Iron,Count};
     static constexpr int signature=0x53545531; // STU1
     static constexpr int stateBytes=8+4*Count;
     static constexpr const char* labels[Count]={
-        "Mic A","Mic B","Early reflections","Room size","Ambience","Damping"};
-    static constexpr const char* units[Count]={"","","%","m","%","%"};
+        "Mic A","Mic B","Early reflections","Room size","Ambience","Damping",
+        "Grid drive","Supply drop","Recovery","Transformer"};
+    static constexpr const char* units[Count]={"","","%","m","%","%","%","%","ms","%"};
     std::array<juce::RangedAudioParameter*,Count> values{};
     void attach(juce::AudioProcessor& owner,juce::String suffix={}){
         using namespace juce;
         static constexpr const char* keys[Count]={
-            "micTypeA","micTypeB","roomEarly","roomSize","roomAmbience","roomDamping"};
-        static constexpr float defaults[Count]={0,1,0,5,0,45};
+            "micTypeA","micTypeB","roomEarly","roomSize","roomAmbience","roomDamping",
+            "gridDrive","supplyDrop","supplyRecovery","transformer"};
+        static constexpr float defaults[Count]={0,1,0,5,0,45,0,0,90,0};
         for(int i=0;i<Count;++i){
             ParameterID id(String(keys[i])+suffix,9);
             const auto title=String(labels[i])+(suffix.isEmpty()?String():" "+suffix);
             if(i<=MicB){
                 values[i]=new AudioParameterChoice(id,title,StringArray(StudioSettings::mics,4),i);
             }else{
-                auto range=i==Size?NormalisableRange<float>(2,14,.1f):NormalisableRange<float>(0,100,1);
+                auto range=i==Size?NormalisableRange<float>(2,14,.1f):
+                           i==Recovery?NormalisableRange<float>(20,300,1):NormalisableRange<float>(0,100,1);
                 values[i]=new AudioParameterFloat(id,title,range,defaults[i],
                                      AudioParameterFloatAttributes().withLabel(units[i]));
             }
@@ -34,7 +37,8 @@ public:
     float read(int i)const noexcept {return values[i]->convertFrom0to1(values[i]->getValue());}
     StudioSettings snapshot()const noexcept {
         if(!values[0])return {};
-        return {int(read(MicA)),int(read(MicB)),read(Early),read(Size),read(Ambience),read(Damping)};
+        return {int(read(MicA)),int(read(MicB)),read(Early),read(Size),read(Ambience),read(Damping),
+                read(Grid),read(Supply),read(Recovery),read(Iron)};
     }
     void reset(bool notify,int first=0,int last=Count){
         if(!values[0])return;

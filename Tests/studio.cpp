@@ -86,8 +86,82 @@ void mics(){
     s.micA=12;s.micB=-1;s.early=std::nanf("");s.ambience=-10;
     assert(render(s)==heard[0]);
 }
+void ironMemory(){
+    for(int h=0;h<headCount;h++)for(int rate:{48000,192000}){
+        IronModel model;model.prepare(h,float(rate));model.setRecovery(100);
+        IronStage test;
+        PowerCurve curve;curve.supply=.9f;
+        for(int i=0;i<rate/4;i++)test.tick(1.1f,curve,model);
+        const float initial=test.deficit;
+        assert(initial>.65f);
+        for(int i=0;i<rate/10;i++)test.tick(0,curve,model);
+        assert(std::abs(test.deficit/initial-std::exp(-1.f))<.0002f);
+        // Equal peak input into the transformer. Flux is much smaller at
+        // 4 kHz than at the low guitar fundamental.
+        curve={};curve.iron=1;
+        auto residual=[&](float hz){
+            IronStage stage;
+            double sum=0;
+            for(int i=0;i<rate/5;++i){
+                const float v=1.35f*std::sin((2*pi*hz/rate)*i);
+                const auto y=stage.tick(v,curve,model);
+                if(i>rate/10)sum+=std::abs(y-sat(v));
+            }
+            return sum;
+        };
+        assert(residual(75)>40*residual(4000));
+        curve={};curve.grid=1;
+        IronStage grid;
+        const float start=grid.tick(.33f,curve,model);
+        for(int i=0;i<rate/50;++i)grid.tick(1.45f,curve,model);
+        assert(std::abs(grid.tick(.33f,curve,model)-start)>.025f);
+        for(int i=0;i<rate;++i)assert(grid.tick(0,curve,model)==0);
+        assert(std::abs(grid.tick(.33f,curve,model)-start)<.00001f);
+    }
+}
+void ironPaths(){
+    for(int h=0;h<headCount;++h){
+        auto run=[h](StudioSettings s,int factor=2,bool active=true){
+            Engine e;e.prepare(48000);
+            auto v=preset(0);v[cabinet]=0;v[gate]=-90;v[output]=-15;
+            PowerSettings p;p.studio=s;e.setPower(p);e.setHead(h);e.setQuality(factor);
+            Route r;r.advanced=true;
+            if(!active)r.skipped=1<<Route::Amplifier;
+            e.setRoute(r,nullptr,0);
+            Audio b(7500);
+            for(int i=0;i<int(b.size());++i)if(i<2100||i>5800)
+                b[i]=.085f*std::sin(.011f*i)+.032f*std::sin(.21f*i);
+            e.process(b.data(),nullptr,int(b.size()),v);
+            for(auto x:b)assert(std::isfinite(x)&&std::abs(x)<.98f);
+            return b;
+        };
+        auto stock=run({});
+        StudioSettings s;
+        s.recovery=250;
+        assert(run(s)==stock);
+        for(auto knob:{&StudioSettings::grid,&StudioSettings::supply,&StudioSettings::iron}){
+            s={};s.*knob=75;
+            auto result=run(s);
+            double aa=0,ab=0,bb=0;
+            for(int i=0;i<int(result.size());++i){
+                const float a=result[i],b=stock[i];
+                aa+=a*a;ab+=a*b;bb+=b*b;
+            }
+            assert(ab/std::sqrt(aa*bb)<.999998);
+        }
+        s.grid=47;s.supply=38;s.iron=42;s.recovery=20;
+        auto small=run(s);
+        s.recovery=300;
+        auto big=run(s);
+        assert(!std::equal(big.begin()+5800,big.end(),small.begin()+5800));
+        assert(run(s,2,false)==run({},2,false));
+        for(int f:{1,4})assert(run(s,f)!=run({},f));
+    }
+}
 }
 int main(){
+    ironMemory();ironPaths();
+    puts("Grid recovery, supply recharge, transformer flux and five oversampled amp paths OK");
     timing();stability();mics();
     puts("Studio early arrivals, diffuse decay, damping, stereo field and four mic choices OK");
 }

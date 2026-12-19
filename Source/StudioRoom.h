@@ -6,6 +6,7 @@ namespace rift {
 struct StudioSettings {
     int micA=0,micB=1;
     float early=0,size=5,ambience=0,damping=45;
+    float grid=0,supply=0,recovery=90,iron=0;
     static constexpr const char* mics[]={"Dynamic","Ribbon","Condenser","Broadcast"};
     void validate() noexcept {
         if(micA<0||micA>3)micA=0;
@@ -15,6 +16,8 @@ struct StudioSettings {
         };
         early=limit(early,0,100,0);size=limit(size,2,14,5);
         ambience=limit(ambience,0,100,0);damping=limit(damping,0,100,45);
+        grid=limit(grid,0,100,0);supply=limit(supply,0,100,0);
+        recovery=limit(recovery,20,300,90);iron=limit(iron,0,100,0);
     }
 };
 

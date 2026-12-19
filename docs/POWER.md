@@ -17,6 +17,19 @@ Choose **Stock** to use the original circuit. **EL34** brings breakup forward an
 
 **Reset page** returns the tube to Stock and all four controls to 5.0. The output stage follows the selected oversampling quality.
 
+## Iron
+
+Iron adds optional nonlinear behaviour inside the oversampled output stage. Each native head has its own grid conduction threshold, supply behaviour and low-frequency response. The settings are independent of Sag and Bias. The graph compares the power stage with and without these controls using a synthetic 80 Hz test tone.
+
+| Control | Effect |
+|---|---|
+| Grid drive | Loud peaks charge the coupling capacitor. Listen to the change in attack and bias on the notes immediately afterwards. |
+| Supply drop | A sustained chord draws down the available supply voltage, reducing headroom as you play. |
+| Recovery | Sets how quickly the supply recovers after a loud note, from 20 to 300 ms. This has an effect when Supply drop is above zero. |
+| Transformer | Rounds low-frequency peaks as magnetic flux builds up. Higher settings can soften the low end of a palm mute. |
+
+Try 47% Grid drive, 38% Supply drop, 100 ms Recovery and 42% Transformer. Compare repeated palm mutes with a sustained chord at the same monitoring level. **Reset page** returns Grid drive, Supply drop and Transformer to zero, leaving Power amp and the cabinet untouched. These behavioural models run only on the native amps.
+
 ## Cabinet
 
 Choose one of the three original speakers or a new RIFT voice. **Cinder 4x12** has a focused low-mid notch and pronounced presence. **Basalt 4x12** emphasises low resonance. **Aurora 2x12** keeps more high end. Each uses a pair of independently voiced, minimum-phase impulse responses. The generator is in [Build/power-cabs.py](../Build/power-cabs.py).
@@ -27,7 +40,7 @@ Drag **A** on the left or **B** on the right. Each mic covers its own half of th
 
 Use **Mic blend** to hear A alone at 0%, B alone at 100%, or both in between. This control shares the existing Ribbon blend automation on the main CAB page. Custom voices take precedence over the original cabinet selector. Selecting one of the original cabinets here restores that selector. The virtual mic controls apply to the single factory cabinet path. Dual cab and external IRs use their own configuration.
 
-**Reset page** restores the original CAB selector, positions of 28% and 62%, both distances at 2 cm and the original Dynamic / Ribbon pair and the factory blend. The room and power settings remain unchanged.
+**Reset page** restores the original CAB selector, positions of 28% and 62%, both distances at 2 cm, the original Dynamic / Ribbon pair and the factory blend. The room and power settings remain unchanged.
 
 ## Room
 

@@ -302,6 +302,8 @@ class Engine {
     void updateTone(ValveRate& k,int model){
         k.head.update(v,model);
         k.head.power=powerCurve;
+        if(powerCurve.advanced && k.head.iron.rate>0)
+            k.head.iron.setRecovery(requestedPower.studio.recovery);
         const float scale=1.f/k.multiplier;
         k.pre=coeff(scale*(model==2?138:model==1?76:40));
         k.trim=coeff(scale*(820+v[tone]*610));
@@ -346,7 +348,14 @@ class Engine {
         const int model=int(v[channel]);
         stage=lin((model==0?-5.f:model==1?4.f:15.4f)+v[gain]*(model==0?2.45f:2.9f));
         volume=.34f*std::pow(v[master]*.16f,1.35f)*(model==0?2.16f:1.f);
+        const bool ironWasOn=powerCurve.advanced;
         powerCurve.update(requestedPower,k);
+        if(ironWasOn&&!powerCurve.advanced){
+            for(auto& a:amp){
+                a.active.valves.stages.response.circuit={};
+                a.previous.valves.stages.response.circuit={};
+            }
+        }
         updateTone(rateNow,model);
         if(!bundle){solo.multiplier=1;solo.bright=coeff(630);updateTone(solo,model);}
         if(fadeLeft)updateTone(rateBefore,model);
@@ -381,7 +390,7 @@ class Engine {
         a.sag+=k.sag*(std::abs(u)-a.sag);
         if(k.head.power.modified)
             return a.roll.lp(a.stages.response.tick(u*(.85f+.11f*v[master]),std::abs(u),a.sag,
-                 .38f,k.head.power,k.head.quick,k.head.slow),k.roll);
+                 .38f,k.head.power,k.head.quick,k.head.slow,k.head.iron),k.roll);
         return a.roll.lp(sat(u*(.85f+.11f*v[master])/(1+.38f*a.sag)),k.roll);
     }
     float runValves(ValvePath& path,float x,const ValveRate& k){

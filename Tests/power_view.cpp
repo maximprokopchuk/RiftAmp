@@ -60,14 +60,20 @@ int main(){
         set(Studio::Early,39);set(Studio::Size,7);
         set(Studio::Ambience,24);set(Studio::Damping,44);
         CHECK(click("roomPage"));CHECK(capture("room-"+String(w)));
+        set(Studio::Grid,47);set(Studio::Supply,38);set(Studio::Recovery,100);set(Studio::Iron,42);
+        CHECK(click("ironPage"));CHECK(capture("iron-"+String(w)));
         MemoryBlock studio;
         {MemoryOutputStream state(studio,false);bank.studio.write(state);}
         CHECK(int(studio.getSize())==Studio::stateBytes);
+        CHECK(click("resetPower")&&bank.snapshot().studio.iron==0&&bank.snapshot().studio.early==39);
+        CHECK(click("roomPage"));
         CHECK(click("resetPower")&&bank.snapshot().studio.early==0&&bank.snapshot().studio.micA==2);
         MemoryInputStream input(studio,false);
         CHECK(bank.studio.restore(&input));
         CHECK(bank.snapshot().studio.early==39&&bank.snapshot().studio.ambience==24);
         CHECK(bank.snapshot().studio.size==7&&bank.snapshot().studio.damping==44);
+        CHECK(bank.snapshot().studio.iron==42&&bank.snapshot().studio.grid==47);
+        CHECK(bank.snapshot().studio.supply==38&&bank.snapshot().studio.recovery==100);
         for(int n=0;n<Studio::stateBytes;++n){
             MemoryInputStream part(studio.getData(),n,false);
             CHECK(!bank.studio.restore(&part)&&part.getPosition()==0);

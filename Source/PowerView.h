@@ -7,7 +7,7 @@ namespace rift {
 class PowerView final : public juce::Component,private juce::Timer {
     using Bank=PowerParameters;
     using Studio=StudioParameters;
-    static constexpr int pageCount=3,stripCount=9+Studio::Count-2;
+    static constexpr int pageCount=4,stripCount=9+Studio::Count-2;
     using Box=juce::Rectangle<float>;
     using Pt=juce::Point<float>;
     using G=juce::Graphics;
@@ -96,7 +96,9 @@ class PowerView final : public juce::Component,private juce::Timer {
         refresh(true);
     }
     void restorePage(){
-        if(page==2){
+        if(page==3){
+            bank.studio.reset(true,Studio::Grid);
+        }else if(page==2){
             bank.studio.reset(true,Studio::Early,Studio::Damping+1);
         }else if(page==1){
             bank.studio.reset(true,Studio::MicA,Studio::Early);
@@ -112,7 +114,7 @@ class PowerView final : public juce::Component,private juce::Timer {
     void refresh(bool force){
         const int head=proc.ampModel->getIndex(),cab=int(proc.read(rift::cabType));
         const auto mix=proc.read(rift::mic);
-        const bool off=!proc.enabledBlock(page?Route::Cabinet:Route::Amplifier);
+        const bool off=!proc.enabledBlock(page==1||page==2?Route::Cabinet:Route::Amplifier);
         if(stamp!=proc.rig.revision.load()){
             stamp=proc.rig.revision.load();
             auto state=proc.rig.setup();
@@ -212,6 +214,84 @@ class PowerView final : public juce::Component,private juce::Timer {
         rect(g,{-62,26,124,52},C(0xff111315),8);rect(g,{-62,29,124,5},steel,1);
         line(g,-57,75,57,75,C(0xff67696a),2);
         text(g,{-55,37,110,34},family?PowerSettings::tubes[family]:"RIFT",24,p.text,true,juce::Justification::centred,.14f);
+    }
+    // Render a synthetic 80 Hz burst through the same envelope and iron
+    // model as the amp. The graph never reads audio-thread state.
+    void drawCycle(G& g,bool active)const{
+        auto settings=bank.snapshot();
+        if(!active)settings.studio={};
+        PowerCurve curve;curve.update(settings,1);
+        HeadSettings head;head.prepare(Head(lastHead),48000);
+        head.iron.setRecovery(settings.studio.recovery);
+        PowerEnvelope envelope;
+        juce::Path trace;
+        constexpr int cycle=600;
+        float sag=0;
+        for(int i=0;i<cycle*7;++i){
+            const int pos=i%cycle;
+            const float x=1.45f*std::sin(pos*(2*pi/cycle));
+            const float draw=std::abs(x);
+            sag+=.001f*(draw-sag);
+            const float y=envelope.tick(x,draw,sag,.38f,curve,head.quick,head.slow,head.iron);
+            if(i<cycle*6)continue;
+            const float u=65+362.f*pos/(cycle-1);
+            const float v=470-45*std::clamp(y,-1.45f,1.45f);
+            if(!pos)trace.startNewSubPath(u,v);
+            else trace.lineTo(u,v);
+        }
+        g.setColour(active?p.accent:p.sub);
+        g.strokePath(trace,juce::PathStrokeType(active?2.7f:1.55f));
+    }
+    void ironPanel(G& g)const{
+        const C steel(0xff515356),dark(0xff101011);
+        const C wire[]={C(0xffb1452f),C(0xffbf9044),C(0xff878e92),C(0xff48656e)};
+        for(int i=0;i<4;i++){
+            const float x=i<2?115:377,d=i<2?-1:1,y=i%2?277:183;
+            juce::Path path;path.startNewSubPath(x,y);
+            path.cubicTo(x+65*d,y,x+12*d,y-48,x+38*d,126);
+            g.setColour(C(0xff050505));g.strokePath(path,juce::PathStrokeType(10));
+            g.setColour(wire[i]);g.strokePath(path,juce::PathStrokeType(7));
+            g.setColour(C(0x55ffffff));g.strokePath(path,juce::PathStrokeType(2));
+        }
+        rect(g,{91,149,310,180},dark,9);
+        juce::ColourGradient plate(steel,246,148,dark,246,322,false);
+        plate.addColour(.28,C(0xff777675));plate.addColour(.31,C(0xff414146));
+        plate.addColour(.73,C(0xff24272a));plate.addColour(.78,steel);
+        g.setGradientFill(plate);g.fillRoundedRectangle(95,150,302,172,8);
+        for(float x:{111.f,381.f})for(float y:{166.f,306.f})screw(g,x,y);
+        rect(g,{126,136,240,200},C(0xff202123),7);
+        for(int i=0;i<47;i++){
+            const float y=143+i*4.f;
+            line(g,129,y,363,y,i%3?steel:C(0xff767878),1.2f);
+            line(g,129,y+2,363,y+2,C(0xff080909),1.4f);
+        }
+        rect(g,{146,169,200,134},C(0xff080909),4);
+        for(float x:{150.f,324.f}){
+            rect(g,{x,171,18,129},steel,3);
+            rect(g,{x+4,173,10,125},dark,3);
+        }
+        juce::ColourGradient copper(C(0xff4d2211),246,177,C(0xff67240e),246,295,false);
+        copper.addColour(.09,C(0xffb95a22));copper.addColour(.26,C(0xffffb16a));
+        copper.addColour(.38,C(0xffbc561f));copper.addColour(.64,C(0xff88300d));
+        copper.addColour(.94,C(0xffea7530));
+        g.setGradientFill(copper);g.fillRoundedRectangle(165,177,162,118,6);
+        for(int i=0;i<39;i++){
+            float x=168+4.f*i;
+            line(g,x,178,x+3,294,C(0x99401a0c),2.f);
+            line(g,x+1,179,x+4,293,C(0x77ffdcae),1.1f);
+        }
+        wash(g,246,232,101,C(0xffff7e36).withAlpha(.0035f*extra[Studio::Iron]));
+        rect(g,{187,217,118,45},C(0xff201a16),4);
+        g.setColour(C(0xff938170));g.drawRoundedRectangle({189,219,114,41},4,1);
+        text(g,{191,220,110,39},S(headNames[lastHead]).toUpperCase(),18,C(0xffe6d9c4),
+             true,juce::Justification::centred,.07f);
+        text(g,{64,353,154,33},"80 Hz TEST",17,p.sub,true,juce::Justification::centredLeft,.08f);
+        line(g,253,370,273,370,p.sub,2);text(g,{280,353,63,33},"Dry",17,p.sub);
+        line(g,342,370,362,370,p.accent,2);text(g,{369,353,63,33},"Iron",17,p.accent);
+        rect(g,{55,392,382,156},C(0xff070809),6);
+        for(int i=0;i<=10;i++)line(g,65+36.2f*i,402,65+36.2f*i,538,p.line.withAlpha(.46f));
+        for(int j=0;j<=6;j++)line(g,65,402+22.67f*j,427,402+22.67f*j,p.line.withAlpha(j==3?.94f:.46f));
+        drawCycle(g,false);drawCycle(g,true);
     }
     void roomPlan(G& g)const{
         using J=juce::Justification;
@@ -366,7 +446,7 @@ public:
             key.setMouseCursor(juce::MouseCursor::PointingHandCursor);
         };
         setup(tabs[0],"Power amp","powerPage");setup(tabs[1],"Cabinet","micPage");
-        setup(tabs[2],"Room","roomPage");
+        setup(tabs[2],"Room","roomPage");setup(tabs[3],"Iron","ironPage");
         setup(done,"Done","closePower");setup(reset,"Reset page","resetPower");
         done.primary=true;
         for(int i=0;i<pageCount;++i)tabs[i].onClick=[this,i]{open(i);};
@@ -431,7 +511,7 @@ public:
         for(int i=0;i<8;++i)
             models[i].setBounds(pixels({533+(i%4)*99.f,246+(i/4)*126.f,94,37}));
         for(int i=0;i<4;++i){
-            sliders[9+i].setBounds(pixels({494,219+i*99.f,431,37}));
+            for(int j:{9,13})sliders[j+i].setBounds(pixels({494,219+i*99.f,431,37}));
             sliders[i].setBounds(pixels({494,287+i*82.f,431,36}));
             sliders[4+i].setBounds(pixels({494+(i/2)*221.f,315+(i%2)*126.f,209,38}));
         }
@@ -494,7 +574,7 @@ public:
                  19,p.text,true,J::centred,.15f);
             hint=nam?"NAM is active. Select a native amp to hear these controls.":
                  disabled?"The amp is bypassed. Enable it in the chain to hear these controls.":
-                 "Stock tubes and all four controls at 5.0 restore the original power stage.";
+                 "Choose Stock and reset both Power amp and Iron for the original circuit.";
         }else if(page==1){
             speaker(g);
             rect(g,{33,520,426,48},p.inset,8);
@@ -520,18 +600,24 @@ public:
                  disabled?"The cabinet is bypassed. Switch it on in Cab / IR to hear changes.":
                  "Drag A or B horizontally for position and down for distance.";
         }else{
-            roomPlan(g);
-            text(g,{494,106,431,38},"CABINET ROOM",18,p.accent,true,J::centredLeft,.1f);
+            const bool iron=page==3;
+            if(iron)ironPanel(g);else roomPlan(g);
+            text(g,{494,106,431,38},iron?"VALVES AND TRANSFORMER":"CABINET ROOM",18,p.accent,true,J::centredLeft,.1f);
             static constexpr const char* hints[]={"Level of the first eight wall reflections",
-                        "Distance between the side walls","Level of the diffuse tail","High-frequency absorption"};
+                        "Distance between the side walls","Level of the diffuse tail","High-frequency absorption",
+                        "Grid conduction and bias shift","Voltage loss under sustained load",
+                        "Recharge time after a loud note","Low-frequency core saturation"};
             for(int i=0;i<4;++i){
-                const int index=Studio::Early+i;
+                const int index=(iron?Studio::Grid:Studio::Early)+i;
                 const float y=154+i*99.f;
                 text(g,{494,y,290,36},Studio::labels[index],23,p.text);
-                text(g,{494,y+34,430,29},hints[i],18,p.sub,false);
-                text(g,{782,y,144,36},S(extra[index],i==1?1:0)+" "+Studio::units[index],23,p.accent,true,J::centredRight);
+                text(g,{494,y+34,430,29},hints[index-Studio::Early],18,p.sub,false);
+                text(g,{782,y,144,36},S(extra[index],index==Studio::Size?1:0)+" "+Studio::units[index],23,p.accent,true,J::centredRight);
             }
-            hint=disabled?"Enable the cabinet block to hear the room.":
+            if(iron)hint=nam?"NAM is active. Select a native amp to hear these controls.":
+                disabled?"Enable the amp to hear the output stage.":
+                "Recovery affects Supply drop. Reset page switches off the Iron controls.";
+            else hint=disabled?"Enable the cabinet block to hear the room.":
                  "Set Early reflections and Ambience to 0% for the original cabinet sound.";
         }
         line(g,1,589,959,589,p.line);
