@@ -2,6 +2,7 @@
 #include "GraphBlocks.h"
 #include "GraphGear.h"
 #include "UiLanguage.h"
+#include "ToneStatus.h"
 
 namespace rift {
 // A single view onto the existing two routes. Keeping the graph constrained to
@@ -55,6 +56,9 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     bool sliding=false,coalesce=false,syncing=false,watching=false;
     int lane=0,block=Route::Amplifier,revision=-1,delaySamples=0;
     bool hasNAM=false,hasIR=false;
+    OnlineTone online;
+    juce::Image mark=toneLogo(true);
+    bool showingTone()const{return online.pack&&lane==0&&block==Route::Amplifier;}
     float levels[2]{};
     Slot pressed,target,hover;
     bool dragging=false,patching=false;
@@ -208,7 +212,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         const int version=proc.rig.revision.load();
         if(version!=revision){
             auto config=proc.rig.setup();
-            hasNAM=config.nam;hasIR=config.dual;
+            hasNAM=config.nam;hasIR=config.dual;online=proc.rig.currentTone();
             revision=version;force=true;
         }
         if(delaySamples!=proc.getLatencySamples()){delaySamples=proc.getLatencySamples();force=true;}
@@ -338,7 +342,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         const int count=parameterCount(block);
         for(int i=0;i<int(dials.size());i++){
             auto& d=dials[i];
-            d.setVisible(!mixing&&i<count);
+            d.setVisible(!mixing&&!showingTone()&&i<count);
             if(i>=count){ids[i]=-1;continue;}
             const int id=sliderIds[block][i];
             const auto& desc=spec[id];
@@ -428,9 +432,20 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         }else graph::stroke(g,p,2.2f);
     }
     void gear(Graphics& g,Box box,int l,int id)const{
+        if(l==0&&id==Route::Amplifier&&online.pack){
+            g.setOpacity(1.f);
+            if(online.cover.isValid())g.drawImage(online.cover,box,juce::RectanglePlacement::centred);
+            else graph::hardware(g,box,state[l],id,0,true);
+            if(mark.isValid()){
+                auto badge=box.withSizeKeepingCentre(juce::jmin(26.f,box.getWidth()),juce::jmin(26.f,box.getHeight()));
+                g.setOpacity(1.f);g.drawImage(mark,badge.withRightX(box.getRight()).withBottomY(box.getBottom()),juce::RectanglePlacement::centred);
+            }
+            return;
+        }
         graph::hardware(g,box,state[l],id,l?0:cabVoice,locked(l,id));
     }
     String caption(int l,int id)const{
+        if(l==0&&id==Route::Amplifier&&online.pack)return "T3K  A"+String(online.architecture);
         if(locked(l,id))return id==Route::Amplifier?"NAM":"Dual IR";
         return shortNames[id];
     }
@@ -458,6 +473,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         if(l==lane&&state.split())plate(g,header.withWidth(38).reduced(3),colour,colour,5);
         label(g,{65,y,38,36},l?"B":"A",21,l==lane&&state.split()?c.dark:colour);
         String text=locked(l,Route::Amplifier)?"NAM":String(headNames[s.head])+" / "+channels[int(s.values[channel])];
+        if(!l&&online.pack)text="TONE3000  /  A"+String(online.architecture);
         if(!s.active(Route::Amplifier))text=uiText("Amp bypassed","Усилитель выкл.");
         label(g,{110,y,164,36},text,17,c.ink,Justify::centredLeft);
         float db=juce::Decibels::gainToDecibels(levels[l],-60.f);
@@ -466,6 +482,8 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             g.fillRoundedRectangle(285+5.f*i,y+15,3.8f,6,1);
         }
         if(!live(l))label(g,{440,y,300,36},uiText("Muted","Заглушено"),16,c.muted);
+        else if(!l&&online.pack&&s.active(Route::Amplifier))
+            label(g,{420,y,375,36},online.model,17,colour,Justify::centredLeft);
         else if(l&&delaySamples>0)label(g,{460,y,265,36},"B +"+String(delaySamples)+uiText(" samples"," сэмплов"),16,c.muted);
         const auto cy=path.getCentreY()-10;
         trace(g,socket(0).getCentre(),{path.getX(),cy},wire);
@@ -695,7 +713,15 @@ public:
             plate(g,{17,518,32,32},colour,colour,6);
             label(g,{17,518,32,32},lane?"B":"A",21,c.dark);
             label(g,{61,514,141,42},names[block],19,c.ink,Justify::centredLeft);
-            if(locked(lane,block))label(g,{207,516,229,37},block==Route::Amplifier?"NAM":"Dual IR",18,colour);
+            if(showingTone()){
+                label(g,{207,516,229,37},"TONE3000   /   A"+String(online.architecture),18,colour);
+                plate(g,{17,562,926,122},c.panel,c.edge,8);
+                gear(g,{32,573,99,99},0,Route::Amplifier);
+                label(g,{153,569,770,33},online.title,22,c.ink,Justify::centredLeft);
+                label(g,{153,602,770,34},online.model,22,colour,Justify::centredLeft);
+                label(g,{153,638,770,32},"@"+online.creator+"     /     "+online.gear+"     /     NAM     /     "+
+                      uiText("Session only","Только на время сессии"),17,c.muted,Justify::centredLeft);
+            }else if(locked(lane,block))label(g,{207,516,229,37},block==Route::Amplifier?"NAM":"Dual IR",18,colour);
             else if(block==Route::Cabinet&&!lane&&cabVoice)
                 label(g,{207,516,229,37},PowerSettings::voices[cabVoice],18,colour);
         }

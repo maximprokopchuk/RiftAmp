@@ -362,18 +362,23 @@ int main(){
     }
     {
         // Inject an offline device flow. These captures show fixture data only.
-        auto fake=[](const rift::t3k::Request& req)->rift::t3k::Reply{
+        juce::MemoryOutputStream cover;
+        CHECK(juce::PNGImageFormat().writeImageToStream(rift::CabArt::image(0).rescaled(400,400),cover));
+        auto fake=[&cover](const rift::t3k::Request& req)->rift::t3k::Reply{
+            if(req.address=="https://www.tone3000.com/fixture.png")return {200,cover.getMemoryBlock(),{}};
             auto body=[](juce::String s){return rift::t3k::Reply{200,{s.toRawUTF8(),s.getNumBytesAsUTF8()},{}};};
             auto tail=req.address.fromFirstOccurrenceOf("/api/v1/",false,false);
             if(tail=="oauth/device_authorization")return body(R"({"device_code":"test","user_code":"TEST-CODE","interval":5,"expires_in":600})");
             if(tail=="oauth/token")return body(R"({"access_token":"example"})");
             if(tail=="user")return body(R"({"username":"demo"})");
-            if(tail.startsWith("tones/"))return body(R"({"data":[
-            {"id":22,"title":"Studio lead / Fixture 01","gear":"amp","format":"nam","user":{"username":"demo_creator"},"license":"Test only","description":"An offline test pack for checking the interface. This is not a real TONE3000 listing."},
+            const auto pack=juce::String::fromUTF8(R"({"id":22,"images":["https://www.tone3000.com/fixture.png"],"title":"Studio Jubilee 2555 / British Drive • Test Pack","gear":"amp-cab","format":"nam","user":{"username":"demo_creator"},"license":"Test only","description":"High-gain rhythm capture with a 4x12 cabinet.\nChoose the balanced version for a close-miked sound.\n\nAMP SETTINGS\nBass 4   Mid 5   Treble 6   Presence 5\n\nCABINET\nClosed-back 4x12\n\nMICS\nDynamic and ribbon\n\nThis offline test description must scroll independently.\nhttps://example.invalid/long-example-reference-for-layout-testing-only/amp-settings-cabinet-microphones-reference-1234567890\nEnd of description"})");
+            if(tail=="tones/22?architecture=2")return body(pack);
+            if(tail.startsWith("tones/"))return body(R"({"data":[)"+pack+R"(,
             {"id":23,"title":"Crunch / Fixture 02","gear":"amp-cab","format":"nam","user":{"username":"demo_creator"},"license":"Test only"},
             {"id":24,"title":"Boost / Fixture 03","gear":"pedal","format":"nam","user":{"username":"demo_creator"},"license":"Test only"},
             {"id":25,"title":"Clean / Fixture 04","gear":"amp","format":"nam","user":{"username":"demo_creator"},"license":"Test only"}]})");
-            if(tail.startsWith("models?"))return body(R"({"data":[{"name":"Unselected","size":"test","tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/4"},{"name":"Demo linear","size":"test","tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/5"}]})");
+            if(tail.startsWith("models?")&&tail.contains("architecture=1"))return body(R"({"data":[]})");
+            if(tail.startsWith("models?"))return body(R"({"data":[{"id":4,"name":"Unselected","size":"test","tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/4"},{"id":5,"name":"Drive 02 BAL CAB / Linear","size":null,"tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/5"}]})");
             if(tail=="models/5")return body(R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.7]})");
             return {};
         };
@@ -392,12 +397,13 @@ int main(){
             }
             return false;
         };
-        auto shot=[&](juce::String name){
-            auto image=demo.createComponentSnapshot(demo.getLocalBounds());
+        auto snapshot=[&](juce::Component& target,juce::String name){
+            auto image=target.createComponentSnapshot(target.getLocalBounds());
             auto file=dir.getChildFile(name+".png");
             juce::MemoryOutputStream stream;
             return juce::PNGImageFormat().writeImageToStream(image,stream)&&file.replaceWithData(stream.getData(),stream.getDataSize());
         };
+        auto shot=[&](juce::String name){return snapshot(demo,name);};
         auto* field=dynamic_cast<juce::TextEditor*>(demo.findChildWithID("clientId"));
         CHECK(field);field->setText("test-public");CHECK(clickDemo("Connect"));
         CHECK(waitUntil([&]{return demo.findChildWithID("Open activation page")->isVisible();}));
@@ -405,14 +411,85 @@ int main(){
         CHECK(waitUntil([&]{return demo.findChildWithID("pack0")->isVisible();}));
         CHECK(shot("tone-list")&&clickDemo("pack0"));
         CHECK(waitUntil([&]{return demo.findChildWithID("Load model")->isEnabled();}));
-        auto* filter=dynamic_cast<juce::TextEditor*>(demo.findChildWithID("modelFilter"));CHECK(filter);
-        filter->setText("not found",false);filter->onTextChange();CHECK(!demo.findChildWithID("Load model")->isEnabled());
-        filter->setText("linear",false);filter->onTextChange();CHECK(demo.findChildWithID("Load model")->isEnabled());
+        auto* filter=dynamic_cast<juce::TextEditor*>(demo.findChildWithID("modelFilter"));
+        auto* desc=dynamic_cast<juce::TextEditor*>(demo.findChildWithID("packDescription"));
+        auto* arch=dynamic_cast<juce::ComboBox*>(demo.findChildWithID("architecture"));
+        auto* models=dynamic_cast<juce::ComboBox*>(demo.findChildWithID("modelChoices"));
+        CHECK(filter&&desc&&arch&&models&&desc->isReadOnly()&&desc->isMultiLine());
+        CHECK(arch->getSelectedId()==2&&models->getNumItems()==2);
+        CHECK(desc->getTextHeight()>desc->getHeight());
+        CHECK(desc->getText().endsWith("End of description")&&!audition.rig.setup().nam);
+        for(int w:{720,1536,990}){
+            demo.setSize(w,juce::roundToInt(w*1192./1536.));
+            for(auto* c:demo.getChildren())if(c->isVisible()){
+                CHECK(demo.getLocalBounds().contains(c->getBounds()));
+                for(auto* other:demo.getChildren())if(other!=c&&other->isVisible())
+                    CHECK(!c->getBounds().intersects(other->getBounds()));
+            }
+        }
+        filter->setText("not found",false);filter->onTextChange();
+        CHECK(!models->isEnabled()&&!clickDemo("Load model")&&clickDemo("Recover"));
+        filter->setText("linear",false);filter->onTextChange();
+        CHECK(models->getSelectedId()==2&&models->getText()=="Drive 02 BAL CAB / Linear");
         CHECK(shot("tone-details")&&clickDemo("Load model"));
         CHECK(waitUntil([&]{return audition.rig.setup().nam;}));
-        CHECK(audition.rig.setup().files[2].online);
+        auto active=audition.rig.currentTone();
+        CHECK(active.pack==22&&active.architecture==2&&active.includesCab()&&active.key=="5"&&active.cover.getWidth()==384);
+        CHECK(audition.rig.setup().files[2].online&&!clickDemo("Load model")&&shot("tone-active"));
+        CHECK(clickDemo("Pin pack")&&audition.toneBookmark.load()==active.reference());
+        CHECK(demo.findChildWithID("Go to Amp")->isVisible());
+        bool returned=false;
+        demo.onReturnToAmp=[&]{returned=true;};
+        CHECK(clickDemo("Go to Amp")&&returned&&!demo.isVisible());
+        demo.open(juce::Colours::orange,true);
+        CHECK(models->getSelectedId()==2&&clickDemo("Back")&&arch->getSelectedId()==1);
+        CHECK(clickDemo("Pinned pack"));
+        CHECK(waitUntil([&]{return demo.findChildWithID("Go to Amp")->isVisible()&&arch->isEnabled();}));
+        CHECK(models->getSelectedId()==2&&arch->getSelectedId()==2);
+        arch->setSelectedId(1,juce::dontSendNotification);arch->onChange();
+        CHECK(waitUntil([&]{return arch->isEnabled();}));
+        CHECK(!models->isEnabled()&&!clickDemo("Load model")&&!clickDemo("Pin pack")&&shot("tone-empty"));
+        CHECK(clickDemo("Recover")&&waitUntil([&]{return arch->isEnabled();}));
+        CHECK(arch->getSelectedId()==2&&models->getSelectedId()==2&&clickDemo("Done"));
+        // Recreate the editor while keeping the processor, as in a DAW.
+        std::unique_ptr<juce::AudioProcessorEditor> live(audition.createEditor());
+        auto& panel=static_cast<rift::Panel&>(*live);
+        auto* deck=panel.findChildWithID("toneDeck");
+        CHECK(deck&&deck->isVisible()&&deck->getTitle().contains(active.model)&&deck->getTitle().contains("A2"));
+        for(int style=0;style<3;++style){
+            panel.setStyle(style);
+            for(int w:{720,990,1536}){
+                panel.setSize(w,juce::roundToInt(w*1192./1536.));
+                CHECK(deck->isVisible()&&deck->getBottom()<w*.65);
+                for(auto* c:deck->getChildren())CHECK(deck->getLocalBounds().contains(c->getBounds()));
+                if(w==720)CHECK(snapshot(panel,"tone-amp-"+juce::String(style)));
+                if(!style&&w==990)CHECK(snapshot(panel,"tone-amp"));
+            }
+        }
+        panel.setStyle(0);panel.setSize(990,768);
+        auto* toggle=dynamic_cast<juce::Button*>(deck->findChildWithID("Cab"));
+        CHECK(toggle&&audition.enabledBlock(rift::Route::Cabinet));toggle->onClick();
+        CHECK(!audition.enabledBlock(rift::Route::Cabinet)&&audition.rig.currentTone().pack==22);
+        audition.write(rift::power,0,true);CHECK(rift::toneBypass(audition).isNotEmpty());
+        audition.write(rift::power,1,true);CHECK(rift::toneBypass(audition).isEmpty());
+        auto route=audition.route();route.advanced=true;audition.changeRoute(route);
+        audition.toggleBlock(rift::Route::Amplifier);CHECK(rift::toneBypass(audition).isNotEmpty());
+        audition.toggleBlock(rift::Route::Amplifier);CHECK(rift::toneBypass(audition).isEmpty());
+        auto* graph=dynamic_cast<rift::GraphView*>(panel.findChildWithID("graphView"));
+        CHECK(graph);graph->open();CHECK(snapshot(panel,"tone-chain"));graph->setVisible(false);
+        rift::uiChoice().store(true);panel.setTab(1);demo.open(juce::Colours::orange);
+        CHECK(snapshot(panel,"tone-amp-ru")&&shot("tone-active-ru"));
+        rift::uiChoice().store(false);panel.setTab(1);
+        juce::MemoryBlock state;audition.getStateInformation(state);
+        rift::Processor reopened;reopened.setStateInformation(state.getData(),int(state.getSize()));
+        CHECK(reopened.toneBookmark.load()==active.reference()&&!reopened.rig.currentTone().pack&&!reopened.rig.setup().nam);
+        auto raw=std::string(static_cast<const char*>(state.getData()),state.getSize());
+        CHECK(raw.find("Jubilee")==std::string::npos&&raw.find("demo_creator")==std::string::npos&&raw.find("BAL CAB")==std::string::npos);
+        auto* builtin=dynamic_cast<juce::Button*>(deck->findChildWithID("Built-in amp"));
+        CHECK(builtin);builtin->onClick();panel.setTab(1);
+        CHECK(!deck->isVisible()&&!audition.rig.setup().nam);
         CHECK(clickDemo("Sign out"));
-        CHECK(waitUntil([&]{return !audition.rig.setup().nam;}));
+        CHECK(waitUntil([&]{return !audition.rig.setup().files[2].online;}));
         std::cout<<"Embedded catalog sign-in, user selection, model application and sign-out OK\n";
     }
     auto makeWave=[&](int at,const char* name,int value){
