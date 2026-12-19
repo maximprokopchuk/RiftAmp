@@ -94,7 +94,7 @@ public:
         }else{
             int n=tab==1?7:tab==2?4:9;
             const int cabIds[]={mic,space,lowCut,highCut};
-            const char* cabNames[]={"Ribbon blend","Room","Low cut","High cut"};
+            const char* cabNames[]={"Mic B blend","Room","Low cut","High cut"};
             for(int i=0;i<n;++i){
                 int id=tab==1?gain+i:tab==2?cabIds[i]:band0+i;
                 controls.push_back({id,{left+i*width/n,digital?438.f:526.f,width/n,digital?397.f:301.f},

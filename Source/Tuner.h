@@ -46,12 +46,21 @@ class Tuner {
         if(recent<n*2.5e-8f)return 0; // approximately -70 dBFS
         const int lo=int(rate/1440.f),hi=std::min(maxLag,int(rate/26.f)+1);
         std::array<float,maxLag+2> score{};
+        // Reuse window energies for the overlapping lags. Four independent
+        // dot products shorten the dependency chain on the editor thread.
+        std::array<double,maxWindow+1> power;
+        power[0]=0;
+        for(int i=0;i<n;++i)power[i+1]=power[i]+double(x[i])*x[i];
         for(int lag=lo-1;lag<=hi+1;++lag){
-            double xx=0,yy=0,xy=0;
-            for(int i=lag;i<n;++i){
-                const double a=x[i], b=x[i-lag];
-                xx+=a*a; yy+=b*b; xy+=a*b;
+            const double xx=power[n]-power[lag],yy=power[n-lag];
+            double a=0,b=0,c=0,d=0;
+            int i=lag;
+            for(;i+3<n;i+=4){
+                a+=double(x[i])*x[i-lag];b+=double(x[i+1])*x[i+1-lag];
+                c+=double(x[i+2])*x[i+2-lag];d+=double(x[i+3])*x[i+3-lag];
             }
+            double xy=(a+b)+(c+d);
+            for(;i<n;++i)xy+=double(x[i])*x[i-lag];
             score[lag]=float(xy/std::sqrt(std::max(1.e-24,xx*yy)));
         }
         auto fit=[&](int i){
@@ -111,13 +120,16 @@ public:
         const auto id=session.load();
         if(!(id&1u))return;
         if(writer!=id){writer=id;phase=0;total=0;lowL={};lowR={};}
+        const auto before=total;
         for(int i=0;i<count;++i){
             float a=lowL.tick(left[i],alpha),b=right?lowR.tick(right[i],alpha):a;
             if(++phase!=factor)continue;
             phase=0;
             ring[total%history].store({a,b},std::memory_order_relaxed);
-            published.store({id,++total},std::memory_order_release);
+            // Bound the unpublished span for oversized offline callbacks.
+            if((++total&127u)==0)published.store({id,total},std::memory_order_release);
         }
+        if(total!=before&&(total&127u))published.store({id,total},std::memory_order_release);
     }
     // Message thread. No waiting, even if a host is rendering faster than real time.
     Reading read() const noexcept {
@@ -134,7 +146,7 @@ public:
             lsum+=l[i]; rsum+=r[i]; lp+=l[i]*l[i]; rp+=r[i]*r[i];
         }
         const auto now=published.load(std::memory_order_acquire);
-        if(now.session!=end.session||now.total-end.total>=history-uint32_t(n)||session.load()!=end.session)return {};
+        if(now.session!=end.session||now.total-end.total>=history-uint32_t(n)-128u||session.load()!=end.session)return {};
         // Track the louder side. Summing a stereo DI could cancel opposite polarities.
         const float hz=frequency(lp-lsum*lsum/n>=rp-rsum*rsum/n?l.data():r.data(),n,rate);
         if(hz==0)return {end.total};

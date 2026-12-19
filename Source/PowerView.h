@@ -6,6 +6,8 @@ namespace rift {
 // All indicator and control geometry shares a uniformly scaled design space.
 class PowerView final : public juce::Component,private juce::Timer {
     using Bank=PowerParameters;
+    using Studio=StudioParameters;
+    static constexpr int pageCount=4,stripCount=9+Studio::Count-2;
     using Box=juce::Rectangle<float>;
     using Pt=juce::Point<float>;
     using G=juce::Graphics;
@@ -69,14 +71,15 @@ class PowerView final : public juce::Component,private juce::Timer {
     };
     Processor& proc;
     Bank& bank;
-    Key tabs[2],done,reset,buttons[6];
-    Strip sliders[9];
-    std::array<std::unique_ptr<juce::SliderParameterAttachment>,9> links;
+    Key tabs[pageCount],done,reset,buttons[6],models[8];
+    Strip sliders[stripCount];
+    std::array<std::unique_ptr<juce::SliderParameterAttachment>,stripCount> links;
     int page=0,stamp=-1,drag=-1;
     Pt grab;
     bool nam=false,dual=false,disabled=false;
     int lastHead=-1,lastCab=-1;
     std::array<float,Bank::Count> previous{};
+    std::array<float,Studio::Count> extra{};
     float lastMix=-1;
     float scale()const{return juce::jmax(.01f,juce::jmin((getWidth()-18.f)/width,(getHeight()-14.f)/height));}
     Pt origin()const{return {(getWidth()-width*scale())*.5f,(getHeight()-height*scale())*.5f};}
@@ -93,7 +96,12 @@ class PowerView final : public juce::Component,private juce::Timer {
         refresh(true);
     }
     void restorePage(){
-        if(page){
+        if(page==3){
+            bank.studio.reset(true,Studio::Grid);
+        }else if(page==2){
+            bank.studio.reset(true,Studio::Early,Studio::Damping+1);
+        }else if(page==1){
+            bank.studio.reset(true,Studio::MicA,Studio::Early);
             bank.reset(true,Bank::Voice,Bank::Voice+1);bank.reset(true,Bank::DynPos);
             auto* control=proc.pars[rift::mic];
             put(control,control->convertFrom0to1(control->getDefaultValue()));
@@ -106,7 +114,7 @@ class PowerView final : public juce::Component,private juce::Timer {
     void refresh(bool force){
         const int head=proc.ampModel->getIndex(),cab=int(proc.read(rift::cabType));
         const auto mix=proc.read(rift::mic);
-        const bool off=!proc.enabledBlock(page?Route::Cabinet:Route::Amplifier);
+        const bool off=!proc.enabledBlock(page==1||page==2?Route::Cabinet:Route::Amplifier);
         if(stamp!=proc.rig.revision.load()){
             stamp=proc.rig.revision.load();
             auto state=proc.rig.setup();
@@ -117,7 +125,15 @@ class PowerView final : public juce::Component,private juce::Timer {
             const auto v=bank.read(i);
             if(previous[i]!=v){previous[i]=v;changed=true;}
         }
+        for(int i=0;i<Studio::Count;++i){
+            const auto v=bank.studio.read(i);
+            if(extra[i]!=v){extra[i]=v;changed=true;}
+        }
         if(!changed)return;
+        for(int i=0;i<8;++i)
+            models[i].setToggleState(i%4==int(extra[i/4]),juce::dontSendNotification);
+        for(int i=9;i<stripCount;++i)
+            sliders[i].setValue(extra[Studio::Early+i-9],juce::dontSendNotification);
         lastHead=head;lastCab=cab;lastMix=mix;disabled=off;
         int choice=page?(previous[Bank::Voice]==0?cab:int(previous[Bank::Voice])+2):int(previous[Bank::Tube]);
         for(int i=0;i<6;++i)buttons[i].setToggleState(i==choice,juce::dontSendNotification);
@@ -137,7 +153,7 @@ class PowerView final : public juce::Component,private juce::Timer {
         return {x,y};
     }
     int hit(Pt pos)const{
-        if(page)for(int i=0;i<2;++i){
+        if(page==1)for(int i=0;i<2;++i){
             const auto c=capsule(i);
             if(Box(c.x-23,c.y-24,46,133).contains(pos))return i;
         }
@@ -199,7 +215,170 @@ class PowerView final : public juce::Component,private juce::Timer {
         line(g,-57,75,57,75,C(0xff67696a),2);
         text(g,{-55,37,110,34},family?PowerSettings::tubes[family]:"RIFT",24,p.text,true,juce::Justification::centred,.14f);
     }
+    // Render a synthetic 80 Hz burst through the same envelope and iron
+    // model as the amp. The graph never reads audio-thread state.
+    void drawCycle(G& g,bool active)const{
+        auto settings=bank.snapshot();
+        if(!active)settings.studio={};
+        PowerCurve curve;curve.update(settings,1);
+        HeadSettings head;head.prepare(Head(lastHead),48000);
+        head.iron.setRecovery(settings.studio.recovery);
+        PowerEnvelope envelope;
+        juce::Path trace;
+        constexpr int cycle=600;
+        float sag=0;
+        for(int i=0;i<cycle*7;++i){
+            const int pos=i%cycle;
+            const float x=1.45f*std::sin(pos*(2*pi/cycle));
+            const float draw=std::abs(x);
+            sag+=.001f*(draw-sag);
+            const float y=envelope.tick(x,draw,sag,.38f,curve,head.quick,head.slow,head.iron);
+            if(i<cycle*6)continue;
+            const float u=65+362.f*pos/(cycle-1);
+            const float v=470-45*std::clamp(y,-1.45f,1.45f);
+            if(!pos)trace.startNewSubPath(u,v);
+            else trace.lineTo(u,v);
+        }
+        g.setColour(active?p.accent:p.sub);
+        g.strokePath(trace,juce::PathStrokeType(active?2.7f:1.55f));
+    }
+    void ironPanel(G& g)const{
+        const C steel(0xff515356),dark(0xff101011);
+        const C wire[]={C(0xffb1452f),C(0xffbf9044),C(0xff878e92),C(0xff48656e)};
+        for(int i=0;i<4;i++){
+            const float x=i<2?115:377,d=i<2?-1:1,y=i%2?277:183;
+            juce::Path path;path.startNewSubPath(x,y);
+            path.cubicTo(x+65*d,y,x+12*d,y-48,x+38*d,126);
+            g.setColour(C(0xff050505));g.strokePath(path,juce::PathStrokeType(10));
+            g.setColour(wire[i]);g.strokePath(path,juce::PathStrokeType(7));
+            g.setColour(C(0x55ffffff));g.strokePath(path,juce::PathStrokeType(2));
+        }
+        rect(g,{91,149,310,180},dark,9);
+        juce::ColourGradient plate(steel,246,148,dark,246,322,false);
+        plate.addColour(.28,C(0xff777675));plate.addColour(.31,C(0xff414146));
+        plate.addColour(.73,C(0xff24272a));plate.addColour(.78,steel);
+        g.setGradientFill(plate);g.fillRoundedRectangle(95,150,302,172,8);
+        for(float x:{111.f,381.f})for(float y:{166.f,306.f})screw(g,x,y);
+        rect(g,{126,136,240,200},C(0xff202123),7);
+        for(int i=0;i<47;i++){
+            const float y=143+i*4.f;
+            line(g,129,y,363,y,i%3?steel:C(0xff767878),1.2f);
+            line(g,129,y+2,363,y+2,C(0xff080909),1.4f);
+        }
+        rect(g,{146,169,200,134},C(0xff080909),4);
+        for(float x:{150.f,324.f}){
+            rect(g,{x,171,18,129},steel,3);
+            rect(g,{x+4,173,10,125},dark,3);
+        }
+        juce::ColourGradient copper(C(0xff4d2211),246,177,C(0xff67240e),246,295,false);
+        copper.addColour(.09,C(0xffb95a22));copper.addColour(.26,C(0xffffb16a));
+        copper.addColour(.38,C(0xffbc561f));copper.addColour(.64,C(0xff88300d));
+        copper.addColour(.94,C(0xffea7530));
+        g.setGradientFill(copper);g.fillRoundedRectangle(165,177,162,118,6);
+        for(int i=0;i<39;i++){
+            float x=168+4.f*i;
+            line(g,x,178,x+3,294,C(0x99401a0c),2.f);
+            line(g,x+1,179,x+4,293,C(0x77ffdcae),1.1f);
+        }
+        wash(g,246,232,101,C(0xffff7e36).withAlpha(.0035f*extra[Studio::Iron]));
+        rect(g,{187,217,118,45},C(0xff201a16),4);
+        g.setColour(C(0xff938170));g.drawRoundedRectangle({189,219,114,41},4,1);
+        text(g,{191,220,110,39},S(headNames[lastHead]).toUpperCase(),18,C(0xffe6d9c4),
+             true,juce::Justification::centred,.07f);
+        text(g,{64,353,154,33},"80 Hz TEST",17,p.sub,true,juce::Justification::centredLeft,.08f);
+        line(g,253,370,273,370,p.sub,2);text(g,{280,353,63,33},"Dry",17,p.sub);
+        line(g,342,370,362,370,p.accent,2);text(g,{369,353,63,33},"Iron",17,p.accent);
+        rect(g,{55,392,382,156},C(0xff070809),6);
+        for(int i=0;i<=10;i++)line(g,65+36.2f*i,402,65+36.2f*i,538,p.line.withAlpha(.46f));
+        for(int j=0;j<=6;j++)line(g,65,402+22.67f*j,427,402+22.67f*j,p.line.withAlpha(j==3?.94f:.46f));
+        drawCycle(g,false);drawCycle(g,true);
+    }
+    void roomPlan(G& g)const{
+        using J=juce::Justification;
+        const float sizeValue=extra[Studio::Size],wet=extra[Studio::Early]*.01f;
+        const float left=62,right=430,top=186,bottom=474;
+        text(g,{66,124,360,46},"ROOM PLAN",18,p.sub,true,J::centred,.14f);
+        line(g,left,174,right,174,p.sub);
+        for(float x:{left,right})line(g,x,167,x,181,p.sub);
+        rect(g,{205,160,82,28},p.inset,2);
+        text(g,{205,158,82,31},S(sizeValue,1)+" m",19,p.text,true,J::centred);
+        const C edge(0xff171717),wood(0xff4a392e);
+        rect(g,{left,top,right-left,bottom-top},wood,4);
+        for(int i=0;i<24;i++){
+            float y=top+i*12;
+            rect(g,{left,y,368,11},wood.brighter((i*3%7)*.035f));
+            for(int j=0;j<3;++j)line(g,left+22+(i*29%70)+128*j,y,left+22+(i*29%70)+128*j,y+11,wood);
+        }
+        // Corner traps and absorption panels around the live area.
+        for(int i=0;i<4;i++){
+            float x=i&1?right:left,y=i&2?bottom:top;
+            juce::Path trap;
+            trap.addTriangle(x,y,x+(i&1?-45:45),y,x,y+(i&2?-45:45));
+            g.setColour(edge);g.fillPath(trap);
+            for(int j=0;j<6;++j){
+                auto a=(j+1)*6.f;
+                line(g,x+(i&1?-a:a),y,x,y+(i&2?-a:a),p.line,2);
+            }
+        }
+        for(int i=0;i<3;i++)for(int j=0;j<2;j++){
+            float x=128+82*i,y=j?bottom-13:top;
+            rect(g,{x,y,72,13},edge,3);
+            rect(g,{x+4,y+2,64,9},p.line,2);
+            for(int k=0;k<8;++k)line(g,x+8+8*k,y+3,x+8+8*k,y+9,edge);
+        }
+        for(float x:{left,right-14})
+            for(int j=0;j<18;++j)rect(g,{x,244.f+j*9,14,7},j%2?p.card:edge,1);
+        const C reflection=p.accent.withAlpha(.18f+.82f*wet);
+        wash(g,237,330,143,p.accent.withAlpha(.007f*extra[Studio::Ambience]));
+        for(int j=0;j<3;++j){
+            const auto ink=reflection.withMultipliedAlpha(1-.17f*j);
+            float x=j==0?216:j==1?266:415,y=j==0?200:j==1?460:264;
+            line(g,152,330,x,y,ink,2);line(g,x,y,301,335,ink,2);
+            disc(g,x,y,5,ink);
+        }
+        line(g,151,330,301,335,p.text,2);
+        for(int i=0;i<5;i++){
+            const float r=28+19*i;
+            juce::Path arc;
+            arc.addCentredArc(152,330,r,r,0,.91f,2.23f,true);
+            g.setColour(p.text.withAlpha(.49f-i*.073f));
+            g.strokePath(arc,juce::PathStrokeType(2.f));
+        }
+        rect(g,{105,282,48,98},edge,5);
+        for(int j=0;j<2;j++){
+            disc(g,144,307+48*j,14,edge);
+            line(g,151,290+48*j,151,324+48*j,p.accent,4);
+        }
+        rect(g,{121,314,8,34},p.line,2);
+        for(int j=0;j<2;j++){
+            float x=307+j*15,y=321+25*j;
+            line(g,x,y,x+29,y,edge,15);line(g,x+8,y,x+29,y,p.sub,5);
+            disc(g,x,y,11,edge);disc(g,x,y,7,j?p.text:p.accent);
+        }
+        g.setColour(p.line);g.drawRoundedRectangle({left,top,368,288},3,3);
+        rect(g,{64,494,364,55},p.card,8);
+        text(g,{80,494,205,55},"FIRST REFLECTION",17,p.sub,true,J::centredLeft,.08f);
+        text(g,{290,494,118,55},S(1+390*sizeValue/343,1)+" ms",24,p.accent,true,J::centredRight);
+    }
+    void enclosure(G& g)const{
+        G::ScopedSaveState save(g);
+        g.reduceClipRegion(juce::Rectangle<int>(33,115,426,407));
+        const C leather(0xff242424),trim(0xff8a8072);
+        rect(g,{40,121,412,396},leather,15);
+        for(int i=0;i<98;++i){
+            line(g,43,123+4*i,449,123+4*i,C(0x19000000));
+        }
+        g.setColour(trim);
+        g.drawRoundedRectangle({54,129,384,380},15,2);
+        for(float x:{40.f,400.f})for(float y:{121.f,466.f}){
+            juce::ColourGradient cap(trim,x,y,C(0xff101010),x+49,y+46,false);
+            cap.addColour(.28,C(0xff474a4a));cap.addColour(.66,C(0xff282828));
+            g.setGradientFill(cap);g.fillRoundedRectangle(x,y,52,51,9);
+            screw(g,x+26,y+25);
+        }
+    }
     void speaker(G& g)const{
+        enclosure(g);
         const float x=246,y=319;
         auto ring=[&](float r,C col,float thickness){
             g.setColour(col);g.drawEllipse(centred(x,y,2*r,2*r),thickness);
@@ -227,19 +406,36 @@ class PowerView final : public juce::Component,private juce::Timer {
             line(g,pos,255,pos,449,col.withAlpha(.3f));
             line(g,i?270:68,top,i?424:222,top,col.withAlpha(.38f));
             for(int j=0;j<=10;++j)line(g,pos-4,271+j*16.72f,pos+4,271+j*16.72f,col.withAlpha(.45f));
-            const float w=i?19.f:15.f;
+            const int type=int(extra[Studio::MicA+i]);
+            const float w=type==0?14.f:type==1?19.f:21.f;
             const C dark(0xff090b0f);
-            rect(g,{pos-w-2,top+14,2*w+6,109},C(0x88000000),9);
-            line(g,pos,top+67,pos,560,dark,10);line(g,pos-2,top+67,pos-2,560,C(0xff3d4143),2);
-            g.setGradientFill(juce::ColourGradient(C(0xff787d82),pos-w,0,dark,pos+w,0,false));
-            g.fillRoundedRectangle(pos-w,top+14,2*w,96,7);
-            rect(g,{pos-w-2,top+17,2*w+4,i?51.f:32.f},C(0xff121316),4);
-            for(int j=0;j<(i?11:7);++j)line(g,pos-w,top+22+4*j,pos+w,top+22+4*j,C(0xff66696c),1.4f);
-            if(i)for(float k:{-14.f,0.f,14.f})line(g,pos+k,top+20,pos+k,top+68,C(0xffafb0ac),2);
-            rect(g,{pos-w,top+(i?73:55),w*2,4},col,2);
-            rect(g,{pos-w+1,top+97,2*w-2,5},dark,2);
+            const C metal=type==2?C(0xffefce85):type==1?C(0xffcfcbc3):C(0xff787d82);
+            juce::Path cable;
+            cable.startNewSubPath(pos,top+95);
+            cable.cubicTo(pos,top+162,pos+(i?43:-43),479,pos+(i?13:-13),550);
+            g.setColour(dark);g.strokePath(cable,juce::PathStrokeType(9));
+            g.setColour(C(0xff484848));g.strokePath(cable,juce::PathStrokeType(2));
+            rect(g,{pos-w+1,top+11,2*w+5,110},C(0x78000000),9);
+            auto tubePart=[&](float dx,float y,float h,C ink,float round){
+                juce::ColourGradient grad(ink.darker(),pos-dx,top,dark,pos+dx,top,false);
+                grad.addColour(.2,ink);grad.addColour(.45,ink.darker(.4f));grad.addColour(.91,ink.darker(2.f));
+                g.setGradientFill(grad);g.fillRoundedRectangle(pos-dx,top+y,2*dx,h,round);
+            };
+            tubePart(8,92,27,C(0xff5d5c59),3);
+            tubePart(type==3?12:w*.82f,15,88,C(0xff393c40),6);
+            const float length=type==0?26.f:type==1?52.f:type==2?44.f:60.f;
+            tubePart(w,16,length,metal,type==0?4.f:12.f);
+            for(int j=0;j<(length-6)*.3f;++j)
+                line(g,pos-w+3,top+21+3*j,pos+w-3,top+21+3*j,dark.withAlpha(.76f),1.6f);
+            if(type==2||type==0)for(int j=-3;j<4;++j)
+                line(g,pos+3*j,top+19,pos+3*j,top+11+length,dark.withAlpha(.6f));
+            if(type==1)for(float k:{-14.f,0.f,14.f})
+                line(g,pos+k,top+19,pos+k,top+65,metal,2);
+            if(type==3)tubePart(w+1,14,55,C(0xff303135),16);
+            rect(g,{pos-w*.88f,top+18+length,w*1.76f,4},col,2);
+            rect(g,{pos-9,top+97,18,3},dark,2);
             disc(g,pos,top,23,dark);disc(g,pos,top,20,col);disc(g,pos,top,17,drag==i?col:dark);
-            text(g,centred(pos,top,33,32),i?"R":"D",21,drag==i?dark:col,true,juce::Justification::centred);
+            text(g,centred(pos,top,33,32),i?"B":"A",21,drag==i?dark:col,true,juce::Justification::centred);
         }
     }
 public:
@@ -250,18 +446,27 @@ public:
             key.setMouseCursor(juce::MouseCursor::PointingHandCursor);
         };
         setup(tabs[0],"Power amp","powerPage");setup(tabs[1],"Cabinet","micPage");
+        setup(tabs[2],"Room","roomPage");setup(tabs[3],"Iron","ironPage");
         setup(done,"Done","closePower");setup(reset,"Reset page","resetPower");
         done.primary=true;
-        for(int i=0;i<2;++i)tabs[i].onClick=[this,i]{open(i);};
+        for(int i=0;i<pageCount;++i)tabs[i].onClick=[this,i]{open(i);};
         done.onClick=[this]{setVisible(false);};reset.onClick=[this]{restorePage();};
         for(int i=0;i<6;++i){
             setup(buttons[i],"","powerOption"+S(i));
             buttons[i].onClick=[this,i]{select(i);};
         }
-        for(int i=0;i<9;++i){
+        for(int i=0;i<8;++i){
+            setup(models[i],StudioSettings::mics[i%4],"micType"+S(i));
+            models[i].setTitle(S(i<4?"Mic A ":"Mic B ")+StudioSettings::mics[i%4]);
+            models[i].onClick=[this,i]{
+                put(bank.studio.values[i/4],float(i%4));refresh(true);
+            };
+        }
+        for(int i=0;i<stripCount;++i){
             auto& s=sliders[i];s.setSliderStyle(juce::Slider::LinearHorizontal);
             s.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);
-            auto* v=i==8?proc.pars[rift::mic]:bank.values[Bank::Sag+i];
+            auto* v=i>8?bank.studio.values[Studio::Early+i-9]:
+                    i==8?proc.pars[rift::mic]:bank.values[Bank::Sag+i];
             s.setTitle(v->getName(64));s.setComponentID(v->getParameterID());
             addAndMakeVisible(s);
             links[i]=std::make_unique<juce::SliderParameterAttachment>(*v,s);
@@ -273,20 +478,24 @@ public:
     void applyTheme(const Theme& theme){
         p={theme.accent,theme.text,theme.tint(0xffb5ada4),theme.tint(0xff47433e),
            theme.tint(0xff1b1918),theme.tint(0xff0d0e0e),theme.tint(0xff2a2725)};
-        for(auto* key:{&tabs[0],&tabs[1],&done,&reset})key->pal=p;
+        done.pal=reset.pal=p;
+        for(auto& key:tabs)key.pal=p;
+        for(auto& key:models)key.pal=p;
         for(auto& key:buttons)key.pal=p;
         for(auto& slider:sliders)slider.pal=p;
         repaint();
     }
     void open(int tab=0){
-        finishDrag();page=tab==1?1:0;
-        for(int i=0;i<2;++i)tabs[i].setToggleState(page==i,juce::dontSendNotification);
+        finishDrag();page=tab>=0&&tab<pageCount?tab:0;
+        for(int i=0;i<pageCount;++i)tabs[i].setToggleState(page==i,juce::dontSendNotification);
         for(int i=0;i<6;++i){
-            buttons[i].setVisible(page||i<4);
+            buttons[i].setVisible(page==1||(page==0&&i<4));
             if(!page&&i>=4)continue;
             buttons[i].setButtonText(page?(i<3?cabs[i]:PowerSettings::voices[i-2]):PowerSettings::tubes[i]);
         }
-        for(int i=0;i<9;++i)sliders[i].setVisible(page?i>=4:i<4);
+        for(auto& model:models)model.setVisible(page==1);
+        for(int i=0;i<stripCount;++i)
+            sliders[i].setVisible(page==(i<4?0:i<9?1:i<13?2:3));
         refresh(true);resized();setVisible(true);toFront(false);
         if(isShowing())grabKeyboardFocus();
     }
@@ -294,16 +503,19 @@ public:
         if(isVisible())startTimerHz(20);else{stopTimer();finishDrag();}
     }
     void resized()override{
-        tabs[0].setBounds(pixels({342,28,143,46}));tabs[1].setBounds(pixels({491,28,140,46}));
+        for(int i=0;i<pageCount;++i)tabs[i].setBounds(pixels({290+i*124.f,28,118,46}));
         done.setBounds(pixels({818,28,108,46}));reset.setBounds(pixels({780,608,146,42}));
         for(int i=0;i<6;++i)
-            buttons[i].setBounds(pixels(page?Box(494+146.f*(i%3),147+52.f*(i/3),139,44):
+            buttons[i].setBounds(pixels(page?Box(494+146.f*(i%3),147+43.f*(i/3),139,38):
                                              Box(494+i*109.5f,147,102,46)));
+        for(int i=0;i<8;++i)
+            models[i].setBounds(pixels({533+(i%4)*99.f,246+(i/4)*126.f,94,37}));
         for(int i=0;i<4;++i){
+            for(int j:{9,13})sliders[j+i].setBounds(pixels({494,219+i*99.f,431,37}));
             sliders[i].setBounds(pixels({494,287+i*82.f,431,36}));
-            sliders[4+i].setBounds(pixels({494+(i/2)*221.f,320+(i%2)*107.f,209,38}));
+            sliders[4+i].setBounds(pixels({494+(i/2)*221.f,315+(i%2)*126.f,209,38}));
         }
-        sliders[8].setBounds(pixels({494,523,431,36}));
+        sliders[8].setBounds(pixels({494,533,431,36}));
     }
     void mouseMove(const juce::MouseEvent& e)override{
         setMouseCursor(hit(local(e))>=0?juce::MouseCursor::DraggingHandCursor:juce::MouseCursor::NormalCursor);
@@ -336,7 +548,7 @@ public:
         g.fillAll(C(0xd9070708));g.addTransform(juce::AffineTransform::scale(scale()).translated(origin()));
         rect(g,{0,0,width,height},p.panel,18);
         g.setColour(p.line);g.drawRoundedRectangle({1,1,width-2,height-2},17,2);
-        text(g,{34,19,285,58},"POWER / MICS",33,p.text,true,J::centredLeft,.045f);
+        text(g,{34,19,244,58},"POWER / MICS",30,p.text,true,J::centredLeft,.045f);
         line(g,1,95,959,95,p.line);
         rect(g,{32,114,428,455},p.inset,12);
         S hint;
@@ -362,27 +574,51 @@ public:
                  19,p.text,true,J::centred,.15f);
             hint=nam?"NAM is active. Select a native amp to hear these controls.":
                  disabled?"The amp is bypassed. Enable it in the chain to hear these controls.":
-                 "Stock tubes and all four controls at 5.0 restore the original power stage.";
-        }else{
+                 "Choose Stock and reset both Power amp and Iron for the original circuit.";
+        }else if(page==1){
             speaker(g);
             rect(g,{33,520,426,48},p.inset,8);
-            text(g,{52,526,389,35},"Drag each mic across the cone or down for distance.",17,p.text,false,J::centred);
+            text(g,{52,526,389,35},"Centre to rim   /   2 to 40 cm",17,p.text,false,J::centred);
             text(g,{494,106,431,38},"SPEAKER CABINET",18,p.accent,true,J::centredLeft,.1f);
             for(int i=0;i<2;i++){
-                float y=259+i*107.f;
-                text(g,{494,y,250,27},i?"R    RIBBON":"D    DYNAMIC",19,i?p.text:p.accent,true,J::centredLeft,.07f);
+                float y=246+i*126.f;
+                line(g,494,y-9,925,y-9,p.line);
+                disc(g,510,y+18,16,i?p.text:p.accent);
+                text(g,{494,y,32,36},i?"B":"A",19,p.inset,true,J::centred);
                 for(int j=0;j<2;++j){
                     float x=494+221.f*j;
-                    text(g,{x,y+30,106,29},j?"Distance":"Position",18,p.sub,false);
+                    text(g,{x,y+41,106,29},j?"Distance":"Position",18,p.sub,false);
                     const auto value=previous[(j?Bank::DynDist:Bank::DynPos)+i];
-                    text(g,{x+94,y+30,114,29},S(value,1)+(j?" cm":" %"),19,p.text,true,J::centredRight);
+                    text(g,{x+94,y+41,114,29},S(value,1)+(j?" cm":" %"),19,p.text,true,J::centredRight);
                 }
             }
-            text(g,{494,483,260,32},"RIBBON BLEND",18,p.accent,true,J::centredLeft,.1f);
-            text(g,{804,483,123,32},S(10*lastMix,0)+" %",22,p.text,true,J::centredRight);
+            line(g,494,489,925,489,p.line);
+            text(g,{494,498,200,32},"MIC BLEND",18,p.sub,true,J::centredLeft,.1f);
+            text(g,{689,498,116,32},"A   "+S(100-10*lastMix,0)+" %",21,p.accent,true,J::centredRight);
+            text(g,{809,498,116,32},"B   "+S(10*lastMix,0)+" %",21,p.text,true,J::centredRight);
             hint=dual?"Dual cab is active. Turn it off in Cab / IR to use these mic positions.":
                  disabled?"The cabinet is bypassed. Switch it on in Cab / IR to hear changes.":
-                 "Position runs from dust cap to rim. A longer distance delays that mic.";
+                 "Drag A or B horizontally for position and down for distance.";
+        }else{
+            const bool iron=page==3;
+            if(iron)ironPanel(g);else roomPlan(g);
+            text(g,{494,106,431,38},iron?"VALVES AND TRANSFORMER":"CABINET ROOM",18,p.accent,true,J::centredLeft,.1f);
+            static constexpr const char* hints[]={"Level of the first eight wall reflections",
+                        "Distance between the side walls","Level of the diffuse tail","High-frequency absorption",
+                        "Grid conduction and bias shift","Voltage loss under sustained load",
+                        "Recharge time after a loud note","Low-frequency core saturation"};
+            for(int i=0;i<4;++i){
+                const int index=(iron?Studio::Grid:Studio::Early)+i;
+                const float y=154+i*99.f;
+                text(g,{494,y,290,36},Studio::labels[index],23,p.text);
+                text(g,{494,y+34,430,29},hints[index-Studio::Early],18,p.sub,false);
+                text(g,{782,y,144,36},S(extra[index],index==Studio::Size?1:0)+" "+Studio::units[index],23,p.accent,true,J::centredRight);
+            }
+            if(iron)hint=nam?"NAM is active. Select a native amp to hear these controls.":
+                disabled?"Enable the amp to hear the output stage.":
+                "Recovery affects Supply drop. Reset page switches off the Iron controls.";
+            else hint=disabled?"Enable the cabinet block to hear the room.":
+                 "Set Early reflections and Ambience to 0% for the original cabinet sound.";
         }
         line(g,1,589,959,589,p.line);
         text(g,{34,605,724,46},hint,19,p.sub,false);

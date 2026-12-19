@@ -351,7 +351,7 @@ int main(){
             {"id":23,"title":"Crunch / Fixture 02","gear":"amp-cab","format":"nam","user":{"username":"demo_creator"},"license":"Test only"},
             {"id":24,"title":"Boost / Fixture 03","gear":"pedal","format":"nam","user":{"username":"demo_creator"},"license":"Test only"},
             {"id":25,"title":"Clean / Fixture 04","gear":"amp","format":"nam","user":{"username":"demo_creator"},"license":"Test only"}]})");
-            if(tail.startsWith("models?"))return body(R"({"data":[{"name":"Demo linear","size":"test","tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/5"}]})");
+            if(tail.startsWith("models?"))return body(R"({"data":[{"name":"Unselected","size":"test","tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/4"},{"name":"Demo linear","size":"test","tone_id":22,"model_url":"https://www.tone3000.com/api/v1/models/5"}]})");
             if(tail=="models/5")return body(R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.7]})");
             return {};
         };
@@ -383,6 +383,9 @@ int main(){
         CHECK(waitUntil([&]{return demo.findChildWithID("pack0")->isVisible();}));
         CHECK(shot("tone-list")&&clickDemo("pack0"));
         CHECK(waitUntil([&]{return demo.findChildWithID("Load model")->isEnabled();}));
+        auto* filter=dynamic_cast<juce::TextEditor*>(demo.findChildWithID("modelFilter"));CHECK(filter);
+        filter->setText("not found",false);filter->onTextChange();CHECK(!demo.findChildWithID("Load model")->isEnabled());
+        filter->setText("linear",false);filter->onTextChange();CHECK(demo.findChildWithID("Load model")->isEnabled());
         CHECK(shot("tone-details")&&clickDemo("Load model"));
         CHECK(waitUntil([&]{return audition.rig.setup().nam;}));
         CHECK(audition.rig.setup().files[2].online);

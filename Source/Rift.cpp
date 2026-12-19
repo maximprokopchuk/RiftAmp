@@ -9,6 +9,10 @@
 #include "Theme.h"
 #include "ExternalRig.h"
 #include "Library.h"
+#include "Scenes.h"
+#include "MasterEq.h"
+#include "Diagnostics.h"
+#include "SwitchFade.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -17,17 +21,36 @@ class Processor final: public AudioProcessor {
 public:
     static constexpr int legacyCount=power+1;
     Engine engine;
+    Diagnostics diagnostics;
+    SwitchFade transitions;
     PowerParameters powerStage;
     PedalRack pedals;
     ParallelRig parallel;
     AudioParameterFloat* pedalExpression=nullptr;
     Library library;
+    MasterEq masterEq;
+    Scenes scenes;
+    CompareLevels compareLevels;
+    bool hasScene(int idx)const{return scenes.read(idx).isObject();}
+    int activeScene()const{return scenes.current();}
+    bool saveScene(int idx,String label){
+        if(label.trim().isEmpty())label=patchName();
+        if(!scenes.store(idx,patch(label,false)))return false;
+        dirty();return true;
+    }
+    bool recallScene(int idx){
+        auto tone=scenes.read(idx);
+        if(!tone.isObject()||!recall(tone,true,false))return false;
+        scenes.select(idx);dirty();return true;
+    }
+    void clearScene(int idx){if(scenes.store(idx,{}))dirty();}
+
     String patchName(){
         if(library.custom.load())return library.userName;
         return presets[getCurrentProgram()];
     }
     // Called on the message thread by the library and A/B button only.
-    var patch(String name){
+    var patch(String name,bool includeBank=true){
         var result(new DynamicObject),values(new DynamicObject);
         result.getDynamicObject()->setProperty("name",name.trim().substring(0,48));
         result.getDynamicObject()->setProperty("format","RIFT-1");
@@ -40,10 +63,13 @@ public:
         MemoryOutputStream extra;
         pedals.write(extra);parallel.write(extra);
         result.getDynamicObject()->setProperty("rack",extra.getMemoryBlock().toBase64Encoding());
+        MemoryOutputStream eq;masterEq.write(eq);
+        result.getDynamicObject()->setProperty("masterEq",eq.getMemoryBlock().toBase64Encoding());
+        if(includeBank)scenes.attach(result);
         return result;
     }
-    bool recall(const var& data,bool user=true){
-        if(!Library::valid(data))return false;
+    bool recall(const var& data,bool user=true,bool replaceBank=true){
+        if(!Library::valid(data)||!Scenes::valid(data))return false;
         PedalBoard board;
         ParallelState lane;
         if(data.hasProperty("rack")){
@@ -54,8 +80,20 @@ public:
             MemoryInputStream input(bytes,false);
             if(!PedalRack::readPatch(&input,board)||!ParallelRig::decode(&input,lane)||!input.isExhausted())return false;
         }
+        MasterEqState eq;
+        if(data.hasProperty("masterEq")){
+            MemoryBlock bytes;
+            const auto code=data["masterEq"].toString();
+            if(code.length()>2048||!code.startsWith(String(MasterEq::bytes)+".")||
+               !bytes.fromBase64Encoding(code))return false;
+            MemoryInputStream input(bytes,false);
+            if(!MasterEq::readPatch(&input,eq)||!input.isExhausted())return false;
+        }
+        SwitchFade::Edit edit(transitions);
+        masterEq.set(eq);
         pedals.set(board,true);parallel.configure(lane);
         auto* values=data["values"].getDynamicObject();
+        if(!values->hasProperty("micTypeA"))powerStage.studio.reset(true);
         program=int(data["program"]);
         for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p)){
             auto key=par->getParameterID();
@@ -64,6 +102,7 @@ public:
             par->setValueNotifyingHost(float(values->getProperty(key)));
             par->endChangeGesture();
         }
+        if(replaceBank)scenes.replace(data);
         library.userName=data["name"].toString();
         library.custom=user||bool(data["custom"]);
         if(data["order"].isString())flow=Route::unpack(std::uint64_t(data["order"].toString().getHexValue64())).pack();
@@ -74,7 +113,7 @@ public:
         auto current=patch(patchName());
         if(!library.other.isVoid())recall(library.other,false);
         library.other=std::move(current);
-        library.sideB=!library.sideB;
+        library.sideB=!library.sideB;compareLevels.switchSide(library.sideB);
     }
     ExternalRig rig;
     // Explicit, per-project bookmark. The signed URL, file, name and
@@ -144,6 +183,45 @@ public:
             updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
     }
     std::array<RangedAudioParameter*,rift::count> pars{};
+private:
+    // These are audio-thread snapshots, never serialized. Retain the same JUCE
+    // normalisation round trip as previous versions on all cache misses.
+    struct Controls {
+        Values values{};
+        PowerSettings power;
+        unsigned epoch=0;
+        int head=0,quality=2;
+        bool low=false,offline=false;
+        float expression=1,blend=0;
+        std::uint64_t routing=0;
+    } playing;
+    std::array<AudioParameterFloat*,rift::count> continuous{};
+    Values previous{},mapped{};
+    bool cold=true;
+    void readControls()noexcept{
+        const unsigned epoch=transitions.epoch();
+        if(!cold&&transitions.editing())return;
+        Controls next;
+        for(int i=0;i<rift::count;++i){
+            if(auto* f=continuous[i]){
+                const float raw=f->get();
+                if(cold||raw!=previous[i]){
+                    mapped[i]=f->convertFrom0to1(f->convertTo0to1(raw));
+                    previous[i]=raw;
+                }
+                next.values[i]=mapped[i];
+            }else next.values[i]=read(i);
+        }
+        next.epoch=epoch;next.head=ampModel->getIndex();
+        next.offline=isNonRealtime();
+        next.quality=1<<(next.offline?bounceQuality:liveQuality)->getIndex();
+        next.low=lowTune->get();next.power=powerStage.snapshot();
+        next.expression=pedalExpression->get()*.01f;next.blend=cabBlend->get()*.01f;
+        next.routing=flow.load();
+        if(!cold&&(transitions.editing()||epoch!=transitions.epoch()))return;
+        playing=next;cold=false;
+    }
+public:
     std::atomic<int> program{0};
     std::atomic<float> peaks[2]{};
     Processor():AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true)
@@ -157,7 +235,7 @@ public:
             else if(s.lo==0&&s.hi==1)
                 pars[i]=new AudioParameterBool(id,s.name,s.def>.5f);
             else
-                pars[i]=new AudioParameterFloat(id,s.name,NormalisableRange<float>(s.lo,s.hi,s.step),init[i],
+                pars[i]=continuous[i]=new AudioParameterFloat(id,s.name,NormalisableRange<float>(s.lo,s.hi,s.step),init[i],
                        AudioParameterFloatAttributes().withLabel(s.unit));
             if(i<legacyCount)addParameter(pars[i]);
         }
@@ -183,6 +261,7 @@ public:
         powerStage.attach(*this);
         addParameter(pedalExpression=new AudioParameterFloat(ParameterID("pedalExpression",8),"Pedal expression",
             NormalisableRange<float>(0,100,.1f),100.f));
+        powerStage.studio.attach(*this);
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -201,7 +280,8 @@ public:
     }
     void applyPreset(int p,bool send){
         if(!isPositiveAndBelow(p,numPresets))return;
-        library.custom=false;program=p;
+        SwitchFade::Edit edit(transitions);
+        library.custom=false;program=p;scenes.select(-1);
         powerStage.reset(send);
         auto settings=preset(p);
         const float modelIndex=ampModel->convertTo0to1(float(presetHead(p)));
@@ -218,7 +298,11 @@ public:
         }
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
-    void prepareToPlay(double sr,int)override{engine.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;}
+    void prepareToPlay(double sr,int)override{
+        engine.prepare(sr);masterEq.prepare(sr);compareLevels.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();
+        drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;
+        cold=true;transitions.prepare(sr);diagnostics.prepare(sr);
+    }
     void releaseResources()override{calibration.cancel();}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override{
         auto in=layout.getMainInputChannelSet(),out=layout.getMainOutputChannelSet();
@@ -232,32 +316,39 @@ public:
     void processGuitar(AudioBuffer<float>& audio){
         ScopedNoDenormals noDenormals;
         if(!audio.getNumChannels() || !audio.getNumSamples())return;
+        diagnostics.begin();
         const bool mono=getTotalNumInputChannels()==1||audio.getNumChannels()==1;
         calibration.process(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
         tuner.push(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
-        Values v;
-        for(int i=0;i<rift::count;++i)v[i]=read(i);
-        engine.setHead(ampModel->getIndex());
-        const int quality=1<<(isNonRealtime()?bounceQuality:liveQuality)->getIndex();
-        const bool low=lowTune->get();
+        readControls();
+        const auto& v=playing.values;
+        engine.setHead(playing.head);
+        const int quality=playing.quality;
+        const bool low=playing.low;
         auto* left=audio.getWritePointer(0);
         auto* right=audio.getNumChannels()>1?audio.getWritePointer(1):nullptr;
         const int n=audio.getNumSamples();
-        pedals.setExpression(pedalExpression->get()*.01f);
+        pedals.setExpression(playing.expression);
         pedals.pre(left,mono?nullptr:right,n,v[power]>.5f);
-        engine.setPower(powerStage.snapshot());
+        engine.setPower(playing.power);
         engine.setQuality(quality);
         engine.setLowTune(low);
-        const auto routing=route();
-        engine.setRoute(routing,rig.acquire(),cabBlend->get()*.01f);
+        const auto routing=Route::unpack(playing.routing);
+        engine.setRoute(routing,rig.acquire(),playing.blend);
         parallel.process(engine,left,right,n,v,mono,calibration.gainDb(inputTrim->get()),quality,low,
                          getLatencySamples(),routing.advanced);
         rig.release();
         pedals.post(left,right,n);
+        masterEq.process(left,right,n,v[power]>.5f);
+        compareLevels.process(left,right,n,v[power]>.5f);
+        // Entering the advanced editor alone need not disturb the signal.
+        const bool reordered=routing.advanced&&(routing.skipped||routing.order!=Route::standard);
+        transitions.finish(left,right,n,playing.epoch,pedals.topology(),v,reordered?playing.routing:0);
     }
     void mixDrums(AudioBuffer<float>& audio){
         ScopedNoDenormals noDenormals;
         if(!audio.getNumChannels()||!audio.getNumSamples())return;
+        drums.setHost(getPlayHead());
         drums.mixInto(audio.getWritePointer(0),audio.getNumChannels()>1?audio.getWritePointer(1):nullptr,
                       audio.getNumSamples(),drumPlay->get()&&read(power)>.5f,beat->getIndex(),bpm->get(),kitVolume->get());
         drumStep.store(drums.position(),std::memory_order_relaxed);
@@ -266,6 +357,7 @@ public:
             float last=peaks[ch].load(std::memory_order_relaxed);
             while(last<peak&&!peaks[ch].compare_exchange_weak(last,peak,std::memory_order_relaxed)){}
         }
+        diagnostics.finish(audio.getNumSamples(),getLatencySamples(),playing.quality,pedals.activeCount(),playing.offline);
     }
     void getStateInformation(MemoryBlock& out)override{
         MemoryOutputStream stream(out,false);stream.writeInt(0x52465431);stream.writeInt(program.load());
@@ -288,6 +380,7 @@ public:
         stream.writeInt(0x584e5431);
         stream.writeFloat(pedalExpression->get());
         powerStage.write(stream);pedals.write(stream);parallel.write(stream);drums.write(stream);
+        drums.writeSong(stream);powerStage.studio.write(stream);masterEq.write(stream);scenes.write(stream);
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -299,6 +392,7 @@ public:
         for(int i=0;i<legacyCount;i++){
             v[i]=stream.readFloat();if(!std::isfinite(v[i])||v[i]<0||v[i]>1)return;
         }
+        SwitchFade::Edit edit(transitions);
         // Original 0.9 sessions end after the amp parameters. Never autoplay on restore.
         *drumPlay=false;
         const bool hasDrums=stream.getNumBytesRemaining()>=12;
@@ -343,6 +437,8 @@ public:
         const auto expression=ext?stream.readFloat():100.f;
         *pedalExpression=expression>=0.f&&expression<=100.f?expression:100.f;
         powerStage.restore(ext);pedals.restore(ext);parallel.restore(ext);drums.restore(ext);
+        drums.restoreSong(ext);powerStage.studio.restore(ext);masterEq.restore(ext);scenes.restore(ext);
+        compareLevels.arm(false);
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
     bool hasEditor()const override{return true;}

@@ -1,10 +1,13 @@
 #pragma once
 #include "ToneView.h"
+#include "NamLibrary.h"
 namespace rift {
 // All file and kernel work happens outside processBlock. Import validates a
 // complete replacement before switching either slot away from its old sound.
 class RigView final:public Component {
     Processor& proc;
+    NamLibrary shelf{proc};
+    TextButton libraryButton{"NAM library"};
     ToneView catalog{proc};
     TextButton browse{"Browse tones"};
     Image brand=toneLogo();
@@ -129,6 +132,10 @@ public:
         }
         addAndMakeVisible(browse);browse.setComponentID("browseTones");
         browse.onClick=[this]{catalog.open(accent);};
+        addAndMakeVisible(libraryButton);addChildComponent(shelf);
+        libraryButton.onClick=[this]{shelf.open(accent);};
+        shelf.onBrowse=browse.onClick;
+        catalog.onSignOut=[this]{shelf.clearOnline();};
         addChildComponent(catalog);
         close.onClick=[this]{setVisible(false);};
         loadModel.onClick=[this]{pick(2);};
@@ -203,7 +210,9 @@ public:
         }
         return message.isEmpty();
     }
+    void openLibrary(){open(0);shelf.open(accent);}
     void open(int index){
+        shelf.setVisible(false);
         catalog.setVisible(false);
         page=jlimit(0,2,index);message.clear();sync();
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
@@ -225,6 +234,7 @@ public:
         };
         for(int i=0;i<3;++i)put(tabs[i],-1,24+i*173,20,167,40);
         put(close,-1,569,20,96,40);
+        shelf.setBounds(getLocalBounds());put(libraryButton,0,390,364,158,39);
         catalog.setBounds(getLocalBounds());put(browse,0,229,364,151,39);
         for(int i=0;i<headCount;++i)put(heads[i],0,29+i*128,109,120,40);
         put(loadModel,0,29,248,190,39);put(enableModel,0,230,248,153,39);put(clearModel,0,394,248,130,39);
@@ -275,7 +285,7 @@ public:
                 autoAlign.getToggleState()&&data.confidence<=0?"No reliable match. Only manual settings are active.":
                 "B polarity: "+String(info.inverted?"inverted":"normal")+"     /     "+
                     (data.confidence>0?"Correlation: "+String(data.confidence,2):String("Manual alignment")),29,377,630,17,true);
-            title("Mono or stereo WAV, up to 200 ms. Ribbon Blend affects factory slots only.",29,409,630,16);
+            title("Mono or stereo WAV, up to 200 ms. Mic B blend affects factory slots only.",29,409,630,16);
         }else{
             title("NATIVE AMP OVERSAMPLING",29,85,600,20,true);
             title("Live playback",29,134,160);title("Offline export",29,181,160);

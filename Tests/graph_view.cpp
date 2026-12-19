@@ -1,0 +1,185 @@
+#include "../Source/Rift.cpp"
+#include "../Source/GraphView.h"
+#include <iostream>
+
+#define CHECK(v) do { if(!(v)){std::cerr<<"Check failed, line "<<__LINE__<<std::endl;return 1;} }while(false)
+
+int main(){
+    using namespace rift;
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto owner=std::make_unique<Processor>();
+    auto& p=*owner;
+    p.prepareToPlay(48000,512);
+    GraphView view(p);
+    int external=-1;
+    view.editExternal=[&](int page){external=page;};
+    const auto laneB=[&]{return p.parallel.settings();};
+    auto click=[&](const char* id){
+        auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
+        if(!b||!b->isVisible()||!b->isEnabled())return false;
+        b->onClick();return true;
+    };
+    auto set=[&](const char* id,double value){
+        auto* s=dynamic_cast<juce::Slider*>(view.findChildWithID(id));
+        if(!s||!s->isVisible()||!s->isEnabled())return false;
+        s->setValue(value,juce::sendNotificationSync);return true;
+    };
+    auto choose=[&](const char* id,int n){
+        auto* c=dynamic_cast<juce::ComboBox*>(view.findChildWithID(id));
+        if(!c||!c->isVisible()||!c->isEnabled())return false;
+        c->setSelectedId(n,juce::sendNotificationSync);return true;
+    };
+    auto save=[&](juce::String name){
+        auto image=view.createComponentSnapshot(view.getLocalBounds());
+        juce::FileOutputStream stream(juce::File::getCurrentWorkingDirectory().getChildFile("build-out/graph-"+name+".png"));
+        stream.setPosition(0);stream.truncate();
+        return juce::PNGImageFormat().writeImageToStream(image,stream);
+    };
+    auto render=[&]{
+        juce::AudioBuffer<float> data(2,512);
+        for(int i=0;i<512;i++){
+            data.setSample(0,i,.12f*std::sin(.042f*i));
+            data.setSample(1,i,.15f*std::sin(.054f*i));
+        }
+        p.processGuitar(data);
+        return data.getMagnitude(0,512);
+    };
+    using Point=juce::Point<float>;
+    for(int w:{720,990,1536}){
+        p.applyPreset(0,false);p.changeRoute({});
+        CHECK(p.parallel.configure(ParallelState{}));
+        int h=w==720?559:w==990?768:1192;
+        view.setSize(w,h);view.open();
+        const float scale=std::min((w-16.f)/960,(h-14.f)/730);
+        auto at=[&](float x,float y){return Point(w*.5f+(x-480)*scale,h*.5f+(y-365)*scale);};
+        auto node=[&](int lane,int i){return at(95+70*i,159+145*lane);};
+        auto event=[&](Point pt){
+            auto t=juce::Time::getCurrentTime();
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),pt,
+                juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&view,&view,t,pt,t,1,false);
+        };
+        auto tap=[&](Point pt){auto e=event(pt);view.mouseDown(e);view.mouseUp(e);};
+        auto drag=[&](Point a,Point b){
+            auto e=event(a),end=e.withNewPosition(b);
+            view.mouseDown(e);view.mouseDrag(end);view.mouseUp(end);
+        };
+        CHECK(view.isVisible()&&!p.route().advanced&&!laneB().on);
+        drag(node(0,0),node(0,5));
+        CHECK(p.route().order==Route::standard&&!click("bypass"));
+        CHECK(render()>0&&p.parallel.takePeak(0)>0&&p.parallel.takePeak(1)==0);
+        const auto jack=at(30,231);
+        drag(jack,node(1,0));
+        CHECK(p.route().advanced&&laneB().on);
+        CHECK(render()>0&&p.parallel.takePeak(0)>0&&p.parallel.takePeak(1)>0);
+        CHECK(click("undo")&&!laneB().on&&!p.route().advanced);
+        CHECK(click("redo")&&laneB().on&&p.route().advanced);
+        tap(jack);CHECK(!laneB().on&&p.route().advanced);
+        CHECK(click("split")&&laneB().on);
+        CHECK(set("A-pan",-30)&&set("B-pan",45)&&set("blend",36));
+        CHECK(laneB().panA==-30&&laneB().panB==45&&laneB().blend==36);
+        CHECK(set("A-output",-8)&&set("B-output",-4));
+        CHECK(std::abs(p.read(output)+8)<.001f&&std::abs(laneB().values[output]+4)<.001f);
+        CHECK(click("soloA")&&laneB().solo==1&&!set("blend",5));
+        CHECK(click("soloB")&&laneB().solo==2&&click("soloB")&&laneB().solo==0);
+        CHECK(click("invert")&&laneB().invert&&click("invert"));
+        tap(node(0,6));
+        CHECK(choose("head",2)&&choose("channel",2));
+        CHECK(p.ampModel->getIndex()==1&&p.read(channel)==1&&laneB().head==3);
+        CHECK(!set("A-tightness",9)&&set("A-gain",7.5));
+        CHECK(std::abs(p.read(gain)-7.5)<.001f);
+        auto* knob=dynamic_cast<juce::Slider*>(view.findChildWithID("A-gain"));
+        CHECK(knob);
+        knob->onDragStart();
+        CHECK(set("A-gain",5.5)&&set("A-gain",3.1)&&set("A-gain",2));
+        knob->onDragEnd();
+        CHECK(click("undo")&&std::abs(p.read(gain)-7.5)<.001f);
+        tap(node(1,6));
+        CHECK(set("B-tightness",8)&&set("B-impact",5.5));
+        CHECK(std::abs(laneB().values[tightness]-8)<.001f&&std::abs(p.read(tightness)-5)<.001f);
+        CHECK(click("undo")&&laneB().values[impact]==0);
+        CHECK(click("redo")&&laneB().values[impact]==5.5f);
+        drag(node(1,8),node(1,2));
+        CHECK(laneB().route.order[2]==8&&p.route().order==Route::standard);
+        tap(node(1,7));
+        CHECK(render()>0);
+        juce::Thread::sleep(60);
+        juce::Timer::callPendingTimersSynchronously();
+        for(int i=0;i<Theme::count;i++){
+            view.applyTheme(Theme::get(i));
+            CHECK(save(juce::String(w)+"-"+juce::String(i)));
+        }
+        CHECK(click("reset")&&laneB().route.order==Route::standard);
+        tap(node(0,7));
+        CHECK(choose("cabinet",3)&&p.read(cabType)==2&&laneB().values[cabType]==1);
+        drag(node(0,6),node(1,2));
+        CHECK(laneB().head==1&&laneB().values[channel]==1&&laneB().route.order[2]==6);
+        CHECK(std::abs(laneB().values[gain]-7.5)<.001f&&p.route().order==Route::standard);
+        CHECK(click("undo")&&laneB().head==3&&laneB().route.order==Route::standard);
+        tap(node(1,10));CHECK(click("bypass")&&set("B-timeMs",410));
+        drag(node(1,10),node(0,3));
+        CHECK(p.route().order[3]==10&&p.enabledBlock(10)&&p.read(timeMs)==410);
+        CHECK(laneB().route.order==Route::standard&&laneB().active(10));
+        CHECK(click("earlier")&&p.route().order[2]==10);
+        CHECK(click("later")&&p.route().order[3]==10);
+        CHECK(click("reset")&&p.route().order==Route::standard);
+        for(int l=0;l<2;l++)for(int i=0;i<12;i++){
+            bool active=l?laneB().active(i):p.enabledBlock(i);
+            tap(at(111+i*70,131+l*145));
+            CHECK((l?laneB().active(i):p.enabledBlock(i))!=active);
+            CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+            CHECK((l?laneB().active(i):p.enabledBlock(i))==active);
+        }
+        drag(node(0,1),node(0,11));CHECK(p.route().order[11]==1);
+        CHECK(!click("later"));
+        drag(node(1,0),node(1,11));CHECK(laneB().route.order[11]==0);
+        CHECK(click("advanced")&&!p.route().advanced);
+        CHECK(laneB().on&&click("advanced")&&p.route().advanced&&laneB().on);
+        CHECK(p.route().order[11]==1&&laneB().route.order[11]==0);
+        juce::MemoryBlock bytes;
+        p.getStateInformation(bytes);p.parallel.configure(ParallelState{});
+        p.changeRoute({});p.setStateInformation(bytes.getData(),int(bytes.getSize()));
+        CHECK(p.route().order[11]==1&&laneB().route.order[11]==0&&laneB().on);
+        CHECK(laneB().panA==-30&&laneB().values[timeMs]==410&&laneB().blend==36);
+        auto e=event(node(1,10));auto end=e.withNewPosition(node(0,0));
+        view.mouseDown(e);view.mouseDrag(end);
+        if(w==990)CHECK(save("drag"));
+        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&view.isVisible());
+        view.mouseUp(end);CHECK(p.route().order[11]==1);
+        view.mouseDown(e);view.mouseDrag(end);
+        p.changeRoute({Route::standard,0,true});
+        view.mouseUp(end);CHECK(p.route().order==Route::standard&&!click("undo"));
+        tap(node(0,6));CHECK(click("external")&&external==0&&!view.isVisible());
+        view.open();tap(node(0,7));CHECK(click("external")&&external==1&&!view.isVisible());
+        // An external router in A cannot be overwritten by a cross-lane drop.
+        const char* model=R"({"version":"0.5.4","architecture":"Linear","sample_rate":44100,"config":{"receptive_field":1,"bias":false},"weights":[0.85]})";
+        RigSetup setup;setup.nam=true;setup.dual=true;
+        setup.files[2].bytes.append(model,std::strlen(model));
+        CHECK(p.configureRig(setup));
+        view.open();tap(node(0,6));
+        CHECK(!choose("head",2)&&!set("A-gain",5));
+        drag(node(0,6),node(1,0));CHECK(laneB().route.order[0]==1);
+        drag(node(1,5),node(0,0));CHECK(p.route().order==Route::standard);
+        tap(node(0,7));CHECK(!choose("cabinet",1));
+        CHECK(p.configureRig({}));
+        view.open();CHECK(click("done")&&!view.isVisible());
+        p.parallel.takePeak(0);p.parallel.takePeak(1);
+        CHECK(render()>0&&p.parallel.takePeak(0)==0&&p.parallel.takePeak(1)==0);
+    }
+    // Monitoring the two pre-mix signals cannot change either audio channel.
+    for(bool split:{false,true}){
+        auto b=laneB();b.on=split;CHECK(p.parallel.configure(b));
+        auto capture=[&](bool visible){
+            p.prepareToPlay(48000,512);
+            if(visible)view.open();else view.setVisible(false);
+            juce::AudioBuffer<float> data(2,512);
+            for(int i=0;i<512;i++){
+                data.setSample(0,i,.09f*std::sin(.025f*i));
+                data.setSample(1,i,.11f*std::sin(.081f*i));
+            }
+            p.processGuitar(data);return data;
+        };
+        auto closed=capture(false),opened=capture(true);
+        for(int c=0;c<2;c++)for(int i=0;i<512;i++)CHECK(closed.getSample(c,i)==opened.getSample(c,i));
+    }
+    std::cout<<"Graph: gestures, controls, dual routing, state, meters and 13 renders OK\n";
+}
