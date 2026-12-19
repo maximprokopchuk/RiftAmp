@@ -10,6 +10,10 @@ public:
     Face face=Action;
     int index=-1;
     ParallelState* lane=nullptr;
+    // The host can restore a different head and request an immediate editor
+    // snapshot before the next timer tick. Paint from the same head as the face.
+    const int* liveHead=nullptr;
+    static juce::String headCaption(const juce::String& name){return name+"    "+juce::String::fromUTF8("▾");}
     explicit NavKey(const char* id="", Face f=Action):TextButton(id),face(f){
         setComponentID(id);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -74,7 +78,7 @@ public:
         }
         g.setColour(col);
         g.setFont(juce::FontOptions(juce::jmax(10.f,h*(face==Section?.39f:face==Block?.34f:.46f)),juce::Font::bold));
-        g.drawFittedText(getButtonText(),b.reduced(2,0).toNearestInt(),juce::Justification::centred,1,.65f);
+        g.drawFittedText(liveHead?headCaption(headNames[*liveHead]):getButtonText(),b.reduced(2,0).toNearestInt(),juce::Justification::centred,1,.65f);
     }
 private:
     juce::Colour accent{0xffffa843},foreground{0xffe6e2d9},bg{0xff171616};

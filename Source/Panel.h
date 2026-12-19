@@ -111,8 +111,9 @@ class Panel final: public AudioProcessorEditor,private Timer {
             routing.setButtonText((paths>1?String(paths==2?"A solo  /  ":"B solo  /  "):paths?"A+B  /  ":"")+uiText("Full chain","Цепочка"));
             const auto s=proc.rig.setup();
             const bool failed=proc.rig.status().error.isNotEmpty();
-            model.setButtonText((s.nam&&s.files[2].online?String("TONE3000"):s.nam?(failed?uiText("Check NAM","Ошибка NAM"):String("NAM")):
-                                String(headNames[shownHead]))+"    "+String::fromUTF8("▾"));
+            model.liveHead=s.nam?nullptr:&strip.head;
+            model.setButtonText(NavKey::headCaption(s.nam&&s.files[2].online?String("TONE3000"):s.nam?(failed?uiText("Check NAM","Ошибка NAM"):String("NAM")):
+                                String(headNames[shownHead])));
             ampSwitch.setButtonText(proc.enabledBlock(6)?uiText("Amp on","Усил. вкл"):uiText("Amp off","Усил. выкл"));
             ampSwitch.setToggleState(proc.enabledBlock(6),dontSendNotification);
             for(int i=0;i<rift::count;i++)strip.values[i]=val(i);
@@ -583,7 +584,8 @@ public:
         g.setColour(tinted(0xff242221));g.fillRect(0,168,1536,76);
         g.setColour(tinted(0xff393631));for(int y:{93,167,243,1099})g.drawHorizontalLine(y,0,1536);
         if(tab==3)label(g,{22,180,486,53},uiText("GRAPHIC EQ    /    9 BANDS","ГРАФИЧЕСКИЙ EQ    /    9 ПОЛОС"),24,amber);
-        if(tab==1)console.art.select(Head(proc.ampModel->getIndex()),shownSkin);
+        strip.head=proc.ampModel->getIndex();
+        if(tab==1)console.art.select(Head(strip.head),shownSkin);
         // Keep all original control geometry and inverse-map pointer gestures in loc().
         auto rack=[&](int from,int to,int x,int y,int dest){
             Graphics::ScopedSaveState save(g);

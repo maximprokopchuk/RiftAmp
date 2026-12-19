@@ -8,11 +8,11 @@ int main(int argc,char**){
     using namespace rift;
     auto p=std::make_unique<Processor>();
     p->prepareToPlay(48000,512);
-    // Exclude the selector at the bottom. A changing button caption alone
-    // must not be enough for a new amp to count as visually distinct.
-    auto fingerprint=[](const Image& image){
+    // Check an immediate host snapshot including the header. Independently
+    // compare just the hardware, so changing a caption cannot pass the test.
+    auto fingerprint=[](const Image& image,bool faceOnly=false){
         unsigned hash=0;
-        for(int y=78;y<520;y+=3)for(int x=80;x<915;x+=3)
+        for(int y=faceOnly?160:60;y<548;y+=3)for(int x=20;x<959;x+=3)
             hash=hash*31u+image.getPixelAt(x,y).getARGB();
         return hash;
     };
@@ -28,7 +28,7 @@ int main(int argc,char**){
                 auto im=snapshot();
                 CHECK(im.isValid() && p->ampModel->getIndex()==index);
                 const auto hash=fingerprint(im);
-                CHECK(hashes.insert(hash).second);
+                CHECK(hashes.insert(fingerprint(im,true)).second);
                 if(index==0)original=hash;
                 else if(skin==0){
                     const float saved=p->read(gain);
