@@ -11,7 +11,7 @@ class PracticeView final : public juce::Component,public juce::FileDragAndDropTa
     File folder=music.getChildFile("RIFT Takes");
     String name,error;
     TextButton close{"Close"},load{"Load WAV"},play{"Play"},stop{"Stop"},repeat{"Repeat"};
-    TextButton pedal{"Record loop"},halt{"Stop"},clear{"Clear"},take{"Record take"},open{"Show folder"},select{"Save to..."};
+    TextButton quantise{"Snap to bar"},pedal{"Record loop"},halt{"Stop"},clear{"Clear"},take{"Record take"},open{"Show folder"},select{"Save to..."};
     Slider tempo,pitch,trackLevel,loopLevel;
     Colour base,accent,ink,muted,edge,card,bed;
     const Colour red{0xffff7265};
@@ -54,7 +54,7 @@ class PracticeView final : public juce::Component,public juce::FileDragAndDropTa
 public:
     explicit PracticeView(practice::Session& session,std::atomic<bool>& m):s(session),monitor(m){
         setTitle("Practice tools");setWantsKeyboardFocus(true);
-        for(auto* b:{&close,&load,&play,&stop,&repeat,&pedal,&halt,&clear,&take,&open,&select}){
+        for(auto* b:{&close,&load,&play,&stop,&repeat,&quantise,&pedal,&halt,&clear,&take,&open,&select}){
             addAndMakeVisible(b);b->setMouseCursor(MouseCursor::PointingHandCursor);
         }
         slider(tempo,"Track tempo",50,150,100," %");
@@ -71,6 +71,10 @@ public:
         stop.onClick=[this]{s.player.playing=false;s.player.seek=0;refresh();};
         repeat.setClickingTogglesState(true);
         repeat.onClick=[this]{s.player.repeat=repeat.getToggleState();};
+        quantise.setClickingTogglesState(true);
+        quantise.setComponentID("snapLoop");
+        quantise.setTooltip("Start and finish on the next drum downbeat. Press the pedal twice to cancel.");
+        quantise.onClick=[this]{s.loop.snapToBar=quantise.getToggleState();};
         pedal.onClick=[this]{s.loop.request(practice::Action::pedal);};
         halt.onClick=[this]{s.loop.request(practice::Action::stop);};
         clear.onClick=[this]{s.loop.request(practice::Action::clear);};
@@ -94,7 +98,7 @@ public:
         accent=theme.accent;ink=theme.text;muted=theme.tint(0xffc7b9ac);
         card=theme.tint(0xff251f1b);bed=theme.tint(0xff110f0d);
         base=theme.tint(0xff191614);edge=theme.tint(0xff56473b);
-        for(auto* b:{&close,&load,&play,&stop,&repeat,&pedal,&halt,&clear,&take,&open,&select})
+        for(auto* b:{&close,&load,&play,&stop,&repeat,&quantise,&pedal,&halt,&clear,&take,&open,&select})
             style(*b,theme.tint(0xff3a3028),ink);
         style(play,accent,bed);style(pedal,accent,bed);style(load,edge,ink);
         style(take,red,bed);
@@ -121,10 +125,11 @@ public:
         load.setEnabled(!importer.loading());
         for(auto* b:{&play,&stop})b->setEnabled(active&&s.player.track());
         play.setButtonText(s.player.playing?"Pause":"Play");
-        pedal.setButtonText(mode==Mode::empty?"Record loop":mode==Mode::playing?"Overdub":
+        quantise.setToggleState(s.loop.snapToBar,dontSendNotification);
+        pedal.setButtonText(s.loop.waiting?"Cancel cue":mode==Mode::empty?"Record loop":mode==Mode::playing?"Overdub":
             mode==Mode::dubbing?"End overdub":mode==Mode::recording?"Finish loop":"Play loop");
         pedal.setEnabled(mode==Mode::empty||mode==Mode::playing?input:active);
-        halt.setEnabled(active&&mode!=Mode::empty&&mode!=Mode::stopped);
+        halt.setEnabled(active&&(s.loop.waiting || (mode!=Mode::empty&&mode!=Mode::stopped)));
         clear.setEnabled(active&&mode!=Mode::empty);
         take.setButtonText(s.recorder.recording()?"Stop take":s.recorder.busy()?"Saving...":"Record take");
         take.setEnabled(s.recorder.recording()||(!s.recorder.busy()&&input));
@@ -162,7 +167,8 @@ public:
         auto foot=a.removeFromBottom(32);
         pedal.setBounds(foot.removeFromLeft(128));foot.removeFromLeft(8);
         halt.setBounds(foot.removeFromLeft(76));foot.removeFromLeft(8);
-        clear.setBounds(foot.removeFromLeft(76));
+        clear.setBounds(foot.removeFromLeft(76));foot.removeFromLeft(8);
+        quantise.setBounds(foot.removeFromLeft(jmin(114,foot.getWidth()-width-6)));
         loopLevel.setBounds(foot.removeFromRight(width-42));
         progress=a.withSizeKeepingCentre(a.getWidth(),5).translated(0,12);
         auto capture=rec.reduced(16,12).removeFromBottom(32);
@@ -240,7 +246,7 @@ public:
         const auto m=s.loop.mode.load();
         const bool writing=m==Mode::recording;
         const int rate=jmax(1,s.loop.sampleRate.load()),length=s.loop.frames;
-        label(writing?"Recording":m==Mode::playing?"Playing":m==Mode::dubbing?"Overdubbing":
+        label(s.loop.waiting?"Waiting for drum downbeat":writing?"Recording":m==Mode::playing?"Playing":m==Mode::dubbing?"Overdubbing":
             m==Mode::stopped?"Stopped":"Stereo   /   60 seconds",loopTitle,m==Mode::dubbing||writing?red:muted);
         const double duration=writing||!length?60.:double(length)/rate;
         const double elapsed=double(writing?length:s.loop.cursor.load())/rate;
