@@ -21,11 +21,21 @@ Choose **Stock** to use the original circuit. **EL34** brings breakup forward an
 
 Choose one of the three original speakers or a new RIFT voice. **Cinder 4x12** has a focused low-mid notch and pronounced presence. **Basalt 4x12** emphasises low resonance. **Aurora 2x12** keeps more high end. Each uses a pair of independently voiced, minimum-phase impulse responses. The generator is in [Build/power-cabs.py](../Build/power-cabs.py).
 
-Drag **D** for the dynamic microphone or **R** for the ribbon. Each mic covers its own half of the diagram. Position runs from the centre of the dust cap at 0% to the outer edge at 100%. Moving outward reduces high frequencies. Drag down to move farther from the cone. Increasing distance reduces proximity bass and adds propagation time relative to the 2 cm reference. At 40 cm that delay is about 1.11 ms. A large difference in distance can cause cancellations between the two mics.
+Choose **Dynamic**, **Ribbon**, **Condenser** or **Broadcast** independently for **A** and **B**. Dynamic and Ribbon use the original IR pair. Condenser adds high-end presence to the dynamic IR. Broadcast adds low mids and tames the upper mids. These are designed voicings.
 
-Use **Ribbon blend** to hear the dynamic alone at 0%, the ribbon alone at 100%, or both in between. This control is shared with the main CAB page. Custom voices take precedence over the original cabinet selector. Selecting one of the original cabinets here restores that selector. The virtual mic controls apply to the single factory cabinet path. Dual cab and external IRs use their own configuration.
+Drag **A** on the left or **B** on the right. Each mic covers its own half of the diagram. Position runs from the centre of the dust cap at 0% to the outer edge at 100%. Moving outward reduces high frequencies. Drag down to move farther from the cone. Increasing distance reduces proximity bass and adds propagation time relative to the 2 cm reference. At 40 cm that delay is about 1.11 ms. A large difference in distance can cause cancellations between the two mics.
 
-**Reset page** restores the original CAB selector, positions of 28% and 62%, both distances at 2 cm and the factory ribbon blend. Power settings remain unchanged.
+Use **Mic blend** to hear A alone at 0%, B alone at 100%, or both in between. This control shares the existing Ribbon blend automation on the main CAB page. Custom voices take precedence over the original cabinet selector. Selecting one of the original cabinets here restores that selector. The virtual mic controls apply to the single factory cabinet path. Dual cab and external IRs use their own configuration.
+
+**Reset page** restores the original CAB selector, positions of 28% and 62%, both distances at 2 cm and the original Dynamic / Ribbon pair and the factory blend. The room and power settings remain unchanged.
+
+## Room
+
+**Early reflections** controls the first eight arrivals on each side. **Room size** sets the width from 2 to 14 metres. Increasing size pushes reflections further from the direct sound and extends the decay. The room plan shows the earliest return time. **Ambience** controls the diffuse tail independently. **Damping** absorbs high frequencies in both the early reflections and the tail.
+
+For a small live room, try 25% early reflections, 4 m width, 15% ambience and 55% damping. For more space behind a solo, try 39%, 7 m, 24% and 44%. Listen in stereo and then check the mix in mono.
+
+Room follows the cabinet, including external IRs, wherever it sits in the chain. Bypassing the cabinet bypasses Room. The original Space control and the Reverb block remain independent. **Reset page** sets both new room levels to zero.
 
 ## Session compatibility
 

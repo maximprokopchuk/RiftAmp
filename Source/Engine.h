@@ -258,6 +258,7 @@ struct Amp {
     Filter lo,hi,graphic[9],inputBlock;
     Pitch shift,octaver;
     Line room,mod,echo;
+    StudioRoom studio;
     float phaseMem[4]{};
     std::vector<float> history;
     int index=0;
@@ -349,6 +350,7 @@ class Engine {
         updateTone(rateNow,model);
         if(!bundle){solo.multiplier=1;solo.bright=coeff(630);updateTone(solo,model);}
         if(fadeLeft)updateTone(rateBefore,model);
+        for(auto& a:amp)a.studio.update(requestedPower.studio,k);
         mics.update(requestedPower,int(v[cabType]),v[mic],sr,n,speakers,kernel);
         for(auto& a:amp){
             a.active.outputVoice.configure(powerCurve,sr,int(rateNow.head.id));
@@ -411,6 +413,7 @@ class Engine {
         sum=a.hi.tick(a.lo.tick(sum));
         const float refl=.27f*a.room.tap(sr*(c?.0129f:.0095f))-.18f*a.room.tap(sr*(c?.0182f:.022f))+.12f*a.room.tap(sr*(c?.0312f:.0281f));
         a.room.push(sum);
+        if(a.studio.enabled())sum+=a.studio.tick(sum);
         x=mix(x,sum+v[space]*.1f*refl,v[cabinet]);
         return x;
     }
@@ -512,6 +515,7 @@ public:
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
             a.active.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
         }
+        for(int c=0;c<2;++c)amp[c].studio.prepare(sr,c);
         hall.prepare(sr);
         slow=coeff(4);rel=std::exp(-1.f/(.026f*sr));attack=coeff(480);gateClose=coeff(8);
         kDC=coeff(13);kHP=coeff(125);kLP=coeff(5400);

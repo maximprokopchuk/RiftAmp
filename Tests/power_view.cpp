@@ -6,9 +6,16 @@
 int main(){
     using namespace juce;
     using Bank=rift::PowerParameters;
+    using Studio=rift::StudioParameters;
     ScopedJuceInitialiser_GUI gui;
     rift::Processor p;
     auto& bank=p.powerStage;
+    auto set=[&](int i,float v){
+        auto* param=bank.studio.values[i];
+        param->setValueNotifyingHost(param->convertTo0to1(v));
+    };
+    CHECK(Bank::stateBytes==48);
+    for(auto* param:bank.studio.values)CHECK(param&&param->getVersionHint()==9);
     rift::PowerView view(p,bank);
     auto click=[&](String id){
         auto* button=dynamic_cast<TextButton*>(view.findChildWithID(id));
@@ -47,7 +54,26 @@ int main(){
         CHECK(snap.dynamicDistance>16&&snap.dynamicDistance<17);
         CHECK(snap.ribbonPosition>25&&snap.ribbonPosition<27);
         CHECK(snap.ribbonDistance>26&&snap.ribbonDistance<27);
+        CHECK(click("micType2")&&bank.snapshot().studio.micA==2);
+        CHECK(click("micType7")&&bank.snapshot().studio.micB==3);
         CHECK(capture("mics-"+String(w)));
+        set(Studio::Early,39);set(Studio::Size,7);
+        set(Studio::Ambience,24);set(Studio::Damping,44);
+        CHECK(click("roomPage"));CHECK(capture("room-"+String(w)));
+        MemoryBlock studio;
+        {MemoryOutputStream state(studio,false);bank.studio.write(state);}
+        CHECK(int(studio.getSize())==Studio::stateBytes);
+        CHECK(click("resetPower")&&bank.snapshot().studio.early==0&&bank.snapshot().studio.micA==2);
+        MemoryInputStream input(studio,false);
+        CHECK(bank.studio.restore(&input));
+        CHECK(bank.snapshot().studio.early==39&&bank.snapshot().studio.ambience==24);
+        CHECK(bank.snapshot().studio.size==7&&bank.snapshot().studio.damping==44);
+        for(int n=0;n<Studio::stateBytes;++n){
+            MemoryInputStream part(studio.getData(),n,false);
+            CHECK(!bank.studio.restore(&part)&&part.getPosition()==0);
+            CHECK(bank.snapshot().studio.micA==0&&bank.snapshot().studio.early==0);
+        }
+        CHECK(click("micPage"));
         MemoryBlock data;
         {MemoryOutputStream state(data,false);bank.write(state);}
         CHECK(int(data.getSize())==Bank::stateBytes);
@@ -66,5 +92,5 @@ int main(){
         view.open(1);
         CHECK(view.keyPressed(KeyPress(KeyPress::escapeKey))&&!view.isVisible());
     }
-    std::cout<<"Power controls, state, draggable mics and six scalable renders OK\n";
+    std::cout<<"Power controls, state, draggable mics and scalable renders OK\n";
 }
