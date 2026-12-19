@@ -92,7 +92,7 @@ class LibraryView final:public Component,private ListBoxModel {
         for(auto& file:files){
             auto data=Library::parse(file);
             if(data.isVoid())continue;
-            int head=roundToInt(float(data["values"]["ampModel"])*(headCount-1));
+            int head=Library::modelIndex(data);
             all.push_back({-1,file.getFileName(),data["name"].toString(),"User",jlimit(0,headCount-1,head),file});
         }
         filter();

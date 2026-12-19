@@ -6,6 +6,20 @@
 
 **[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.19.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
+## Razor preview
+
+Razor is available in this branch. The linked 0.19.0 Beta 1 installers contain the previous five models.
+
+![Razor with a brushed metal logo and backlit grille](docs/screens/rig/razor.png)
+
+Load **09 Ironclad** with **Modern** active. In **Amp**, click the model name to switch between **RIFT** and **Razor**. Match the perceived volume with **Output** and compare the pick attack and space between notes on the same loop.
+
+- **35 Dead Stop** accents the pick and damps low strings quickly. Leave **Tight** at 10 for the shortest response.
+- **36 Recoil** lets notes ring longer. Try it for riffs that mix palm mutes with open chords and tapping.
+- In **Amp → Response**, start with **Tight** at 7 and **Impact** at 3. Raise Tight first, then raise Impact. Keep your usual gate setting.
+
+Old sessions, scenes and presets recall the selected amp. Check existing **Amp model** automation if your DAW stores normalized values from 0 to 1. The selector now has six positions. Save a copy of your project before trying this build.
+
 ## RIFT 0.19.0 Beta 1
 
 <img src="Assets/Icon/rift-256.png" align="right" width="92" alt="New RIFT app icon">
@@ -92,7 +106,7 @@ One installer includes the standalone app and plug-ins. Close RIFT and your DAW 
 2. Click **A Compare** once. B starts as a copy. Switch the model to **Caldera** and adjust Output until the perceived loudness matches.
 3. Click **B Compare** to hear the first sound again. Switch back and forth during the same passage. Use **Save new** in the [preset library](docs/TONES.md) for each sound you want to keep. Only the active tone is stored in the project.
 
-Open the preset name to search **34 factory tones**, including five new sounds for each amp. Try **26 Piston** for tight rhythm guitar or **29 Velocity** for tapping. The original nine program numbers stay in place.
+Open the preset name to search **36 factory tones**. Try **26 Piston** for tight rhythm guitar or **29 Velocity** for tapping. The original nine program numbers stay in place.
 
 ![Preset browser with search, amp filter, favourites and local tones](docs/screens/next/library.png)
 
@@ -124,17 +138,17 @@ Open [Practice](docs/PRACTICE.md) for WAV backing tracks with separate speed and
 
 ---
 
-RIFT has five amp models, three channels per head, six factory cabinets, a nine-band EQ and stereo effects. The built-in drums include twelve grooves and a metronome.
+RIFT has six amp models, three channels per head, six factory cabinets, a nine-band EQ and stereo effects. The built-in drums include twelve grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
-## Five amp models
+## Six amp models
 
-Select a preset first, then open **Amp → model name**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp → model name** in the bottom bar. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
+Select a preset first, then open **Amp → model name**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp → model name** below the tabs. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
 
-![Five native amp choices in the Amp and NAM window](docs/screens/rig/amp-models.png)
+![Six native amp choices in the Amp and NAM window](docs/screens/rig/amp-models.png)
 
 | Model | Tonal reference | Starting point |
 |---|---|---|
@@ -143,8 +157,9 @@ Select a preset first, then open **Amp → model name**. Choose a head to hear i
 | Caldera | Mesa/Boogie Dual Rectifier | Try Lead for broad lows and scooped mids. Use a boost for faster riffs. |
 | Forge 51 | Peavey 5150 | Select Lead on a low-tuned guitar. Adjust Depth for the weight of the palm mute. |
 | Summit C | Mesa/Boogie Mark IIC+ | Start with Bass at 3. Bass, Mid and Treble feed the clipping stages before a fixed five-band contour. |
+| Razor | Original RIFT circuit | Try Lead with **35 Dead Stop** for short palm mutes. |
 
-These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All five heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while sessions from before 0.15 and the first nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.16](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1)
+These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All six heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while sessions from before 0.15 and the first nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.16](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1)
 
 ## What’s new in 0.14
 

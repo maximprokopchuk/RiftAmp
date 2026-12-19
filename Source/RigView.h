@@ -276,7 +276,7 @@ public:
         if(page==1)cab(close,818,28,108,46);else put(close,-1,569,20,96,40);
         shelf.setBounds(getLocalBounds());put(libraryButton,0,390,364,158,39);
         catalog.setBounds(getLocalBounds());put(browse,0,229,364,151,39);
-        for(int i=0;i<headCount;++i)put(heads[i],0,29+i*128,109,120,40);
+        for(int i=0;i<headCount;++i)put(heads[i],0,29+i*106,109,101,40);
         put(loadModel,0,29,248,190,39);put(enableModel,0,230,248,153,39);put(clearModel,0,394,248,130,39);
         if(page==0)put(switchCab,0,29,306,137,36);
         else cab(switchCab,673,28,129,46);
@@ -351,15 +351,18 @@ public:
                 "British crunch with a bright attack. Roll back Gain for open chords.",
                 "Deep lows, scooped mids and a slower recovery. Try a boost for tighter riffs.",
                 "Focused lows and forward mids. Try Lead for fast palm mutes.",
-                "Bass, Mid and Treble feed the gain stages. Start with Bass at 3 for clarity."
+                "Bass, Mid and Treble feed the gain stages. Start with Bass at 3 for clarity.",
+                "Fast pick attack and short low end. Try Lead and raise Tight for dry stops."
             };
             static constexpr const char* ruHints[]={
                 "Усилитель RIFT. Выбери Clean, Crunch или Lead на панели усилителя.",
                 "Британский кранч с яркой атакой. Убавь Gain для открытых аккордов.",
                 "Глубокий низ, мягкая середина. Добавь буст для собранных риффов.",
                 "Упругий низ и выразительная середина. Попробуй Lead для быстрых риффов.",
-                "Эквалайзер стоит перед перегрузом. Начни с Bass на 3 для ясности."
+                "Эквалайзер стоит перед перегрузом. Начни с Bass на 3 для ясности.",
+                "Резкая атака и короткий бас. Для сухого ритма включи Lead и прибавь Tight."
             };
+            static_assert(std::size(hints)==headCount&&std::size(ruHints)==headCount);
             title(uiText("AMP / NAM","УСИЛИТЕЛЬ / NAM"),29,24,515,23,true);
             title(uiText("AMP MODEL","МОДЕЛЬ УСИЛИТЕЛЯ"),29,73,490,19,true);
             title(nam?uiText("Turn NAM off below to select a built-in amp.","Отключи NAM, чтобы выбрать встроенный усилитель."):

@@ -3,9 +3,9 @@
 
 namespace rift {
 // Index zero is the original RIFT circuit. These indices are saved in sessions.
-enum class Head { Rift, Crown, Caldera, Forge, Summit, Count };
+enum class Head { Rift, Crown, Caldera, Forge, Summit, Razor, Count };
 inline constexpr int headCount=int(Head::Count);
-inline constexpr const char* headNames[]={"RIFT","Crown 80","Caldera","Forge 51","Summit C"};
+inline constexpr const char* headNames[]={"RIFT","Crown 80","Caldera","Forge 51","Summit C","Razor"};
 static_assert(sizeof(headNames)/sizeof(*headNames)==headCount);
 
 // One coefficient set per oversampling lane. All nonlinear stages run at the
@@ -32,6 +32,7 @@ struct HeadSettings {
             case Head::Caldera: setup(62,  410, 46, 3650, 5800, 19,140);break;
             case Head::Forge:   setup(99, 735,122, 4960, 8800,  4, 38);break;
             case Head::Summit:  setup(75, 1560,132, 4090, 7200,  8, 63);break;
+            case Head::Razor:   setup(113,1080,171, 4780, 7650,1.3f,16);break;
             default:break;
         }
     }
@@ -111,6 +112,25 @@ struct HeadStages {
                 }
                 return 1.15f*powerStage(y,k,master,.30f,1.2f);
             }
+            case Head::Razor:{
+                // Keep an unsquashed pick path in parallel with a pair of
+                // differently biased stages. Bass is limited between them,
+                // then restored at the stack after the stiff output stage.
+                const float bite=bright.hp(x,k.bright);
+                const float pre=x+.72f*bite;
+                float y=dc1.hp(tube(pre*g*.57f,.17f),k.dc);
+                if(ch){
+                    const float cut=link.hp(y,k.coupling);
+                    const float body=roll.lp(cut,k.pole);
+                    const float cold=dc2.hp(tube(body*2.35f,-.58f),k.dc);
+                    const float snap=dc3.hp(tube((body+.29f*cut)*1.23f,.22f),k.dc);
+                    if(ch==2){
+                        const float grind=dc4.hp(tube(cold*2.12f+.21f*snap,.32f),k.dc);
+                        y=.76f*grind+.24f*snap;
+                    }else y=.52f*cold+.48f*snap;
+                }
+                return .83f*powerStage(y,k,master,.095f,1.07f);
+            }
             default:return x;
         }
     }
@@ -143,6 +163,12 @@ inline void voiceStack(Filter (&f)[5],Head id,float sr,const Values& v,int ch){
             f[2].design(sr,750,.95f,-6.7f);
             f[3].design(sr,2200,1.1f,2.15f);
             f[4].design(sr,6600,.72f,1.65f*p+.8f);break;
+        case Head::Razor:
+            f[0].design(sr,154,.91f,1.46f*b+.55f);
+            f[1].design(sr,420,.82f,1.85f*m-3.85f);
+            f[2].design(sr,1780,.86f,1.38f*t+3.4f);
+            f[3].design(sr,3120,1.04f,1.56f*p+1.15f);
+            f[4].design(sr,103,1.06f,1.46f*d+2.35f);break;
         default:
             f[0].design(sr,135,.67f,1.7f*b);
             f[1].design(sr,ch==0?520:750,.83f,1.95f*m-(ch==0?1:3.1f));

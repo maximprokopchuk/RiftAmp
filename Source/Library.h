@@ -17,7 +17,15 @@ struct Library {
     static bool sound(const juce::String& key){
         return key!="power"&&key!="inputCalibration"&&!key.startsWith("drum")&&key!="liveQuality"&&key!="offlineQuality";
     }
+    // A normalized 1.0 in a patch without a count means Summit C (index 4).
+    // Host sessions and parallel paths already store absolute model indices.
+    static int modelIndex(const juce::var& data){
+        const int size=data.hasProperty("ampChoices")?int(data["ampChoices"]):5;
+        return juce::roundToInt(float(data["values"]["ampModel"])*(size-1));
+    }
     static bool valid(const juce::var& data){
+        if(data.hasProperty("ampChoices")&&(!data["ampChoices"].isInt()||
+           int(data["ampChoices"])<2||int(data["ampChoices"])>headCount))return false;
         if(!data.isObject()||data["format"].toString()!="RIFT-1"||!data["program"].isInt()
            ||!juce::isPositiveAndBelow(int(data["program"]),numPresets))return false;
         const auto name=data["name"].toString();

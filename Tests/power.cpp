@@ -132,7 +132,7 @@ void stress(){
 }
 }
 int main(){
-    knobs();puts("Five heads, three channels and four tube families OK");
+    knobs();puts("Six heads, three channels and four tube families OK");
     propagation();checkCabinet();puts("Six cabinets, two independent mics and external bypass OK");
     stress();puts("8 to 384 kHz, rapid changes, invalid parameters and bypass OK");
 }

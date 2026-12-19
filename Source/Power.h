@@ -4,7 +4,7 @@
 
 namespace rift {
 // Stored independently of the 0.15 parameter array. Factory settings preserve
-// the operating point of each of the five native circuits.
+// the operating point of each of the native circuits.
 struct PowerSettings {
     int tube=0,voice=0;
     float sag=5,bias=5,resonance=5,response=5;
@@ -73,7 +73,8 @@ struct IronModel {
             {.32f,48,5.6f,.68f,131,4.5f}, // Crown
             {.48f,61,9.0f,.77f, 93,4.1f}, // Caldera
             {.41f,22,2.1f,.46f,128,3.2f}, // Forge
-            {.53f,31,3.2f,.53f, 86,2.9f}  // Summit
+            {.53f,31,3.2f,.53f, 86,2.9f}, // Summit
+            {.48f,13,1.1f,.27f,113,2.7f}  // Razor
         };
         auto& c=circuits[head];
         rate=sampleRate;recoveryMs=0;
@@ -140,7 +141,7 @@ struct OutputVoice {
             if(engaged)*this={};
             return;
         }
-        constexpr float peaks[]={96,111,85,104,89};
+        constexpr float peaks[]={96,111,85,104,89,102};
         cone.design(rate,peaks[model],1.28f,p.resonanceDb);
         edge.design(rate,1870,.81f,p.edgeDb);
         body.design(rate,220,.72f,p.bodyDb);

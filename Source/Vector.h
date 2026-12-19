@@ -31,6 +31,12 @@ inline void Console::mountain(Graphics& g){
                         float w=(x-t-.045f*z)/(.055f+.055f*z);
                         h+=119/(1+w*w*w*w*w*w);
                     }
+                }else if(model==Head::Razor){
+                    h=0;
+                    for(int t=-2;t<=2;t++){
+                        const auto u=x-.5f-.125f*t-.09f*z;
+                        h=jmax(h,166.f-30*std::abs(t)-std::abs(u)*(u<0?1410:4900));
+                    }
                 }else if(model==Head::Summit){
                     h=0;
                     for(int t=-1;t<=1;t++)
