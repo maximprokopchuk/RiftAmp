@@ -13,11 +13,12 @@ static_assert(sizeof(headNames)/sizeof(*headNames)==headCount);
 struct HeadSettings {
     Head id=Head::Rift;
     PowerCurve power;
+    IronModel iron;
     float quick=0,slow=0;
     float input=0,bright=0,coupling=0,pole=0,dc=0,output=0,attack=0,release=0;
     float gainIn=1,brightMix=0,low=1,high=1,middle=1;
     void prepare(Head selected,float rate){
-        id=selected;
+        id=selected;iron.prepare(int(selected),rate);
         quick=1-std::exp(-1.f/(.0018f*rate));
         slow=1-std::exp(-1.f/(.072f*rate));
         if(id==Head::Rift)return;
@@ -56,7 +57,7 @@ struct HeadStages {
         const float draw=std::abs(u)*(.4f+.095f*master);
         supply+=(draw-supply)*(draw>supply?k.attack:k.release);
         if(k.power.modified)
-            return top.lp(response.tick(u*drive*(.7f+.115f*master),draw,supply,stress,k.power,k.quick,k.slow),k.output);
+            return top.lp(response.tick(u*drive*(.7f+.115f*master),draw,supply,stress,k.power,k.quick,k.slow,k.iron),k.output);
         return top.lp(sat(u*drive*(.7f+.115f*master)/(1+stress*supply)),k.output);
     }
     float tick(float x,const HeadSettings& k,int ch,float master){
