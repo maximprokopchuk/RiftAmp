@@ -51,6 +51,14 @@ class ParallelRig {
         if(current.load()==index)requested=slots[index];
         reading.store(-1);
     }
+    // Transient pre-mix peaks. Metering has no impact on the saved state or
+    // sample stream and the extra scan of the serial path runs only on demand.
+    std::atomic<int> meterReaders{0};
+    std::atomic<float> peaks[2]{{0.f},{0.f}};
+    void publishPeak(int lane,float peak)noexcept{
+        if(peak>peaks[lane].load(std::memory_order_relaxed))
+            peaks[lane].store(peak,std::memory_order_relaxed);
+    }
     Engine other;
     static constexpr int chunk=256,history=2048;
     std::array<std::array<float,history>,2> delayed{};
@@ -93,6 +101,12 @@ class ParallelRig {
         return b+(a-b)*float(delayFade)/rampLength;
     }
 public:
+    void watchMeters(bool start)noexcept{
+        meterReaders.fetch_add(start?1:-1,std::memory_order_relaxed);
+    }
+    float takePeak(int lane)noexcept{
+        return peaks[lane==1].exchange(0,std::memory_order_relaxed);
+    }
     bool enabled()const noexcept{return engaged.load();}
     ParallelState settings()const{
         const std::lock_guard<std::mutex> guard(writers);
@@ -127,8 +141,17 @@ public:
         // Fail closed to lane A for impossible host latency rather than mixing
         // an unaligned B. The ring covers NAM's supported resampler ratios.
         const bool useB=rampLength&&advanced&&requested.on&&a[power]>.5f&&latency>=0&&latency<history;
+        const bool meter=meterReaders.load(std::memory_order_relaxed)>0;
+        float peakA=0,peakB=0;
         if(!useB&&!started){
             primary.process(left,right,frames,a,monoIn,trimDb);
+            if(meter){
+                for(int i=0;i<frames;++i){
+                    peakA=std::max(peakA,std::abs(left[i]));
+                    if(right)peakA=std::max(peakA,std::abs(right[i]));
+                }
+                publishPeak(0,peakA);
+            }
             first=false;
             return;
         }
@@ -174,12 +197,18 @@ public:
                 cursor=(cursor+1)%history;
                 if(delayFade)--delayFade;
                 advance();
+                if(meter){
+                    peakA=std::max(peakA,std::abs(l[i]));
+                    if(r)peakA=std::max(peakA,std::abs(r[i]));
+                    if(useB)peakB=std::max(peakB,std::max(std::abs(y),std::abs(z)));
+                }
                 if(gainNow!=onlyA){
                     l[i]=l[i]*gainNow[0]+y*gainNow[2];
                     if(r)r[i]=r[i]*gainNow[1]+z*gainNow[3];
                 }
             }
         }
+        if(meter){publishPeak(0,peakA);publishPeak(1,peakB);}
         if(!useB){
             drain=std::max(0,drain-frames);
             if(!drain)started=false;
