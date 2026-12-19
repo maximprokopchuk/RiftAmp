@@ -94,6 +94,8 @@ public:
         masterEq.set(eq);
         pedals.set(board,true);parallel.configure(lane);
         auto* values=data["values"].getDynamicObject();
+        // Old portable patches, including scenes, reproduce the pre-0.19 voice.
+        if(!values->hasProperty("modernLead"))*modernLead=false;
         if(!values->hasProperty("micTypeA"))powerStage.studio.reset(true);
         program=int(data["program"]);
         for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p)){
@@ -124,6 +126,8 @@ public:
     AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
     AudioParameterBool* lowTune=nullptr;
     AudioParameterChoice* ampModel=nullptr;
+    AudioParameterBool* modernLead=nullptr;
+    static constexpr int modernTag=0x4d4f4431; // MOD1, appended after 0.18 scenes
     std::atomic<std::uint64_t> flow{Route{}.pack()};
     Route route()const noexcept{return Route::unpack(flow.load());}
     void syncLatency(){
@@ -192,7 +196,7 @@ private:
         PowerSettings power;
         unsigned epoch=0;
         int head=0,quality=2;
-        bool low=false,offline=false;
+        bool low=false,offline=false,modern=false;
         float expression=1,blend=0;
         std::uint64_t routing=0;
     } playing;
@@ -214,6 +218,7 @@ private:
             }else next.values[i]=read(i);
         }
         next.epoch=epoch;next.head=ampModel->getIndex();
+        next.modern=modernLead->get();
         next.offline=isNonRealtime();
         next.quality=1<<(next.offline?bounceQuality:liveQuality)->getIndex();
         next.low=lowTune->get();next.power=powerStage.snapshot();
@@ -263,6 +268,7 @@ public:
         addParameter(pedalExpression=new AudioParameterFloat(ParameterID("pedalExpression",8),"Pedal expression",
             NormalisableRange<float>(0,100,.1f),100.f));
         powerStage.studio.attach(*this);
+        addParameter(modernLead=new AudioParameterBool(ParameterID("modernLead",10),"Modern Lead",true));
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -284,6 +290,9 @@ public:
         SwitchFade::Edit edit(transitions);
         library.custom=false;program=p;scenes.select(-1);
         powerStage.reset(send);
+        if(send){
+            modernLead->beginChangeGesture();modernLead->setValueNotifyingHost(1.f);modernLead->endChangeGesture();
+        }else static_cast<RangedAudioParameter*>(modernLead)->setValue(1.f);
         auto settings=preset(p);
         const float modelIndex=ampModel->convertTo0to1(float(presetHead(p)));
         if(send){
@@ -323,6 +332,7 @@ public:
         tuner.push(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
         readControls();
         const auto& v=playing.values;
+        engine.setModern(playing.modern);
         engine.setHead(playing.head);
         const int quality=playing.quality;
         const bool low=playing.low;
@@ -382,6 +392,7 @@ public:
         stream.writeFloat(pedalExpression->get());
         powerStage.write(stream);pedals.write(stream);parallel.write(stream);drums.write(stream);
         drums.writeSong(stream);powerStage.studio.write(stream);masterEq.write(stream);scenes.write(stream);
+        stream.writeInt(modernTag);stream.writeBool(modernLead->get());
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -439,6 +450,7 @@ public:
         *pedalExpression=expression>=0.f&&expression<=100.f?expression:100.f;
         powerStage.restore(ext);pedals.restore(ext);parallel.restore(ext);drums.restore(ext);
         drums.restoreSong(ext);powerStage.studio.restore(ext);masterEq.restore(ext);scenes.restore(ext);
+        *modernLead=ext&&stream.getNumBytesRemaining()>=5&&stream.readInt()==modernTag&&stream.readByte()==1;
         compareLevels.arm(false);
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

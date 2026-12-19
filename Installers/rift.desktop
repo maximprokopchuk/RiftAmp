@@ -3,6 +3,6 @@ Type=Application
 Name=RIFT
 Comment=Guitar amp and drums
 Exec=rift
-Icon=audio-x-generic
+Icon=rift
 Terminal=false
 Categories=AudioVideo;Audio;Music;

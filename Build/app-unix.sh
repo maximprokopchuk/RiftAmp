@@ -75,7 +75,8 @@ if [[ "$1" == suite ]]; then
       path="build-out/app/RIFT.$fmt/Contents"
       mkdir -p "$path"/{MacOS,Resources}
       case "$fmt" in
-        app) cp build-out/app/RIFT "$path/MacOS/RIFT" ;;
+        app) cp build-out/app/RIFT "$path/MacOS/RIFT"
+             bash Build/icon-mac.sh "$path/Resources/RIFT.icns" ;;
         component) clang++ "${arch[@]}" -bundle "${base[@]}" "$out"/AU_*.o "${extra[@]}" -o "$path/MacOS/RIFT" ;;
         vst3) clang++ "${arch[@]}" -bundle "${base[@]}" "$out/VST3.o" "${extra[@]}" -o "$path/MacOS/RIFT" ;;
       esac

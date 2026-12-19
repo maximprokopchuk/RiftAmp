@@ -19,7 +19,12 @@ int main(){
     q.setStateInformation(state.getData(),int(state.getSize()));
     CHECK(q.activeScene()==1&&q.hasScene(2)&&q.bpm->get()==177);
     CHECK(q.recallScene(2)&&q.getCurrentProgram()==26);
-    q.setStateInformation(state.getData(),int(state.getSize())-3);CHECK(!q.hasScene(1));
+    CHECK(q.modernLead->get());
+    q.setStateInformation(state.getData(),int(state.getSize())-3);
+    CHECK(q.hasScene(1)&&!q.modernLead->get()); // incomplete voice footer
+    q.setStateInformation(state.getData(),int(state.getSize())-5);
+    CHECK(q.hasScene(1)&&!q.modernLead->get()); // complete 0.18 scene bank
+    q.setStateInformation(state.getData(),int(state.getSize())-8);CHECK(!q.hasScene(1));
     auto bad=bank.clone();bad.getDynamicObject()->setProperty("activeScene",9);CHECK(!p.recall(bad));
     CHECK(p.hasScene(1));p.compare();p.clearScene(2);p.compare();CHECK(p.hasScene(2));
     p.compare();CHECK(!p.hasScene(2));p.compare();

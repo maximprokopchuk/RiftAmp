@@ -1,5 +1,6 @@
 #pragma once
 #include "AmpHeads.h"
+#include "ModernLead.h"
 #include "Route.h"
 #include "CabinetData.h"
 #include "PowerCabData.h"
@@ -246,6 +247,7 @@ struct ValveState {
 };
 struct ValvePath {
     LeadInput lead;
+    ModernLead modern;
     Filter stack[5];
     OutputVoice outputVoice;
     ValveState valves;
@@ -267,6 +269,9 @@ class Engine {
     float sr=48000,env=0,gateGain=0,slow=0,rel=0,attack=0,gateClose=0;
     float phase=0,chorusPhase=0,echoSamples=0;
     float kDC=0,kHP=0,kLP=0;
+    ModernLead emptyModern;
+    bool modernEnabled=false,modernWasActive=false;
+    float modernMix=0,modernStep=0;
     Head requestedHead=Head::Rift;
     struct ValveRate {
         HeadSettings head;
@@ -337,6 +342,7 @@ class Engine {
             const float target=std::isfinite(p[i])?std::clamp(p[i],spec[i].lo,spec[i].hi):spec[i].def;
             v[i]=(i==channel || i==cabType || i==transpose || std::abs(target-v[i])<.0001f)? target:mix(v[i],target,k);
         }
+        if(cold)modernMix=modernEnabled?1.f:0.f;
         if(cold)echoSamples=sr*v[timeMs]*.001f;
         cold=false;
         ratio=std::exp2(v[transpose]/12);
@@ -346,6 +352,13 @@ class Engine {
         preGain=lin(v[input]+calibrated);outputGain=lin(v[output]);
         sens=v[gate]<=-89.99f?0:lin(v[gate]);
         const int model=int(v[channel]);
+        const bool runModern=model==2 && (modernEnabled||modernMix>0)
+            && !(external&&external->hasModel) && !(route.skipped&(1<<Route::Amplifier));
+        if(modernWasActive&&!runModern){
+            // Do not play a frozen low-string tail after a bypass or channel change.
+            for(auto& a:amp)a.active.modern=a.previous.modern=emptyModern;
+        }
+        modernWasActive=runModern;
         stage=lin((model==0?-5.f:model==1?4.f:15.4f)+v[gain]*(model==0?2.45f:2.9f));
         volume=.34f*std::pow(v[master]*.16f,1.35f)*(model==0?2.16f:1.f);
         const bool ironWasOn=powerCurve.advanced;
@@ -401,9 +414,15 @@ class Engine {
     }
     float amplify(ValvePath& path,float x,const ValveRate& k){
         const bool lead=int(v[channel])==2;
-        if(lead)x=path.lead.shape(x,v);
+        if(lead){
+            const auto original=path.lead.shape(x,v);
+            x=modernMix>0?mix(original,path.modern.shape(x,v),modernMix):original;
+        }
         x=runValves(path,x,k);
-        if(lead)x=path.lead.recover(x);
+        if(lead){
+            const auto original=path.lead.recover(x);
+            x=modernMix>0?mix(original,path.modern.recover(x,v),modernMix):original;
+        }
         for(auto& b:path.stack)x=b.tick(x);
         return path.outputVoice.tick(x);
     }
@@ -520,14 +539,16 @@ public:
                 speakers[m][i]=float(acc*factor*scale);
             }
         }
+        emptyModern.prepare(sr);
         for(auto& a:amp){
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
-            a.active.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
+            a.active.modern=emptyModern;a.active.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
         }
         for(int c=0;c<2;++c)amp[c].studio.prepare(sr,c);
         hall.prepare(sr);
         slow=coeff(4);rel=std::exp(-1.f/(.026f*sr));attack=coeff(480);gateClose=coeff(8);
         kDC=coeff(13);kHP=coeff(125);kLP=coeff(5400);
+        modernStep=1.f/(sr*.009f);
         fadeLength=int(std::round(.006f*sr));
         configureRate(2);
     }
@@ -535,6 +556,8 @@ public:
     void setPower(PowerSettings settings) noexcept {
         settings.validate();requestedPower=settings;
     }
+    void setModern(bool enabled) noexcept{modernEnabled=enabled;}
+    bool modern()const noexcept{return modernEnabled;}
     void setHead(int index) noexcept {
         requestedHead=index>=0&&index<headCount?Head(index):Head::Rift;
     }
@@ -561,6 +584,8 @@ public:
             const int n=std::min(64,frames-start);
             update(target,n,trimDb);
             for(int i=start;i<start+n;++i){
+                if(modernEnabled)modernMix=std::min(1.f,modernMix+modernStep);
+                else modernMix=std::max(0.f,modernMix-modernStep);
                 const float l=std::isfinite(left[i])?std::clamp(left[i],-16.f,16.f):0.f;
                 const float r=right&&!monoIn?(std::isfinite(right[i])?std::clamp(right[i],-16.f,16.f):0.f):l;
                 const float peak=std::max(std::abs(l),std::abs(r))*preGain;

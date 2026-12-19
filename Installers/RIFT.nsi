@@ -24,6 +24,8 @@ VIAddVersionKey "LegalCopyright" "Rift Audio / AGPL-3.0"
 BrandingText "RIFT  /  0.19.0 beta"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
+!define MUI_ICON "..\Assets\Icon\RIFT.ico"
+!define MUI_UNICON "..\Assets\Icon\RIFT.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "$(StartTitle)"
 !define MUI_WELCOMEPAGE_TEXT "$(StartText)"

@@ -36,6 +36,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     NavKey compareButton{"A / B"},stageButton{"Stage"},language{"Language",NavKey::Link};
     NavKey skinButton{"theme",NavKey::Gear},bypass{"Power",NavKey::Power},calibrate{"cal"},tunerButton{"tune"};
     NavKey model{"Amp / NAM",NavKey::Link},responseButton{"Response"},powerButton{"Power amp"},iron{"Iron"};
+    NavKey voice{"Modern Lead",NavKey::Switch};
     NavKey nam{"NAM library"},ampSwitch{"Amp bypass",NavKey::Switch};
     NavKey masterButton{"Open master EQ",NavKey::Link},catalog{"Catalog",NavKey::Link},board{"Board",NavKey::Link};
     NavKey drums{"Drums",NavKey::Link},scenes{"Scenes",NavKey::Link};
@@ -45,7 +46,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     static constexpr int pages[]={1,1,0,0,0,0,1,2,3,4,4,4};
     std::vector<NavKey*> keys;
     int statusRevision=-1,shownHead=-1,litBlocks=-1,secondLane=-1;
-    bool russian=false;
+    bool russian=false,modelIsNam=false;
     void selectSection(int page){
         if(page==3)eqView.open();
         else if(page==2)powerView.open(1);
@@ -77,6 +78,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
         skinButton.setTitle(uiText("Settings and appearance","Настройки и оформление")+"  /  "+proc.palette().name);
         skinButton.setTooltip(skinButton.getTitle());
         bypass.setTitle(uiText("Plug-in power","Включить обработку"));
+        voice.setTooltip(uiText("Native Lead channels. Modern adds weight to the attack and shortens low string resonance. Classic restores the 0.18 sound.",
+                               "Канал Lead встроенных усилителей. Modern подчёркивает атаку и укорачивает гул струн. Classic возвращает звук 0.18."));
         responseButton.setButtonText(uiText("Response","Отклик"));
         powerButton.setButtonText(uiText("Power amp","Оконечник"));
         nam.setButtonText(uiText("NAM library","Мои NAM"));
@@ -97,10 +100,14 @@ class Panel final: public AudioProcessorEditor,private Timer {
         if(russian!=uiRussian())translate();
         const auto r=proc.route();
         bypass.setToggleState(on(power),dontSendNotification);
+        const bool modern=proc.modernLead->get();
+        voice.setToggleState(modern,dontSendNotification);
+        voice.setButtonText(modern?"Modern":"Classic");
         int mask=0;
         for(int i=0;i<12;i++)if(proc.enabledBlock(i))mask|=1<<i;
         const auto side=r.advanced?proc.parallel.settings():ParallelState{};
         const int paths=side.on?1+side.solo:0;
+        const bool lead=proc.read(channel)==2;
         if(strip.route.pack()!=r.pack()||mask!=litBlocks||secondLane!=paths||
            statusRevision!=proc.rig.revision.load()||shownHead!=proc.ampModel->getIndex()){
             strip.route=r;litBlocks=mask;secondLane=paths;
@@ -111,6 +118,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             routing.setButtonText((paths>1?String(paths==2?"A solo  /  ":"B solo  /  "):paths?"A+B  /  ":"")+uiText("Full chain","Цепочка"));
             const auto s=proc.rig.setup();
             const bool failed=proc.rig.status().error.isNotEmpty();
+            modelIsNam=s.nam;
             model.liveHead=s.nam?nullptr:&strip.head;
             model.setButtonText(NavKey::headCaption(s.nam&&s.files[2].online?String("TONE3000"):s.nam?(failed?uiText("Check NAM","Ошибка NAM"):String("NAM")):
                                 String(headNames[shownHead])));
@@ -120,6 +128,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
             for(int i=0;i<7;i++)pedal[i].setToggleState(proc.enabledBlock(effectIds[i]),dontSendNotification);
             arrangeNavigation();repaint();
         }
+        voice.setEnabled((lead&&!modelIsNam&&proc.enabledBlock(Route::Amplifier))||
+                         (side.on&&side.values[channel]==2&&side.active(Route::Amplifier)));
         auto sideB=proc.library.sideB;
         if(compareButton.getToggleState()!=sideB||compareButton.getButtonText()=="A / B"){
             compareButton.setToggleState(sideB,dontSendNotification);
@@ -130,7 +140,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void installRig(){
         auto add=[this](NavKey& b){keys.push_back(&b);addAndMakeVisible(b);};
         for(auto* b:{&simple,&advanced,&routing,&compareButton,&stageButton,&language,&skinButton,&bypass,&calibrate,&tunerButton,
-                     &model,&responseButton,&powerButton,&iron,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
+                     &model,&voice,&responseButton,&powerButton,&iron,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
         for(int i=0;i<5;i++){
             auto& key=section[i];key.face=NavKey::Section;key.index=sectionIds[i];key.lane=&strip;
             key.setComponentID("section"+String(i));key.onClick=[this,i]{selectSection(i);};add(key);
@@ -177,6 +187,11 @@ class Panel final: public AudioProcessorEditor,private Timer {
         advanced.onClick=[this]{auto r=proc.route();r.advanced=true;proc.changeRoute(r);updateRigBar();graph.open();};
         routing.onClick=[this]{if(proc.route().advanced)graph.open();};
         model.onClick=[this]{settings.open(0);};
+        voice.onClick=[this]{
+            auto& param=*proc.modernLead;
+            param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
+            updateRigBar();
+        };
         powerButton.onClick=[this]{powerView.open(0);};
         iron.onClick=[this]{powerView.open(3);};
         nam.onClick=[this]{settings.openLibrary();};
@@ -534,6 +549,7 @@ public:
         place(routing,right+6,104,1516-right-6,54,full);
         const bool amp=tab==1,effects=tab==0||tab==4;
         place(model,26,183,242,48,amp);
+        place(voice,278,183,155,48,amp);
         place(responseButton,full?440:648,182,193,51,amp);
         place(powerButton,full?643:851,182,202,51,amp);
         place(iron,full?856:1064,182,113,51,amp);

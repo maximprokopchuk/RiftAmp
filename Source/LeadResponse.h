@@ -93,7 +93,9 @@ setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
         };
         line(uiText("LEAD RESPONSE","ОТКЛИК КАНАЛА LEAD"),20,452,20,accent,true);
         const Colour muted(0xffc6b6a7);
-        line(lead.isVisible()?uiText("Select Lead to hear these controls.","Выбери канал Lead, чтобы услышать изменения."):uiText("Original response at 5 / 5 / 5 / 0. Double-click to reset.","Исходный отклик 5 / 5 / 5 / 0. Двойной щелчок для сброса."),49,452,15,muted);
+        line(lead.isVisible()?uiText("Select Lead to hear these controls.","Выбери канал Lead, чтобы услышать изменения."):
+            proc.modernLead->get()?uiText("Modern  /  Tight controls the bass tail. Impact adds attack.","Modern  /  Tight укорачивает бас. Impact усиливает атаку."):
+                                   uiText("Classic  /  Original response at 5 / 5 / 5 / 0.","Classic  /  Исходный отклик 5 / 5 / 5 / 0."),49,452,15,muted);
         for(int i=0;i<rows;++i){
             line(spec[first+i].name,87+i*74,148,17,Colour(0xfff9ead4),true);
             constexpr const char* ru[]={"Срез низа перед перегрузом для плотного палм-мьюта.",

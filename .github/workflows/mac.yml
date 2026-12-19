@@ -44,6 +44,8 @@ jobs:
         run: |
           sudo installer -pkg "$PWD/build-out/app/RIFT-0.19.0-macOS.pkg" -target /
           codesign --verify --strict /Applications/RIFT.app
+          test -s /Applications/RIFT.app/Contents/Resources/RIFT.icns
+          test "$(plutil -extract CFBundleIconFile raw /Applications/RIFT.app/Contents/Info.plist)" = RIFT.icns
           for bundle in /Applications/RIFT.app /Library/Audio/Plug-Ins/Components/RIFT.component /Library/Audio/Plug-Ins/VST3/RIFT.vst3; do
             test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = 0.19.0
             cmp Licences/TONE3000.txt "$bundle/Contents/Resources/TONE3000.txt"

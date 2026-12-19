@@ -4,9 +4,23 @@
 
 [Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.18.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.19.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-## RIFT 0.18.0 Beta 1
+## RIFT 0.19.0 Beta 1
+
+<img src="Assets/Icon/rift-256.png" align="right" width="92" alt="New RIFT app icon">
+
+### Try Modern Lead in an existing project
+
+Open **Amp → Lead** and click **Classic** beside the model name. When the button reads **Modern**, the new voice is active. Save the project to keep your choice. Older sessions, scenes and preset files open in Classic. New instances and factory selections start in Modern.
+
+1. Loop a palm-muted riff on **01 Tectonic Rhythm**. Toggle Modern and Classic and adjust **Output** to compare at the same perceived volume.
+2. Try **09 Ironclad** for heavy rhythm or **26 Piston** for staccato playing. In **Amp → Response**, raise **Tight** to shorten the bass tail or **Impact** to emphasize the start of each note.
+3. Check taps and slides. Raise **Sensitivity** to bring out quiet notes or **String Noise** to soften string friction. Start both at 5.
+
+Modern trims sustained lows before distortion and reinforces the first low cycles of a note before the cabinet. It adds no lookahead and keeps your original gate setting. One switch controls all native Lead channels across paths A and B. Clean, Crunch and imported NAM models are unaffected.
+
+### Finding your way around
 
 Choose **Simple** for direct access to Pedals, Amp, Cab, EQ and FX. Click the model name in Amp to switch heads or open a NAM capture. The gear opens quality, pitch, appearance and diagnostics. English is the default. **EN / RU** saves your language on this computer, independently of presets.
 
@@ -37,7 +51,7 @@ Choose **EQ** in Simple or **Master EQ** above the map in Advanced. Click **EQ o
 | **Dynamic** | Control loud resonances. New points start with a −6 dB range. Use **Threshold** to choose when they react. |
 | **Draw** | Draw up to four independent contours. Return to **Points**, choose **C1–C4** and drag the white handles. |
 
-[Full EQ guide](docs/MASTER_EQ.md) · [Русский](docs/MASTER_EQ.ru.md). The master stage follows the guitar paths and leaves the practice drums alone. It starts off in new sessions. RIFT reads 0.17 sessions and presets. Save a copy before upgrading because older builds cannot restore the new EQ data.
+[Full EQ guide](docs/MASTER_EQ.md) · [Русский](docs/MASTER_EQ.ru.md). The master stage follows the guitar paths and leaves the practice drums alone. It starts off in new sessions. Save a copy before upgrading. Builds before 0.18 cannot restore the new EQ data.
 
 ### Mix, practise and perform
 
@@ -180,7 +194,7 @@ RIFT measures the louder channel in 20 ms windows and uses the 90th percentile o
 
 ## Lead response
 
-Choose **Amp → Lead → Response**. Each control runs from 0 to 10. Set Tight, Sensitivity and String Noise to 5 and Impact to 0 for the original 0.11 response.
+Choose **Amp → Lead → Response**. Each control runs from 0 to 10. In **Classic**, set Tight, Sensitivity and String Noise to 5 and Impact to 0 for the original 0.11 response.
 
 - **Tight** — Reduce low end before distortion for tighter palm mutes.
 - **Sensitivity** — Lift quiet notes for tapping and legato without changing the gate.
@@ -191,32 +205,32 @@ For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7
 
 ![Lead response](docs/screens/preview/response.png)
 
-**Upgrading from 0.11** preserves the previous response at 0 dB calibration and 5/5/5/0. The installer replaces the previous version. The [0.11 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1) remains available for rollback. For projects from 0.10 or earlier, bounce critical Lead and drum parts first because 0.11 changed their sound.
+**Upgrading from 0.11** preserves the previous response in Classic at 0 dB calibration and 5/5/5/0. The installer replaces the previous version. The [0.11 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1) remains available for rollback. For projects from 0.10 or earlier, bounce critical Lead and drum parts first because 0.11 changed their sound.
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.18.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.19.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/RIFT-0.18.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/RIFT-0.19.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.18.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.19.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.18.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.18.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.18.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.19.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.19.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.19.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 

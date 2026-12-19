@@ -21,3 +21,11 @@ RIFT_SYMBOL(riftStompsBegin):
 .incbin "Assets/Stomps.png"
 .globl RIFT_SYMBOL(riftStompsEnd)
 RIFT_SYMBOL(riftStompsEnd):
+#ifndef __APPLE__
+.balign 16
+.globl RIFT_SYMBOL(riftIconBegin)
+RIFT_SYMBOL(riftIconBegin):
+.incbin "Assets/Icon/rift-256.png"
+.globl RIFT_SYMBOL(riftIconEnd)
+RIFT_SYMBOL(riftIconEnd):
+#endif

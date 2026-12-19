@@ -447,6 +447,9 @@ public:
         out.setPosition(0);out.truncate();PNGImageFormat().writeImageToStream(snap,out);
     }
 };
+#if JUCE_WINDOWS || JUCE_LINUX
+extern "C" const unsigned char riftIconBegin[],riftIconEnd[];
+#endif
 class MainWindow final : public DocumentWindow {
 public:
     MainWindow():DocumentWindow("RIFT",dark,DocumentWindow::allButtons){
@@ -460,6 +463,10 @@ public:
         content->setSize(cap,roundToInt(cap*1192./1536.)+46);
         setContentOwned(content,true);
         centreWithSize(getWidth(),getHeight());setVisible(true);
+       #if JUCE_WINDOWS || JUCE_LINUX
+        const auto size=int(reinterpret_cast<uintptr_t>(riftIconEnd)-reinterpret_cast<uintptr_t>(riftIconBegin));
+        if(auto* peer=getPeer())peer->setIcon(ImageCache::getFromMemory(riftIconBegin,size));
+       #endif
 #if JUCE_MAC
         juce::Component::SafePointer<DesktopAmp> target(content);
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted){
