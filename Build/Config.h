@@ -13,9 +13,9 @@
 #define JucePlugin_PluginCode 0x52667431
 #define JucePlugin_ManufacturerWebsite ""
 #define JucePlugin_ManufacturerEmail ""
-#define JucePlugin_Version 0.20.0
-#define JucePlugin_VersionString "0.20.0"
-#define JucePlugin_VersionCode 0x001400
+#define JucePlugin_Version 0.21.0
+#define JucePlugin_VersionString "0.21.0"
+#define JucePlugin_VersionCode 0x001500
 #define JucePlugin_IsSynth 0
 #define JucePlugin_WantsMidiInput 0
 #define JucePlugin_ProducesMidiOutput 0

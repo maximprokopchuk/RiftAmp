@@ -1,7 +1,7 @@
 name: rift-vst3
 arch: amd64
 platform: linux
-version: 0.20.0
+version: 0.21.0
 release: 1
 maintainer: "Rift Audio"
 description: "RIFT guitar amplifier, speaker cabinets and stereo effects for VST3 hosts"
