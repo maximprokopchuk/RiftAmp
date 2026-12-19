@@ -20,7 +20,17 @@ class ToneView final : public Component,private Timer,private Thread {
     String code,notice,user;
     Colour accent{0xffffa448};
     std::vector<t3k::Pack> packs;
-    TextEditor key,query;
+    TextEditor key,query,filter;
+    StringArray variants;
+    void filterModels(){
+        const auto text=filter.getText().trim();
+        models.clear(dontSendNotification);
+        for(int i=0;i<variants.size();++i)if(variants[i].containsIgnoreCase(text))
+            models.addItem(variants[i],i+1);
+        if(models.getNumItems())models.setSelectedItemIndex(0,dontSendNotification);
+        else models.setTextWhenNothingSelected("No matching models");
+        resized();repaint();
+    }
     TextButton close{"Done"},login{"Connect"},activate{"Open activation page"},site{"Browse TONE3000"},
                logout{"Sign out"},search{"Search"},back{"Back"},prev{"Previous"},next{"Next"},load{"Load model"},settings{"Get client ID"};
     TextButton pin{"Pin pack"},recall{"Pinned pack"};
@@ -69,7 +79,7 @@ class ToneView final : public Component,private Timer,private Thread {
     void request(t3k::Action type){
         if(busy)return;
         job={type,type==t3k::Login?key.getText():query.getText().trim(),category.getSelectedItemIndex(),
-             page,detail()?packs[size_t(selected)].id:0,architecture.getSelectedId(),models.getSelectedItemIndex()};
+             page,detail()?packs[size_t(selected)].id:0,architecture.getSelectedId(),models.getSelectedId()-1};
         if(type==t3k::Pinned){
             const auto ref=proc.toneBookmark.load();
             job.toneId=int(ref>>2);job.architecture=int(ref&3);
@@ -77,7 +87,7 @@ class ToneView final : public Component,private Timer,private Thread {
         }
         if(type==t3k::Login)key.clear();
         if(type==t3k::List){selected=-1;packs.clear();}
-        if(type==t3k::Variants)models.clear(dontSendNotification);
+        if(type==t3k::Variants){variants.clear();filter.setText({},false);models.clear(dontSendNotification);}
         notice=type==t3k::Poll?"Waiting for confirmation...":type==t3k::Download?"Preparing model...":"Connecting to TONE3000...";
         ready=false;busy=true;pollTime=0;
         if(!startThread()){job={};busy=false;notice="Could not start the network worker.";}
@@ -99,6 +109,7 @@ class ToneView final : public Component,private Timer,private Thread {
             if(r.action==t3k::Download){notice="Preview cancelled.";return;}
         }
         if(!connected){
+            variants.clear();if(onSignOut)onSignOut();
             packs.clear();selected=-1;models.clear(dontSendNotification);
             for(auto& row:rows)row.pack={};
             if(code.isNotEmpty()){
@@ -119,8 +130,8 @@ class ToneView final : public Component,private Timer,private Thread {
                 if(packs.empty())notice="No results. Try a different query, category or NAM architecture.";
                 else notice="Select a tone to view its models. Downloads start only when you choose Load model.";
             }else if(r.action==t3k::Variants){
-                for(auto& model:r.models)models.addItem(model.name+"   /   "+model.size,models.getNumItems()+1);
-                models.setSelectedId(1,dontSendNotification);
+                for(auto& model:r.models)variants.add(model.name+"   /   "+model.size);
+                filterModels();
                 notice="Lower the monitor volume before loading. Models vary in level.";
             }else if(r.action==t3k::Download&&detail()){
                 auto& pack=packs[size_t(selected)];
@@ -144,6 +155,7 @@ class ToneView final : public Component,private Timer,private Thread {
         if(!connected&&!busy&&code.isNotEmpty())request(t3k::Logout);
     }
 public:
+    std::function<void()> onSignOut;
     explicit ToneView(Processor& p,t3k::Client api=t3k::Client{}):Thread("RIFT catalog"),proc(p),client(std::move(api)){
         setComponentID("toneView");setWantsKeyboardFocus(true);
         for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall}){
@@ -169,12 +181,14 @@ public:
         };
         recall.onClick=[this]{request(t3k::Pinned);};
         load.onClick=[this]{request(t3k::Download);};
-        for(auto* field:{&key,&query}){
+        for(auto* field:{&key,&query,&filter}){
             addAndMakeVisible(field);field->setJustification(Justification::centredLeft);field->setInputRestrictions(field==&key?256:120);
             field->setColour(TextEditor::backgroundColourId,Colour(0xff121211));
             field->setColour(TextEditor::textColourId,Colour(0xffeeeeee));
             field->setColour(TextEditor::outlineColourId,Colour(0xff635a51));
         }
+        filter.setComponentID("modelFilter");filter.setTextToShowWhenEmpty("Find a model in this pack",Colours::lightgrey);
+        filter.onTextChange=[this]{if(!busy&&detail())filterModels();};
         key.setComponentID("clientId");key.setPasswordCharacter('*');
         key.setTextToShowWhenEmpty("Publishable Key / client_id",Colours::lightgrey);
         key.onReturnKey=login.onClick;
@@ -231,7 +245,7 @@ public:
             put(rows[i],on,24,125+68*i,652,62);
         }
         put(prev,list,24,406,108,33,page>1);put(next,list,570,406,106,33,page<pages);
-        put(back,detail(),24,76,94);
+        put(back,detail(),24,76,94);put(filter,detail(),128,76,312);
         const auto ref=proc.toneBookmark.load();
         pin.setButtonText(detail()&&(ref>>2)==packs[size_t(selected)].id&&(ref&3)==architecture.getSelectedId()?"Unpin pack":"Pin pack");
         put(pin,detail(),452,76,145);
