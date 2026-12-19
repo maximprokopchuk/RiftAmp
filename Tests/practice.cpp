@@ -51,6 +51,17 @@ static void checkFiltering(){
 static void checkLoop(){
     Looper loop;loop.prepare(48000);
     float l[1024]{},r[1024]{};
+    loop.snapToBar=true;
+    loop.setBarOffset(1700);loop.request(Action::pedal);loop.process(l,r,1024,true);
+    assert(loop.waiting&&loop.mode==Mode::empty);
+    loop.setBarOffset(676);loop.process(l,r,1024,true);
+    assert(!loop.waiting&&loop.mode==Mode::recording&&loop.frames==348);
+    loop.setBarOffset(127);loop.request(Action::pedal);loop.process(l,r,256,true);
+    assert(loop.mode==Mode::playing&&loop.frames==475&&loop.cursor==129);
+    loop.setBarOffset(2000);loop.request(Action::pedal);loop.process(l,r,128,true);
+    assert(loop.waiting);loop.setBarOffset(1872);loop.request(Action::pedal);loop.process(l,r,128,true);
+    assert(!loop.waiting&&loop.mode==Mode::playing);
+    loop.request(Action::clear);loop.process(l,r,128,true);loop.snapToBar=false;
     loop.request(Action::pedal);loop.process(l,r,1024,false);assert(loop.mode==Mode::empty);
     l[125]=.5f;r[125]=-.2f;
     loop.request(Action::pedal);loop.process(l,r,1024,true);assert(loop.mode==Mode::recording);

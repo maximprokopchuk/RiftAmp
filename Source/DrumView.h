@@ -1,6 +1,7 @@
 #pragma once
 #include "Drums.h"
 #include "Theme.h"
+#include "DrumSongView.h"
 
 namespace rift {
 // Included after Processor, like PracticeBar. All editing stays on the message thread.
@@ -37,7 +38,7 @@ class DrumView final : public Component {
         g.setColour(c);g.drawRoundedRectangle(b.reduced(.5f),radius,1);
     }
     enum ID { Transport, Close, Variation, Breakdown, DoubleKick, Fill, Copy, Clear, Undo, Reset,
-              Ghost, Normal, Accent, Erase, Live, Flat, numButtons };
+              Ghost, Normal, Accent, Erase, Live, Flat, SongPage, numButtons };
     class Action final : public TextButton {
     public:
         int id=0;
@@ -77,6 +78,7 @@ class DrumView final : public Component {
     public:
         const ColoursForKit* palette=nullptr;
         int channel=-1;
+        String hostValue;
         void paint(Graphics& g)override{
             const auto& c=*palette;
             auto b=getLocalBounds().toFloat();
@@ -89,8 +91,8 @@ class DrumView final : public Component {
             auto caption=b.reduced(11,5);
             if(compact){
                 text(g,caption,getTitle(),13.5f,c.muted,Justification::centredLeft);
-                text(g,caption,String(int(getValue()))+getTextValueSuffix(),19,c.ink,Justification::centredRight);
-                box(g,{10,b.getHeight()-5,(b.getWidth()-20)*ratio,2},colour,1);
+                text(g,caption,hostValue.isEmpty()?String(int(getValue()))+getTextValueSuffix():hostValue,19,c.ink,Justification::centredRight);
+                if(hostValue.isEmpty())box(g,{10,b.getHeight()-5,(b.getWidth()-20)*ratio,2},colour,1);
             }else{
                 text(g,caption.removeFromTop(25),getTitle(),16,c.ink);
                 text(g,caption.removeFromTop(28),String(int(getValue()))+"%",21,colour);
@@ -164,9 +166,17 @@ class DrumView final : public Component {
             const int pos=p.drumStep.load();
             if(position!=pos){position=pos;repaint(16,144,958,366);}
             const bool playing=p.drumPlay->get();
-            if(playing!=buttons[Transport].getToggleState()){
+            const auto song=p.drums.song();
+            const auto hostTempo=p.drums.hostTempo();
+            const String value=song.follow?(hostTempo>0?String(hostTempo*.001,2):"No DAW"):String();
+            if(value!=bpm.hostValue){
+                bpm.setEnabled(!song.follow);bpm.hostValue=value;bpm.repaint();
+            }
+            buttons[SongPage].setToggleState(song.enabled,dontSendNotification);
+            const String caption=song.follow?(playing?"Disarm":"Arm"):(playing?"STOP":"PLAY");
+            if(playing!=buttons[Transport].getToggleState()||buttons[Transport].getButtonText()!=caption){
                 buttons[Transport].setToggleState(playing,dontSendNotification);
-                buttons[Transport].setButtonText(playing?"STOP":"PLAY");
+                buttons[Transport].setButtonText(caption);
             }
             if(c.hot!=p.palette().accent)setTheme();
         }
@@ -191,6 +201,7 @@ class DrumView final : public Component {
         }
         void action(int id){
             refresh();
+            if(id==SongPage){if(showSong)showSong();return;}
             if(id==Close){getParentComponent()->setVisible(false);return;}
             if(id==Transport){
                 p.drumPlay->beginChangeGesture();*p.drumPlay=!p.drumPlay->get();p.drumPlay->endChangeGesture();
@@ -401,6 +412,7 @@ class DrumView final : public Component {
             button(Normal,"Normal",264,517,102,35);
             button(Accent,"Accent",373,517,103,35);
             button(Erase,"Erase",483,517,86,35);
+            button(SongPage,"Song / MIDI",571,581,146,34);
             button(Live,"Live kit",731,581,112,34);
             button(Flat,"Original",852,581,114,34);
             const char* labels[]={"Kick","Snare","Toms","Cymbals","Punch","Room","Humanize"};
@@ -413,20 +425,26 @@ class DrumView final : public Component {
             }
             setTheme();readMix();refresh();
         }
+        std::function<void()> showSong;
         void start(){refresh();startTimerHz(30);if(isShowing())grabKeyboardFocus();}
         void stop(){stopTimer();}
     };
     Surface surface;
+    DrumSongView songView;
 public:
-    explicit DrumView(Processor& proc):surface(proc){
+    explicit DrumView(Processor& proc):surface(proc),songView(proc){
+        surface.showSong=[this]{openSong();};songView.showGrid=[this]{open();};
+        addChildComponent(songView);
         setComponentID("drumEditor");setOpaque(true);addAndMakeVisible(surface);
     }
-    void open(){setVisible(true);toFront(false);surface.start();}
-    void visibilityChanged()override{if(!isVisible())surface.stop();}
+    void open(){songView.stop();songView.setVisible(false);surface.setVisible(true);setVisible(true);toFront(false);surface.start();}
+    void openSong(){surface.stop();surface.setVisible(false);songView.setVisible(true);setVisible(true);toFront(false);songView.start();}
+    void visibilityChanged()override{if(!isVisible()){surface.stop();songView.stop();}}
     void paint(Graphics& g)override{g.fillAll(Colour(0xff141415));}
     void resized()override{
         const float k=jmax(.01f,jmin(getWidth()/990.f,getHeight()/768.f));
         surface.setTransform(AffineTransform::scale(k).translated((getWidth()-990*k)/2,(getHeight()-768*k)/2));
+        songView.setTransform(surface.getTransform());
     }
 };
 }

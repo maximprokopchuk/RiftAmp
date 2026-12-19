@@ -14,6 +14,8 @@ class Looper {
     std::vector<Frame> data;
     std::atomic<Action> command{Action::none};
     Mode state=Mode::empty;
+    Action deferred=Action::none;
+    int barOffset=-1;
     int pos=0,length=0,sr=0;
     float gain=.8f;
     void change(Mode next)noexcept{
@@ -27,9 +29,12 @@ public:
     std::atomic<Mode> mode{Mode::empty};
     std::atomic<int> frames{0},cursor{0},sampleRate{0};
     std::atomic<float> level{.8f};
+    std::atomic<bool> snapToBar{false},waiting{false};
+    // Supplied by the standalone drum clock on the audio thread, before process.
+    void setBarOffset(int frames)noexcept{barOffset=frames;}
     void request(Action c)noexcept{command=c;}
     void suspend()noexcept{
-        command=Action::none;
+        command=Action::none;deferred=Action::none;barOffset=-1;waiting=false;
         change(length?Mode::stopped:Mode::empty);
         publish();
     }
@@ -41,8 +46,30 @@ public:
         suspend();
     }
     void process(float* l,float* r,int n,bool input)noexcept{
-        if(data.empty())return;
+        if(data.empty()||n<=0)return;
         auto c=command.exchange(Action::none);
+        const int offset=snapToBar.load()?barOffset:-1;barOffset=-1;
+        if(offset<0)deferred=Action::none;
+        if(c==Action::stop || c==Action::clear)deferred=Action::none;
+        else{
+            if(c!=Action::none)deferred=(deferred==c?Action::none:c);
+            c=Action::none;
+            if(deferred!=Action::none){
+                if(offset<n){
+                    if(offset>0){
+                        span(l,r,offset,input,Action::none);
+                        l+=offset;r+=offset;n-=offset;
+                    }
+                    c=deferred;deferred=Action::none;
+                }
+            }
+        }
+        waiting=deferred!=Action::none;
+        span(l,r,n,input,c);
+        publish();
+    }
+private:
+    void span(float* l,float* r,int n,bool input,Action c)noexcept{
         if(c==Action::clear)change(Mode::empty);
         if(c==Action::stop)change(length?Mode::stopped:Mode::empty);
         if(c==Action::play&&length)change(Mode::playing);
@@ -77,7 +104,6 @@ public:
                 if(++pos>=length)pos=0;
             }else break;
         }
-        publish();
     }
 };
 

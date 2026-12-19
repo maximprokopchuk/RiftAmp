@@ -1,5 +1,5 @@
 #pragma once
-#include "Beat.h"
+#include "DrumSong.h"
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -69,6 +69,17 @@ class Drums {
     };
     mutable std::mutex editing;
     Grid patterns;
+    DrumSong arrangement,activeSong;
+    SongData songData;
+    unsigned songRevision=0;
+    DrumHost host;
+    std::atomic<int> clockStatus{0},section{-1},bar{-1};
+    std::atomic<bool> complete{false};
+    bool wasSync=false,wasSong=false,wasPlaying=false;
+    double clockStep=0;
+    std::int64_t lastIndex=-1;
+    int currentPad=-1;
+
     std::array<Published,numGrooves> published{};
     std::atomic<std::uint64_t> levels{DrumMix{}.pack()};
     DrumMix mix;
@@ -174,9 +185,10 @@ class Drums {
     static int dynamic(Sound id,int pos)noexcept{
         return id==click?(pos%16==0?3:2):(pos%4==0?3:2);
     }
-    void strike(int pattern){
+    void strike(int pattern,const Phrase* overrideNotes=nullptr){
         Phrase custom;
-        const bool changed=published[pattern].changed && published[pattern].read(custom);
+        const bool changed=overrideNotes || (published[pattern].changed && published[pattern].read(custom));
+        if(overrideNotes)custom=*overrideNotes;
         unsigned present=0;
         auto play=[&](Sound id,float gain,float tune=1.f){
             if(id<=rightKick)foot^=1;
@@ -206,7 +218,90 @@ class Drums {
         patterns[pattern]=value;
         published[pattern].set(value,value!=factory(pattern));
     }
+    void silence()noexcept{
+        level=0;voices={};cursor={};foot=barPair=next=step=0;phase=0;seed=1;room.clear();
+        currentPad=-1;section=-1;bar=-1;
+    }
+    void align(double at,double increment)noexcept{
+        silence();clockStep=at;
+        // Entering in the middle of a note must not replay its attack. Accept
+        // a downbeat within one sample of the supplied host time.
+        lastIndex=std::int64_t(std::ceil(at-increment*.999999))-1;
+    }
+    void scheduled(std::int64_t index,int pattern,bool sync)noexcept{
+        const auto relative=index-(sync?std::int64_t(activeSong.startBar-1)*16:0);
+        if(relative<0){section=-1;bar=-1;currentPad=-1;return;}
+        std::int64_t local=relative;
+        if(activeSong.enabled){
+            const auto part=activeSong.locate(relative);
+            if(part.section<0){
+                section=-1;bar=-1;currentPad=-1;
+                if(!sync)complete=true;
+                return;
+            }
+            if(activeSong.loop)local%=activeSong.steps();
+            section=part.section;
+            currentPad=step=part.step;bar=int(local/16);barPair=int(local/32&1);
+            if(part.rest)return;
+            if(part.fill||part.ending){
+                Phrase base;
+                if(!published[part.pattern].changed||!published[part.pattern].read(base))base=factory(part.pattern);
+                const auto shaped=part.shape(base);
+                strike(part.pattern,&shaped);
+            }else strike(part.pattern);
+        }else{
+            currentPad=step=int(local%32);bar=step/16;section=-1;barPair=int(local/32&1);
+            strike(pattern);
+        }
+    }
 public:
+    static_assert(DrumSong::patternCount==numGrooves);
+    DrumSong song()const{
+        std::lock_guard<std::mutex> guard(editing);
+        return arrangement;
+    }
+    bool changeSong(const DrumSong& nextSong){
+        if(!nextSong.valid())return false;
+        std::lock_guard<std::mutex> guard(editing);
+        arrangement=nextSong;songData.set(arrangement);
+        return true;
+    }
+    template<class Stream> void writeSong(Stream& stream)const{SongData::write(stream,song());}
+    template<class Stream> void restoreSong(Stream* stream){changeSong(SongData::read(stream));}
+    int songSection()const noexcept{return section.load();}
+    int songBar()const noexcept{return bar.load();}
+    bool songFinished()const noexcept{return complete.load();}
+    // Zero = standalone, negative = unavailable host timing, positive = BPM x 1000.
+    int hostTempo()const noexcept{return clockStatus.load();}
+    void setHost(DrumHost input)noexcept{
+        host=input;
+        const int status=host.valid()?int(host.bpm*1000+.5):host.present?-1:0;
+        if(clockStatus.load(std::memory_order_relaxed)!=status)clockStatus.store(status,std::memory_order_relaxed);
+    }
+    template<class PlayHead> void setHost(PlayHead* playHead)noexcept{
+        DrumHost value;
+        if(playHead){
+            value.present=true;
+            if(auto pos=playHead->getPosition()){
+                value.playing=pos->getIsPlaying();
+                const auto bpm=pos->getBpm(),ppq=pos->getPpqPosition();
+                if(bpm&&ppq){value.bpm=*bpm;value.ppq=*ppq;}
+                if(pos->getIsLooping())if(auto loop=pos->getLoopPoints()){
+                    value.loopStart=loop->ppqStart;value.loopEnd=loop->ppqEnd;
+                }
+            }
+        }
+        setHost(value);
+    }
+    // Called on the standalone audio thread just before rendering this block.
+    int framesToBar(int bpm)const noexcept{
+        if(!running)return 0;
+        if(complete.load())return -1;
+        const double tick=std::clamp(bpm,40,300)/(15.*sr);
+        const double distance=wasSong ? 16.*((lastIndex+16)/16)-clockStep
+                                      : (16-step%16)%16+1.-phase;
+        return std::max(0,int(std::ceil(distance/tick-1.e-6)));
+    }
     Drums(){for(int i=0;i<numGrooves;++i)patterns[i]=factory(i);}
     static Phrase factory(int pattern){
         pattern=std::clamp(pattern,0,numGrooves-1);
@@ -283,12 +378,31 @@ public:
         punchDecay=float(std::exp(-1./(.014*sr)));
         room.prepare(sr);reset();
     }
-    void reset(){running=false;level=0;voices={};cursor={};foot=barPair=next=step=0;phase=0;seed=1;room.clear();}
-    int position()const{return running ? ((step+31)%32) : -1;}
+    void reset(){running=false;silence();clockStep=0;lastIndex=-1;complete=false;wasPlaying=false;}
+    int position()const{return running ? (wasSync||wasSong ? currentPad : ((step+31)%32)) : -1;}
     void mixInto(float* l,float* r,int n,bool play,int pattern,int bpm,int volume){
-        if(!play&&!running)return;
+        songData.poll(activeSong,songRevision);
+        const bool sync=activeSong.follow;
+        const bool schedule=sync||activeSong.enabled;
+        if(sync)play=play&&host.valid()&&host.playing;
+        if(!play){
+            complete=false;
+            wasPlaying=false;
+            if(!running)return;
+        }
+        const bool restart=wasSync!=sync || wasSong!=activeSong.enabled || (schedule&&play&&!wasPlaying);
+        if(restart&&running)reset();
+        wasSync=sync;wasSong=activeSong.enabled;wasPlaying=play;
         const bool start=play&&!running;
-        if(start){running=true;phase=1;step=0;}
+        const double tick=(sync&&play?host.bpm:double(std::clamp(bpm,40,300)))/(15.*sr);
+        if(start){running=true;phase=1;step=0;complete=false;}
+        bool wrap=false;
+        if(schedule&&play){
+            const double at=sync?host.ppq*4.:start?0.:clockStep;
+            if(start || std::abs(at-clockStep)>tick*1.5)align(at,tick);
+            clockStep=at;
+            wrap=sync&&host.looping()&&at<host.loopEnd*4.;
+        }
         pattern=std::clamp(pattern,0,numGrooves-1);
         mix=mixer();
         std::array<float,5> target{};
@@ -296,12 +410,24 @@ public:
         target[4]=.01f*mix.value[DrumMix::Room];
         if(start)smooth=target;
         bool glide=smooth!=target;
-        const double tick=std::clamp(bpm,40,300)/(15.*sr);
         const float goal=play?.0066f*std::clamp(volume,0,100):0;
         const float slew=float(1./(.004*sr));
         for(int i=0;i<n;++i){
-            if(play&&phase>=1.){phase-=1.;strike(pattern);step=(step+1)%32;if(!step)barPair^=1;}
-            phase+=tick;
+            if(schedule){
+                if(play){
+                    if(wrap&&clockStep+1.e-8>=host.loopEnd*4.){
+                        const double overshoot=clockStep-host.loopEnd*4.;
+                        align(host.loopStart*4.,tick);
+                        clockStep+=std::max(0.,overshoot);
+                    }
+                    const auto index=std::int64_t(std::floor(clockStep+1.e-8));
+                    if(index>lastIndex){scheduled(index,pattern,sync);lastIndex=index;}
+                    clockStep+=tick;
+                }
+            }else{
+                if(play&&phase>=1.){phase-=1.;strike(pattern);step=(step+1)%32;if(!step)barPair^=1;}
+                phase+=tick;
+            }
             level+=std::clamp(goal-level,-slew,slew);
             if(!play&&level<=0){reset();return;}
             if(glide){
