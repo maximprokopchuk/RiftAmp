@@ -6,6 +6,31 @@
 
 **[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
+## Live performance preview
+
+These changes are on `integration/rift-live`. The download above still installs 0.16.0 Beta 1. Open **Tools** to try the new panels. Simple mode and existing presets retain their original sound.
+
+![Tools with signal, amp, room and performance controls](docs/screens/live/tools.png)
+
+| Try it | Start here |
+|---|---|
+| Blend two paths | Open [Signal graph](docs/GRAPH.md) and choose **Go Advanced**. Drag a cable from IN to B, drag blocks to reorder them and bring in the second amp with Blend. |
+| Tighten palm mutes | Enable [Master EQ](docs/MASTER_EQ.md). Try a negative Range on band 2 near 155 Hz. Adjust Threshold until loud hits trigger the cut. Use the analyzer and three-band compressor to check the low end. |
+| Change the amp response | In [Iron](docs/POWER.md#iron), try 47% Grid drive, 38% Supply drop, 100 ms Recovery and 42% Transformer. Pick and position two [microphones](docs/POWER.md#cabinet), then add early reflections in [Room](docs/POWER.md#room). |
+| Compare captures | Add a folder in [NAM library](docs/NAM-LIBRARY.md), star favorites and compare models using Store A and Store B. Connected TONE3000 packs also support filtering by model name. |
+| Investigate latency | Open [Diagnostics](docs/DIAGNOSTICS.md), reset the counters and play a demanding passage. Check peak processing time against the block duration. Full round-trip latency requires a separate measurement. |
+| Arrange a drum track | Build an intro, verse, breakdown and ending in [Drum song](docs/SONG.md). Choose Follow DAW and Arm DAW to follow a host. Export MIDI to play another drum instrument. |
+
+### Scenes, set lists and foot control
+
+Store up to four [scenes](docs/SCENES.md) in a single tone. Try a clean intro, rhythm, breakdown and lead. Use **Preset library → Save new** to keep the bank. For level-matched A/B, enable **Scenes → Match** and play the same part in each slot. RIFT turns down the louder one.
+
+![Performance view with a set list and four scene pads](docs/screens/live/stage.png)
+
+In [Stage → Edit set](docs/STAGE.md), select **Use current**, enter a title and click **+ Add song**. Save your scenes before switching to a factory entry in Stage, which clears the current bank. In the standalone app, open [Audio Settings → MIDI](docs/FOOT.md), select an action, press **Learn** and move a pedal. In the plug-in, use host assignments.
+
+[Screen guide and listening tests](docs/LIVE.md) · [Build instructions](docs/BUILD.md)
+
 ## RIFT 0.16.0 Beta 1
 
 One installer includes the standalone app and plug-ins. Close RIFT and your DAW before updating. Keep a project copy from the previous version so you can test the beta and still roll back.
