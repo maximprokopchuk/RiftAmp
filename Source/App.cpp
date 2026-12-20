@@ -332,7 +332,6 @@ public:
                 p.toggleBlock(ids[cc-20]);return;
             }
             if(cc==24)*p.drumPlay=!p.drumPlay->get();
-            if(cc==25)panel.compareFromController();
             if(cc==26||cc==27)p.applyPreset((p.getCurrentProgram()+numPresets+(cc==26?-1:1))%numPresets,true);
             if(cc>=31&&cc<=34)p.recallScene(cc-31);
             if(cc==35||cc==36)panel.songFromController(cc==35?-1:1);

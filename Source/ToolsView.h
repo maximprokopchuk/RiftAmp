@@ -14,7 +14,7 @@ class ToolsView final:public Component {
         {14,"Room","Reflections and space"},
         {9,"Diagnostics","CPU and audio latency"},
         {10,"Stage","Songs and footswitches"},
-        {8,"Scenes","Four slots and A/B levels"},
+        {8,"Scenes","Store and recall four scenes"},
         {6,"Preset library","Save and import tones"},
         {5,"Drum editor","Kit and pattern grid"},
         {13,"Drum song","Arrange and export MIDI"}

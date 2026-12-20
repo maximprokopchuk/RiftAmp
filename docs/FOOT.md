@@ -10,7 +10,7 @@ In the standalone app open **Audio Settings → MIDI**, select the input and opt
 | CC 11 | Expression for the pitch pedal |
 | CC 20 / 21 / 22 / 23 | Toggle boost / delay / reverb / chorus |
 | CC 24 | Start or stop the drum machine |
-| CC 25 | Compare A and B |
+| CC 25 | Unassigned by default. Available for MIDI Learn. |
 | CC 26 / 27 | Previous / next factory preset |
 | CC 28 | Loop recording, playback or overdub |
 | CC 29 / 30 | Stop / resume loop |

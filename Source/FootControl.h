@@ -21,8 +21,8 @@ class FootControl final:public juce::Component,private juce::MidiInputCallback,p
     juce::TextButton learn{"Learn"},remove{"Unmap"},defaults{"Defaults"};
     std::array<int,120> mapping{};
     int learning=-1;
-    static constexpr int keys[]={11,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39};
-    static constexpr const char* labels[]={"Expression","Boost","Delay","Reverb","Chorus","Drums","A / B","Preset back","Next preset","Loop pedal","Stop loop","Resume loop","Scene 1","Scene 2","Scene 3","Scene 4","Previous song","Next song","Amp gain","Output level","Drum level"};
+    static constexpr int keys[]={11,20,21,22,23,24,26,27,28,29,30,31,32,33,34,35,36,37,38,39};
+    static constexpr const char* labels[]={"Expression","Boost","Delay","Reverb","Chorus","Drums","Preset back","Next preset","Loop pedal","Stop loop","Resume loop","Scene 1","Scene 2","Scene 3","Scene 4","Previous song","Next song","Amp gain","Output level","Drum level"};
     static bool continuous(int key){return key==11||key>=37;}
     static bool known(int key){
         for(int k:keys)if(k==key)return true;
@@ -92,8 +92,11 @@ public:
             if(pair.isEmpty())continue;
             int cc=pair.upToFirstOccurrenceOf("=",false,false).getIntValue();
             int key=pair.fromFirstOccurrenceOf("=",false,false).getIntValue();
-            if(!juce::isPositiveAndBelow(cc,120)||!known(key)||next[cc]||
+            if(!juce::isPositiveAndBelow(cc,120)||next[cc]||
                pair!=juce::String(cc)+"="+juce::String(key))return;
+            // A saved map can bind the retired comparison action to any CC.
+            if(key==25)continue;
+            if(!known(key))return;
             for(auto v:next)if(v==key)return;
             next[cc]=key;
         }

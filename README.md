@@ -58,7 +58,7 @@ Choose **Simple** for direct access to Pedals, Amp, Cab, EQ and FX. Click the mo
 
 ![Original skin with the section controls and the practice strip](docs/screens/amp.png)
 
-**Advanced** activates the saved route. Follow the signal from IN on the left to OUT on the right. Drag a block along the cable to move it. Drop it into the bank below to bypass it. Click an active block in A to open its editor. **Full chain** returns to the map. Switching back to Simple keeps your order and the second path for later.
+**Advanced** activates the saved route. Follow the signal from IN to OUT. Drag a block along the cable to move it or into the bank to bypass it. **Full chain** returns to the map. A new rig has one path. Use **+ Add path** to run two amps in parallel. Only then do the paths appear as A and B. Switching back to Simple keeps your order and the second path for later.
 
 ![Two parallel amp paths with an effects bank underneath](docs/screens/rig/graph.png)
 
@@ -104,7 +104,7 @@ Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Roo
 
 ### Scenes, set lists and foot control
 
-Store up to four [scenes](docs/SCENES.md) in a single tone. Try a clean intro, rhythm, breakdown and lead. Use **Preset library → Save new** to keep the bank. For level-matched A/B, enable **Scenes → Match** and play the same part in each slot. RIFT turns down the louder one.
+Store up to four [scenes](docs/SCENES.md) in one preset. Try a clean intro, rhythm, breakdown and lead. Use **Save as** in the preset library to keep the entire bank.
 
 ![Performance view with a set list and four scene pads](docs/screens/live/stage.png)
 
@@ -118,11 +118,11 @@ One installer includes the standalone app and plug-ins. Close RIFT and your DAW 
 
 ![Advanced mode with the active signal path](docs/screens/ui/advanced.png)
 
-### Try two sounds on the same guitar part
+### Edit and save a tone
 
-1. Select **09 Ironclad**, open **Amp → model name** and pick **Forge 51**. This is sound A.
-2. Click **A Compare** once. B starts as a copy. Switch the model to **Caldera** and adjust Output until the perceived loudness matches.
-3. Click **B Compare** to hear the first sound again. Switch back and forth during the same passage. Use **Save new** in the [preset library](docs/TONES.md) for each sound you want to keep. Only the active tone is stored in the project.
+1. Choose **09 Ironclad**. Adjust Gain. Use the curved arrows beside the preset name to undo or redo edits on the main panel.
+2. Click the preset name. Choose **Save as** to create a copy under **My tones**. **Save** updates the current user file. Factory presets are protected.
+3. Click a row in the [library](docs/TONES.md) to listen. Press **Esc** to restore the previous tone and scenes or **Done** to keep your choice.
 
 Open the preset name to search **36 factory tones**. Try **26 Piston** for tight rhythm guitar or **29 Velocity** for tapping. The original nine program numbers stay in place.
 

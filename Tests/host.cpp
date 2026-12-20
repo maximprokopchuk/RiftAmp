@@ -127,7 +127,15 @@ int main(){
             page(1);select(0);CHECK(p.read(rift::channel)==0);
             select(2);CHECK(p.read(rift::channel)==2);
             gesture(vector?360:170,655,-92);
-            CHECK(p.read(rift::gain)>6.8f);
+            const auto raised=p.read(rift::gain);
+            auto* undo=dynamic_cast<juce::Button*>(view.findChildWithID("Undo"));
+            auto* redo=dynamic_cast<juce::Button*>(view.findChildWithID("Redo"));
+            CHECK(raised>6.8f&&undo&&redo&&undo->isEnabled());
+            undo->onClick();CHECK(std::abs(p.read(rift::gain)-6.4f)<.01f&&redo->isEnabled());
+            redo->onClick();CHECK(p.read(rift::gain)==raised&&!redo->isEnabled());
+            // Automation supersedes an old drag, including between timer ticks.
+            p.write(rift::gain,1.2f,true);undo->onClick();
+            CHECK(std::abs(p.read(rift::gain)-1.2f)<.01f);
             gesture(vector?360:170,655,0,2);
             CHECK(std::abs(p.read(rift::gain)-6.4f)<.01f);
             gesture(135,940,-36);CHECK(p.read(rift::input)>1);

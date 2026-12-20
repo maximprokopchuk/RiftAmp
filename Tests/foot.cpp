@@ -20,6 +20,17 @@ int main(){
     foot.drain();if(actions!=134||last!=37054||foot.assigned(31)!=-1)return 7;
     foot.restore(saved);if(foot.assigned(31)!=63||foot.assigned(37)!=-1)return 8;
     foot.restore("999=20");if(foot.bindings()!=saved)return 9;
+    if(foot.assigned(25)!=-1||foot.beginLearn(25))return 10;
+    auto* targets=dynamic_cast<ComboBox*>(foot.findChildWithID("target"));
+    if(!targets||targets->indexOfItemId(25)!=-1||targets->getNumItems()!=20)return 11;
+    foot.restore("11=11,25=31,63=25,81=39");
+    if(foot.bindings()!="11=11,25=31,81=39")return 12;
+    foot.receive(MidiMessage::controllerEvent(1,63,127));foot.drain();
+    if(actions!=134)return 13;
+    foot.receive(MidiMessage::controllerEvent(1,25,127));foot.drain();
+    if(actions!=135||last!=31127)return 14;
+    foot.restore("11=11,25=25,26=26");if(foot.bindings()!="11=11,26=26")return 15;
+    foot.restore(saved);
     foot.setSize(990,814);
     auto img=foot.createComponentSnapshot(foot.getLocalBounds());
     FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile("build-out/midi.png"));
