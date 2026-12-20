@@ -297,7 +297,7 @@ int main(){
     view.setSize(990,768);view.setTab(1);p.setCurrentProgram(0);
     p.prepareToPlay(48000,512);*p.drumPlay=false;*p.kitVolume=38;
     auto* rack=dynamic_cast<rift::RigView*>(view.findChildWithID("rigView"));
-    auto* flow=dynamic_cast<rift::GraphView*>(view.findChildWithID("graphView"));
+    auto* flow=dynamic_cast<rift::FlowView*>(view.findChildWithID("graphView"));
     auto click=[&](const char* id){
         auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
         if(!b||!b->isEnabled())return false;
@@ -345,13 +345,17 @@ int main(){
     rack->refresh();CHECK(headButton(3)->getToggleState());
     rack->setVisible(false);
     std::cout<<"Five native amps, UI selection, state, old projects and program changes OK\n";
-    CHECK(click("Full chain")&&routeChoice("advanced")&&flow->isVisible());
+    auto legacyMode=[&](bool enabled){auto route=p.route();route.advanced=enabled;p.changeRoute(route);};
+    legacyMode(true);
+    CHECK(click("Full chain")&&flow->isVisible()&&!p.matrix.active());
     CHECK(capture("chain-editor"));
     auto order=p.route();order.move(3,8);p.changeRoute(order);p.toggleBlock(rift::Route::Gate);
     CHECK(!p.enabledBlock(0)&&p.route().order[8]==3);
     flow->setVisible(false);
-    CHECK(click("Full chain")&&routeChoice("standard")&&routeChoice("done")&&p.enabledBlock(0));
-    CHECK(click("Full chain")&&routeChoice("advanced")&&!p.enabledBlock(0)&&p.route().order[8]==3);
+    legacyMode(false);
+    CHECK(click("Full chain")&&routeChoice("done")&&p.enabledBlock(0));
+    legacyMode(true);
+    CHECK(click("Full chain")&&!p.matrix.active()&&!p.enabledBlock(0)&&p.route().order[8]==3);
     flow->setVisible(false);
     auto dir=juce::File::getCurrentWorkingDirectory().getChildFile("build-out");
     auto fixture=dir.getChildFile("reference.nam");
@@ -518,7 +522,7 @@ int main(){
         auto route=audition.route();route.advanced=true;audition.changeRoute(route);
         audition.toggleBlock(rift::Route::Amplifier);CHECK(rift::toneBypass(audition).isNotEmpty());
         audition.toggleBlock(rift::Route::Amplifier);CHECK(rift::toneBypass(audition).isEmpty());
-        auto* graph=dynamic_cast<rift::GraphView*>(panel.findChildWithID("graphView"));
+        auto* graph=dynamic_cast<rift::FlowView*>(panel.findChildWithID("graphView"));
         CHECK(graph);graph->open();CHECK(snapshot(panel,"tone-chain"));graph->setVisible(false);
         rift::uiChoice().store(true);panel.setTab(1);demo.open(juce::Colours::orange);
         CHECK(snapshot(panel,"tone-amp-ru")&&shot("tone-active-ru"));

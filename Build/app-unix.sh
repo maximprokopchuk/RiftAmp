@@ -49,7 +49,7 @@ if [[ "$ext" == cpp ]]; then
   flags+=("-Ibuild-out/includes/$1")
 fi
 
-if [[ "$1" =~ ^(library|host|tone|chain_view|nam|foot|faces|power_view|parallel_view|drum_view|pedal_view|trained|next|diagnostics|song|scenes|graph_view|master_eq_view|nam_library|stage|integration)$ ]]; then
+if [[ "$1" =~ ^(library|host|tone|chain_view|nam|foot|faces|power_view|parallel_view|drum_view|pedal_view|trained|next|diagnostics|song|scenes|graph_view|master_eq_view|nam_library|stage|integration|flow)$ ]]; then
   clang "${arch[@]}" -c Build/Artwork.S -o "build-out/app/$1-Art.o"
   clang++ "${common[@]}" "${flags[@]}" -O0 -c "Tests/$1.cpp" -o "build-out/app/$1.o"
   clang++ "${arch[@]}" -fuse-ld=lld -Wl,--gc-sections "$out"/juce_*.o "build-out/app/$1-Art.o" "build-out/app/$1.o" -o "build-out/app/$1" -l:libpthread.so.0 -l:libdl.so.2 -l:librt.so.1 -l:libfontconfig.so.1 -l:libfreetype.so.6 -l:libX11.so.6 -l:libXext.so.6 -l:libasound.so.2

@@ -13,6 +13,8 @@
 #include "MasterEq.h"
 #include "Diagnostics.h"
 #include "SwitchFade.h"
+#include "FlowRack.h"
+#include "FlowCodec.h"
 
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
@@ -51,6 +53,7 @@ public:
     PowerParameters powerStage;
     PedalRack pedals;
     ParallelRig parallel;
+    FlowRack matrix;
     AudioParameterFloat* pedalExpression=nullptr;
     Library library;
     MasterEq masterEq;
@@ -95,11 +98,18 @@ public:
         result.getDynamicObject()->setProperty("rack",extra.getMemoryBlock().toBase64Encoding());
         MemoryOutputStream eq;masterEq.write(eq);
         result.getDynamicObject()->setProperty("masterEq",eq.getMemoryBlock().toBase64Encoding());
+        if(matrix.active()){
+            MemoryOutputStream graph;
+            flowCodec::write(graph,matrix.snapshot());
+            result.getDynamicObject()->setProperty("chain",graph.getMemoryBlock().toBase64Encoding());
+        }
         if(includeBank)scenes.attach(result);
         return result;
     }
     bool recall(const var& data,bool user=true,bool replaceBank=true){
         if(!Library::valid(data)||!Scenes::valid(data))return false;
+        Flow nextGraph;
+        if(!flowCodec::decode(data,nextGraph))return false;
         PedalBoard board;
         ParallelState lane;
         if(data.hasProperty("rack")){
@@ -122,7 +132,7 @@ public:
         }
         SwitchFade::Edit edit(transitions);
         masterEq.set(eq);
-        pedals.set(board,true);parallel.configure(lane);
+        pedals.set(board,true);parallel.configure(lane);matrix.set(nextGraph,true);
         auto* values=data["values"].getDynamicObject();
         modernLead=float(data["values"]["modernLead"])>.5f;
         razorStrike=float(data["values"]["razorStrike"])>.5f;
@@ -167,13 +177,61 @@ public:
     Route route()const noexcept{return Route::unpack(flow.load());}
     void syncLatency(){
         const auto r=route();
-        const int samples=r.advanced&&(r.skipped&(1<<Route::Amplifier))?0:rig.latency.load();
+        const int samples=matrix.active()?matrix.latency(rig):r.advanced&&(r.skipped&(1<<Route::Amplifier))?0:rig.latency.load();
         if(getLatencySamples()!=samples)setLatencySamples(samples);
     }
     void dirty(){syncLatency();updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));}
+    ExternalRig& source(int index){return index?matrix.extra[index-1]:rig;}
+    Flow flowSnapshot(){
+        auto f=matrix.snapshot();
+        auto& a=f.banks[0];
+        a.head=currentHead();a.route=route();
+        for(int i=0;i<rift::count;i++)a.values[i]=read(i);
+        if(!f.active){
+            auto setup=rig.setup();
+            f=Flow::fromLegacy(a,parallel.settings(),pedals.board(),setup.nam,setup.dual||setup.singleIR);
+        }
+        f.voices[0]=powerStage.snapshot().voice;
+        for(int i=0;i<f.count;i++){
+            auto& n=f.nodes[i];
+            if(n.kind==FlowNode::Native&&!n.slot&&switchFor(n.block)>=0)
+                n.enabled=a.active(n.block);
+        }
+        return f;
+    }
+    bool applyFlow(const Flow& f){
+        if(!f.active||!f.valid())return false;
+        // The first instance of each circuit follows the original automation
+        // IDs. Duplicates are independent and live in the project graph.
+        auto target=f.banks[0].values;
+        for(int i=0;i<12;++i)if(switchFor(i)>=0){
+            int node=f.find(FlowNode::Native,0,i);
+            target[switchFor(i)]=node>=0&&f.nodes[node].enabled?1.f:0.f;
+        }
+        if(!matrix.set(f))return false;
+        if(f.banks[0].head!=currentHead())selectHead(f.banks[0].head);
+        if(f.voices[0]!=powerStage.snapshot().voice){
+            auto& voice=*powerStage.values[PowerParameters::Voice];
+            voice.beginChangeGesture();voice.setValueNotifyingHost(voice.convertTo0to1(float(f.voices[0])));voice.endChangeGesture();
+        }
+        for(int i=0;i<rift::count;++i)if(i!=power&&std::abs(read(i)-target[i])>.0001f){
+            pars[i]->beginChangeGesture();write(i,target[i],true);pars[i]->endChangeGesture();
+        }
+        dirty();return true;
+    }
     void changeRoute(Route r){if(r.valid()){flow=r.pack();dirty();}}
     bool configureRig(const RigSetup& setup){
         if(!rig.configure(setup))return false;
+        if(matrix.active()){
+            auto f=flowSnapshot();
+            for(auto block:{Route::Amplifier,Route::Cabinet}){
+                const bool external=block==Route::Amplifier?setup.nam:setup.dual||setup.singleIR;
+                int index=f.find(FlowNode::Native,0,block);
+                if(index>=0)f.nodes[index].external=external;
+                else if(external)f.addBlock(f.count,block,-1);
+            }
+            applyFlow(f);
+        }
         dirty();return true;
     }
     static int switchFor(int id){
@@ -184,11 +242,21 @@ public:
         if(!isPositiveAndBelow(id,12))return false;
         const int i=switchFor(id);
         if(i>=0)return read(i)>.5f;
+        if(matrix.active()){
+            const auto f=matrix.snapshot();int index=f.find(FlowNode::Native,0,id);
+            return index>=0&&f.nodes[index].enabled;
+        }
         const auto r=route();
         return !r.advanced||!(r.skipped&(1<<id));
     }
     void toggleBlock(int id){
         if(!isPositiveAndBelow(id,12))return;
+        if(matrix.active()){
+            auto f=flowSnapshot();int index=f.find(FlowNode::Native,0,id);
+            if(index>=0)f.nodes[index].enabled=!f.nodes[index].enabled;
+            else if(!f.addBlock(f.count,id,id==Route::Amplifier?currentHead():id==Route::Cabinet?int(read(cabType)):0))return;
+            applyFlow(f);return;
+        }
         const int i=switchFor(id);
         if(i>=0){
             pars[i]->beginChangeGesture();write(i,!enabledBlock(id),true);pars[i]->endChangeGesture();
@@ -327,6 +395,7 @@ public:
         if(!isPositiveAndBelow(id,factory::end))return;
         SwitchFade::Edit edit(transitions);
         library.custom=false;program=id;scenes.select(-1);++library.generation;
+        if(matrix.active()){matrix.clear();syncLatency();}
         powerStage.reset(send);
         modernLead=id<factory::first;razorStrike=false;
         const auto settings=id<factory::first?preset(id):factory::tone(id-factory::first);
@@ -340,7 +409,7 @@ public:
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
     void prepareToPlay(double sr,int)override{
-        engine.prepare(sr);masterEq.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();
+        engine.prepare(sr);masterEq.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);matrix.prepare(sr);syncLatency();
         drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;
         cold=true;transitions.prepare(sr);diagnostics.prepare(sr);
     }
@@ -372,6 +441,13 @@ public:
         auto* left=audio.getWritePointer(0);
         auto* right=audio.getNumChannels()>1?audio.getWritePointer(1):nullptr;
         const int n=audio.getNumSamples();
+        const unsigned graph=matrix.process(rig,left,right,n,mono,v,playing.head,playing.power,quality,low,
+            playing.focused,playing.modern,playing.strike,calibration.gainDb(inputTrim->get()),playing.expression,playing.blend);
+        if(graph){
+            masterEq.process(left,right,n,v[power]>.5f);
+            transitions.finish(left,right,n,playing.epoch,graph,v,0x8000000000000000ULL);
+            return;
+        }
         pedals.setExpression(playing.expression);
         pedals.pre(left,mono?nullptr:right,n,v[power]>.5f);
         engine.setPower(playing.power);
@@ -400,7 +476,7 @@ public:
             float last=peaks[ch].load(std::memory_order_relaxed);
             while(last<peak&&!peaks[ch].compare_exchange_weak(last,peak,std::memory_order_relaxed)){}
         }
-        diagnostics.finish(audio.getNumSamples(),getLatencySamples(),playing.quality,pedals.activeCount(),playing.offline);
+        diagnostics.finish(audio.getNumSamples(),getLatencySamples(),playing.quality,matrix.active()?matrix.cost.load():pedals.activeCount(),playing.offline);
     }
     void getStateInformation(MemoryBlock& out)override{
         MemoryOutputStream stream(out,false);stream.writeInt(0x52465431);stream.writeInt(program.load());
@@ -426,6 +502,16 @@ public:
         drums.writeSong(stream);powerStage.studio.write(stream);masterEq.write(stream);scenes.write(stream);
         stream.writeInt(modernTag);stream.writeBool(modernLead.load());
         if(razorStrike.load())stream.writeInt(strikeTag);
+        auto graph=matrix.snapshot();
+        if(graph.active){
+            flowCodec::write(stream,graph);
+            for(int i=1;i<Flow::maxBanks;i++){
+                int a=graph.find(FlowNode::Native,i,Route::Amplifier),c=graph.find(FlowNode::Native,i,Route::Cabinet);
+                bool attached=(a>=0&&graph.nodes[a].external)||(c>=0&&graph.nodes[c].external);
+                stream.writeBool(attached);
+                if(attached)source(i).write(stream);
+            }
+        }
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -485,7 +571,15 @@ public:
         drums.restoreSong(ext);powerStage.studio.restore(ext);masterEq.restore(ext);scenes.restore(ext);
         const bool voice=ext&&stream.getNumBytesRemaining()>=5&&stream.readInt()==modernTag;
         modernLead=voice&&stream.readByte()==1;
+        auto afterVoice=stream.getPosition();
         razorStrike=voice&&stream.getNumBytesRemaining()>=4&&stream.readInt()==strikeTag;
+        if(!razorStrike.load())stream.setPosition(afterVoice);
+        Flow graph;
+        if(voice&&flowCodec::read(stream,graph)){
+            for(auto& extra:matrix.extra)extra.restore(stream.readBool()?&stream:nullptr);
+            matrix.set(graph,true);
+        }else matrix.clear();
+        syncLatency();
         ++library.generation;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

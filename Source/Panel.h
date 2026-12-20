@@ -8,13 +8,12 @@
 #include "ToneDeck.h"
 #include "LibraryView.h"
 #include "SceneView.h"
-#include "PedalView.h"
 #include "PowerView.h"
 #include "DrumView.h"
 #include "StageView.h"
 #include "MasterEqView.h"
 #include "DiagnosticsView.h"
-#include "GraphView.h"
+#include "FlowView.h"
 #include "Navigation.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
@@ -26,13 +25,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
     bool lastPower=false,lastPowerRU=false;
     LibraryView library{proc};
     SceneView sceneView{proc};
-    PedalView pedalView{proc.pedals};
     PowerView powerView{proc,proc.powerStage};
     DrumView drumEditor{proc};
     StageView stage{proc};
     MasterEqView eqView{proc.masterEq};
     DiagnosticsView diagnostics{proc};
-    GraphView graph{proc};
+    FlowView graph{proc};
     RigView settings{proc};
     ToneDeck toneDeck{proc};
     ParallelState strip;
@@ -56,7 +54,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
     // overlays, so they can simply leave the chain underneath them.
     // A docked editor leaves both the preset controls and section row usable.
     // The same component can also appear above the full-screen chain.
-    int chainOrigin=-1,chainReturn=-1,highlight=-1,boardRevision=-1;
+    int chainOrigin=-1,chainReturn=-1,highlight=-1;
+    bool graphActive=false;
     int returnCab=1;
     bool returnGallery=false;
     Rectangle<int> pageBounds()const{return getLocalBounds().withTrimmedTop(roundToInt(168*scale()));}
@@ -116,15 +115,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         else if(page==2)showCab(1,true);
         else setTab(page);
     }
-    void editBlock(int id,int lane=0){
-        if(id==15){pedalView.openCatalog(false,lane,false,true);return;}
-        if(id==12||id==13){
-            auto board=proc.pedals.board();
-            const bool after=id==13;
-            if(after?board.count>board.split:board.split>0)pedalView.openSection(after,lane);
-            else pedalView.openCatalog(after,lane,true);
-            return;
-        }
+    void editBlock(int id){
         if(id==14){showEq();return;}
         if(!isPositiveAndBelow(id,12))return;
         if(id==Route::Cabinet){showCab(1,false);return;}
@@ -133,8 +124,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             if(id==Route::Amplifier&&modelIsNam&&!toneDeck.hasCapture())showPicker();
             return;
         }
-        if(!graph.isVisible())setTab(pages[id]);
-        pedalView.openEffect(id,lane);
+        graph.focusBlock(id);
     }
     // Keep an edit per gesture, scoped to this editor and the current tone.
     // Replaying a whole patch here would overwrite unrelated DAW automation.
@@ -198,10 +188,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
         powerButton.setButtonText(uiText("Power amp","Оконечник"));
 
         masterButton.setButtonText(uiText("Master EQ  /  Draw","Мастер EQ  /  Рисовать"));
-        masterButton.setTooltip(uiText("Parametric and dynamic EQ after both paths. Draw up to four curves.",
-                                      "Параметрический и динамический EQ после обеих веток. До четырёх кривых."));
+        masterButton.setTooltip(uiText("Parametric and dynamic EQ after the chain. Draw up to four curves.",
+                                      "Параметрический и динамический EQ после всей цепи. До четырёх кривых."));
         catalog.setButtonText(uiText("+ Add effect","+ Добавить"));
-        boardRevision=-1;
+        board.setButtonText(uiText("Signal chain","Цепь сигнала"));
         drums.setButtonText(uiText("Drums","Барабаны"));
         scenes.setButtonText(uiText("Live · Scenes","Сцены · Сет"));
         scenes.setTooltip(uiText("Scenes, songs, setlists and MIDI","Сцены, песни, сет-листы и MIDI"));
@@ -216,10 +206,6 @@ class Panel final: public AudioProcessorEditor,private Timer {
         const auto r=proc.route();
         const auto program=proc.library.custom.load()?String("U"):proc.legacyTone()?String("–"):String(proc.getCurrentProgram()+1).paddedLeft('0',2);
         presetsMenu.setButtonText(program+"   "+proc.patchName());
-        if(boardRevision!=proc.pedals.revision()){
-            boardRevision=proc.pedals.revision();
-            board.setButtonText(uiText("Board","Педалборд")+"  ("+String(proc.pedals.board().count)+")");
-        }
         const bool powered=on(power);
         bypass.setToggleState(powered,dontSendNotification);
         if(restorePower.isVisible()==powered||bypass.getTitle().isEmpty()||powered!=lastPower||lastPowerRU!=russian){
@@ -232,11 +218,11 @@ class Panel final: public AudioProcessorEditor,private Timer {
         int mask=0;
         for(int i=0;i<12;i++)if(proc.enabledBlock(i))mask|=1<<i;
         const auto side=r.advanced?proc.parallel.settings():ParallelState{};
-        const int paths=!side.on?0:side.solo?1+side.solo:side.blend>=100?4:side.blend<=0?5:1;
+        const int paths=proc.matrix.active()||!side.on?0:side.solo?1+side.solo:side.blend>=100?4:side.blend<=0?5:1;
 
-        if(highlight!=docked()||strip.route.pack()!=r.pack()||mask!=litBlocks||secondLane!=paths||
+        if(graphActive!=proc.matrix.active()||highlight!=docked()||strip.route.pack()!=r.pack()||mask!=litBlocks||secondLane!=paths||
            statusRevision!=proc.rig.revision.load()||shownHead!=proc.currentHead()){
-            strip.route=r;litBlocks=mask;secondLane=paths;
+            graphActive=proc.matrix.active();strip.route=r;litBlocks=mask;secondLane=paths;
             shownHead=strip.head=proc.currentHead();
             statusRevision=proc.rig.revision.load();
             const auto s=proc.rig.setup();
@@ -268,17 +254,17 @@ class Panel final: public AudioProcessorEditor,private Timer {
         for(int i=0;i<7;i++){
             auto& key=pedal[i];int id=effectIds[i];
             key.face=NavKey::Effect;key.setComponentID("effect"+String(id));key.setButtonText(GraphBlocks::names[id]);
-            key.onClick=[this,id]{editBlock(id);};add(key);
+            key.onClick=[this,id]{backToChain();graph.focusBlock(id);};add(key);
         }
         addChildComponent(toneDeck);
         toneDeck.browse=[this]{settings.setBounds(getLocalBounds());if(toneDeck.hasTone())settings.openCatalog(true);else showPicker();};
         settings.showAmp=[this]{openFullTab(1);};
-        addChildComponent(pedalView);addChildComponent(powerView);
+        addChildComponent(powerView);
         addChildComponent(sceneView);addChildComponent(drumEditor);
         addChildComponent(stage);addChildComponent(eqView);
         addChildComponent(graph);addChildComponent(diagnostics);addChildComponent(settings);
-        pedalView.fromChain=powerView.fromChain=settings.fromChain=eqView.fromChain=[this]{return graph.isVisible();};
-        eqView.splitActive=[this]{return proc.parallel.enabled();};
+        powerView.fromChain=settings.fromChain=eqView.fromChain=[this]{return graph.isVisible();};
+        eqView.splitActive=[this]{return proc.matrix.active()?proc.matrix.snapshot().hasSplit():proc.parallel.enabled();};
         eqView.changed=[this]{proc.dirty();};
         eqView.languageChanged=[this](bool ru){setUiRussian(ru);translate();updateRigBar();};
         eqView.showGraphic=[this]{openFullTab(3);};
@@ -290,9 +276,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             else if(page==3)showEq();
             else arrangeNavigation();
         };
-        graph.editBlock=[this](int lane,int id){editBlock(id,lane);};
-        graph.editPedal=[this](int lane,int index){pedalView.openSlot(index,lane);};
-        graph.addPedal=[this](int lane,Pedal::Type type){pedalView.openModel(type,lane);};
+        graph.editBlock=[this](int,int id){editBlock(id);};
         graph.editExternal=[this](int page){if(page==3)showEq();else {settings.setBounds(getLocalBounds());settings.open(page);}};
         powerView.openDual=[this]{showDual(powerView.getY()>0);};
         settings.openMics=[this]{showCab(1,settings.getY()>0);};
@@ -300,41 +284,6 @@ class Panel final: public AudioProcessorEditor,private Timer {
         sceneView.showStage=[this]{stage.open();};
         stage.showScenes=[this]{sceneView.open();};
         sceneView.savePreset=[this]{library.openSave();};
-        pedalView.changed=[this]{proc.dirty();};
-        // Pin the destination for as long as the editor is open. Disconnecting
-        // B can invalidate the editor, but must never redirect a write to A.
-        pedalView.splitActive=[this]{return proc.route().advanced&&proc.parallel.enabled();};
-        pedalView.readEffect=[this](int id,int n){
-            int param=GraphBlocks::sliderIds[id][n];
-            return pedalView.targetLane()?proc.parallel.settings().values[param]:proc.read(param);
-        };
-        pedalView.writeEffect=[this](int id,int n,float v){
-            const int param=GraphBlocks::sliderIds[id][n];
-            if(pedalView.targetLane())graph.changeB(id,[&](ParallelState& s){s.values[param]=v;});
-            else change(param,v);
-        };
-        pedalView.effectEnabled=[this](int id){
-            return pedalView.targetLane()?proc.parallel.settings().active(id):proc.enabledBlock(id);
-        };
-        pedalView.canBypass=[this](int id){
-            return pedalView.targetLane()?pedalView.splitActive():proc.route().advanced||Processor::switchFor(id)>=0;
-        };
-        pedalView.toggleEffect=[this](int id){
-            if(pedalView.targetLane())graph.changeB(id,[&](ParallelState& s){s.toggle(id);});
-            else proc.toggleBlock(id);
-        };
-        pedalView.applyEffect=[this](int id,const std::array<float,4>& v){
-            int n=jmin(4,GraphBlocks::parameterCount(id));
-            if(pedalView.targetLane()){
-                graph.changeB(id,[&](ParallelState& s){
-                    for(int i=0;i<n;++i)s.values[GraphBlocks::sliderIds[id][i]]=v[i];
-                    if(!s.active(id))s.toggle(id);
-                });
-            }else{
-                for(int i=0;i<n;++i)change(GraphBlocks::sliderIds[id][i],v[i]);
-                if(!proc.enabledBlock(id))proc.toggleBlock(id);
-            }
-        };
         undoTone.index=0;redoTone.index=1;
         undoTone.onClick=[this]{stepHistory(false);};
         redoTone.onClick=[this]{stepHistory(true);};
@@ -353,10 +302,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
         routing.onClick=[this]{backToChain();};
         model.onClick=[this]{showPicker();};
         powerButton.onClick=[this]{showCab(0,false);};
-        ampSwitch.onClick=[this]{if(proc.route().advanced)proc.toggleBlock(6);updateRigBar();};
+        ampSwitch.onClick=[this]{if(proc.matrix.active()||proc.route().advanced)proc.toggleBlock(6);updateRigBar();};
         masterButton.onClick=[this]{showEq();};
-        catalog.onClick=[this]{pedalView.openCatalog(tab==4);};
-        board.onClick=[this]{pedalView.openSection(tab==4);};
+        catalog.onClick=[this]{backToChain();graph.openPicker(proc.flowSnapshot().count);};
+        board.onClick=[this]{backToChain();};
 
         translate();updateRigBar();
     }
@@ -723,9 +672,9 @@ public:
             toneDeck.setBounds((Rect(0,244,1536,float(bottom-244))*scale()).toNearestInt());
         }
         const bool native=amp&&!capture;
-        place(responseButton,strip.route.advanced?849:1041,180,194,52,native);
-        place(powerButton,strip.route.advanced?1056:1253,180,strip.route.advanced?216:260,52,native);
-        place(ampSwitch,1307,180,210,52,amp&&strip.route.advanced);
+        place(responseButton,(proc.matrix.active()||strip.route.advanced)?849:1041,180,194,52,native);
+        place(powerButton,(proc.matrix.active()||strip.route.advanced)?1056:1253,180,(proc.matrix.active()||strip.route.advanced)?216:260,52,native);
+        place(ampSwitch,1307,180,210,52,amp&&(proc.matrix.active()||strip.route.advanced));
         place(masterButton,1035,180,472,53,tab==3);
         for(int i=0;i<7;i++)place(pedal[i],20+(i%4)*226,180,216,52,effects&&((i>=4)==(tab==4)));
         place(board,984,180,245,52,effects);
@@ -737,8 +686,8 @@ public:
     }
     void resized()override{
         arrangeNavigation();
-        for(Component* c:std::array<Component*,13>{&library,&sceneView,&drumEditor,&stage,&eqView,&graph,&diagnostics,
-                                &pedalView,&powerView,&settings,&calibration,&response,&tunerView}){
+        for(Component* c:std::array<Component*,12>{&library,&sceneView,&drumEditor,&stage,&eqView,&graph,&diagnostics,
+                                &powerView,&settings,&calibration,&response,&tunerView}){
             c->setBounds(c->getY()>0&&(c==&settings||c==&powerView||c==&eqView)?pageBounds():getLocalBounds());
         }
     }
@@ -771,7 +720,7 @@ public:
             label(g,{1280,99,220,65},uiText("Esc   Back","Esc   Назад"),24,dim);
         }
 
-        if(tab==1&&!toneDeck.hasCapture()&&!strip.route.advanced){
+        if(tab==1&&!toneDeck.hasCapture()&&!proc.matrix.active()&&!strip.route.advanced){
             const auto title=singleChannel(shownHead)?String("HIGH GAIN"):String(channels[int(val(channel))]).toUpperCase();
             label(g,{357,180,189,52},title,21,dim);
         }

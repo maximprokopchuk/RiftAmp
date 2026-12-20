@@ -51,14 +51,14 @@ int main(){
     auto* eqPage=view.findChildWithID("masterEq");
     auto* cab=view.findChildWithID("powerView");
     auto* rig=view.findChildWithID("rigView");
-    auto* fx=view.findChildWithID("pedals");
-    auto* graph=dynamic_cast<GraphView*>(view.findChildWithID("graphView"));
-    CHECK(cab&&eqPage&&graph&&fx&&rig);
+    auto* graph=dynamic_cast<FlowView*>(view.findChildWithID("graphView"));
+    CHECK(cab&&eqPage&&graph&&rig);
     CHECK(!view.findChildWithID("Tools")&&!view.findChildWithID("chain"));
     CHECK(!view.findChildWithID("A / B")&&!view.findChildWithID("Compare"));
     auto* undo=view.findChildWithID("Undo");auto* redo=view.findChildWithID("Redo");
     CHECK(undo&&redo&&!undo->isEnabled()&&!redo->isEnabled());
-    auto standard=[&]{return click("Full chain")&&press(*graph,"standard")&&press(*graph,"done");};
+    auto legacyMode=[&](bool enabled){auto route=p.route();route.advanced=enabled;p.changeRoute(route);};
+    auto standard=[&]{legacyMode(false);return click("Full chain")&&press(*graph,"done")&&!p.matrix.active();};
     CHECK(standard()&&!p.parallel.enabled());
     CHECK(!view.findChildWithID("Simple")&&!view.findChildWithID("Advanced"));
     CHECK(click("Power")&&p.read(power)==0);
@@ -90,7 +90,7 @@ int main(){
     CHECK(!q.razorStrike.load()&&q.modernLead.load());
     CHECK(q.recallScene(0)&&q.currentHead()==int(Head::Strike));
     view.setSize(720,559);
-    CHECK(click("Full chain")&&press(*graph,"advanced")&&press(*graph,"done"));
+    legacyMode(true);CHECK(click("Full chain")&&press(*graph,"done"));
     CHECK(click("section1")&&shot("strike-advanced"));
     *p.ampModel=0;
     CHECK(view.createComponentSnapshot(view.getLocalBounds()).isValid()&&p.read(channel)==0);
@@ -126,11 +126,11 @@ int main(){
             CHECK(press(*cab,"closePower"));
         }
         static_cast<Panel&>(view).setStyle(0);
-        CHECK(click("section0")&&click("Catalog")&&fx->isVisible());fx->setVisible(false);
-        CHECK(click("effect5")&&fx->isVisible());
-        CHECK(shot("drive-"+String(width)));fx->setVisible(false);
-        CHECK(click("section4")&&click("Board")&&fx->isVisible());fx->setVisible(false);
-        CHECK(click("effect10")&&fx->isVisible());fx->setVisible(false);
+        CHECK(click("section0")&&click("Catalog")&&graph->isVisible()&&press(*graph,"cancel")&&press(*graph,"done"));
+        CHECK(click("effect5")&&graph->isVisible());
+        CHECK(shot("drive-"+String(width))&&press(*graph,"done"));
+        CHECK(click("section4")&&click("Board")&&graph->isVisible()&&press(*graph,"done"));
+        CHECK(click("effect10")&&graph->isVisible()&&press(*graph,"done"));
         CHECK(click("section1"));
         for(auto id:{"Power amp","Response","Drums","Scenes","cal","tune","Save preset","Presets"}){
             String key(id);
@@ -173,7 +173,7 @@ int main(){
         CHECK(press(*cab,"dualPage")&&click("Full chain")&&press(*graph,"done"));
         CHECK(rig->isVisible()&&rig->getY()>0&&click("section1"));
         p.getStateInformation(after);CHECK(before==after);
-        CHECK(click("Full chain")&&press(*graph,"advanced")&&p.route().advanced);
+        legacyMode(true);CHECK(click("Full chain")&&p.route().advanced);
         CHECK(!p.parallel.enabled()&&press(*graph,"done")&&!graph->isVisible());
         CHECK(click("section1")&&!graph->isVisible()&&p.route().advanced);
         CHECK(click("Full chain")&&graph->isVisible());
@@ -183,11 +183,11 @@ int main(){
         };
         CHECK(press(*graph,"master")&&eqPage->isVisible()&&onTop(eqPage));
         CHECK(press(*eqPage,"Close")&&onTop(graph));
-        CHECK(press(*graph,"split")&&p.parallel.enabled());
-        CHECK(press(*graph,"mixer")&&shot("paths-"+String(width)));
+        graph->focusBlock(Route::Amplifier);CHECK(press(*graph,"split")&&p.matrix.active());
+        CHECK(shot("paths-"+String(width)));
         CHECK(press(*graph,"done")&&shot("two-"+String(width)));
-        CHECK(click("Full chain")&&p.parallel.enabled()&&graph->isVisible());
-        for(int i:{12,13,14,7,8,6,1,5,10}){
+        CHECK(click("Full chain")&&p.matrix.active()&&graph->isVisible());
+        for(int i:{14,7,8,6}){
             CHECK(graph->isVisible()&&onTop(graph));
             graph->editBlock(0,i);
             if(i==8||i==6){
@@ -201,7 +201,7 @@ int main(){
                     CHECK(click("Full chain"));
                 }
             }else{
-                auto* panel=i==7?cab:i==14?eqPage:fx;
+                auto* panel=i==7?cab:eqPage;
                 CHECK(panel->isVisible()&&onTop(panel));
                 if(i==7){
                     CHECK(press(*cab,"dualPage")&&onTop(rig));
@@ -213,9 +213,9 @@ int main(){
                 CHECK(back&&back->getButtonText()=="< Chain");
                 CHECK(press(*panel,i==7?"closePower":"Close"));
             }
-            CHECK(graph->isVisible()&&onTop(graph)&&p.parallel.enabled());
+            CHECK(graph->isVisible()&&onTop(graph)&&p.matrix.active());
         }
-        CHECK(press(*graph,"split")&&!p.parallel.enabled());
+        CHECK(press(*graph,"undo")&&!p.matrix.active());
         CHECK(press(*graph,"done")&&!graph->isVisible()&&shot("strip-"+String(width)));
         CHECK(standard()&&!p.route().advanced);
         CHECK(click("section1")&&click("Language")&&uiRussian()!=originalLanguage);
@@ -223,12 +223,12 @@ int main(){
         CHECK(shot("ru-"+String(width)));
         if(width==990){
             CHECK(click("section0")&&shot("ru-pedals")&&click("Catalog")&&shot("ru-effects"));
-            CHECK(press(*fx,"Close")&&click("section4")&&shot("ru-post"));
+            CHECK(press(*graph,"done")&&click("section4")&&shot("ru-post"));
             CHECK(click("section1")&&click("Amp / NAM")&&shot("ru-picker")&&press(*rig,"closeRig"));
-            CHECK(click("Full chain")&&shot("ru-chain")&&press(*graph,"edit")&&shot("ru-node"));
+            CHECK(click("Full chain"));graph->focusBlock(Route::Amplifier);CHECK(shot("ru-chain")&&press(*graph,"edit")&&shot("ru-node"));
             CHECK(click("Full chain")&&press(*graph,"split")&&shot("ru-mixer"));
-            CHECK(press(*graph,"mixer")&&shot("ru-paths")&&press(*graph,"split"));
-            CHECK(press(*graph,"standard")&&press(*graph,"done"));
+            CHECK(shot("ru-paths")&&press(*graph,"undo"));
+            CHECK(press(*graph,"done"));
             CHECK(click("section2")&&shot("ru-cab")&&press(*cab,"dualPage")&&shot("ru-dual"));
             CHECK(press(*rig,"openRoom")&&shot("ru-room"));
             CHECK(click("section1")&&click("Drums")&&shot("ru-beats"));
@@ -269,80 +269,79 @@ int main(){
         }
     }
     static_cast<Panel&>(view).setStyle(0);view.setSize(990,768);
-    CHECK(click("Full chain")&&press(*graph,"advanced")&&graph->isVisible());
-    CHECK(shot("chain-nam"));
+    legacyMode(true);CHECK(click("Full chain")&&graph->isVisible());
+    graph->focusBlock(Route::Amplifier);CHECK(shot("chain-nam"));
     CHECK(press(*graph,"external")&&rig->isVisible()&&press(*rig,"closeRig")&&graph->isVisible());
-    CHECK(press(*graph,"standard")&&press(*graph,"done"));
+    CHECK(press(*graph,"done"));
     CHECK(press(*deck,"Built-in amp")&&!p.rig.setup().nam&&click("section1")&&!deck->isVisible());
-    // Exercise the real graph → pedal editor bindings, including the shared
-    // board and the two independent native paths. No audio backend is needed.
+    // Exercise every insertion family, then build, move and undo real nested paths.
     for(int width:{720,990,1536})for(bool ru:{false,true}){
         uiChoice().store(ru);
         const auto tag=String(width)+(ru?"-ru":"-en");
         view.setSize(width,roundToInt(width*1192./1536.));
         p.applyPreset(0,false);p.changeRoute({});
         CHECK(p.parallel.configure(ParallelState{})&&p.pedals.set({}));
-        CHECK(click("Full chain")&&graph->isVisible());
         auto use=[&](String id){return press(*graph,id);};
-        auto pedal=[&](String id){return press(*fx,id);};
-        auto shown=[&](String id){auto* c=fx->findChildWithID(id);return c&&c->isVisible();};
-        auto tile=[&](String id){
-            auto* c=graph->findChildWithID(id);
-            return c&&c->isVisible()&&graph->getComponentAt(c->getBounds().getCentre())==c;
+        auto* pick=graph->findChildWithID("flowPicker");
+        auto* ins=graph->findChildWithID("flowInspector");
+        auto option=[&](String id){return press(*pick,id);};
+        auto* port=dynamic_cast<Viewport*>(graph->findChildWithID("flowPort"));
+        auto* canvas=port?dynamic_cast<FlowCanvas*>(port->getViewedComponent()):nullptr;
+        CHECK(canvas&&pick&&ins&&click("Full chain")&&graph->isVisible());
+        auto event=[&](Point<float> pt){
+            auto t=Time::getCurrentTime();
+            return MouseEvent(Desktop::getInstance().getMainMouseSource(),pt,
+                ModifierKeys::leftButtonModifier,1,0,0,0,0,canvas,canvas,t,pt,t,1,false);
         };
-        auto esc=[&]{return graph->keyPressed(KeyPress(KeyPress::escapeKey));};
-        auto rev=p.pedals.revision();
-        auto initial=p.route().pack();
-        CHECK(graph->findChildWithID("head")->isVisible()&&shot("types-"+tag));
-        for(int group:pedalGuide::shelfOrder){
-            CHECK(tile("family"+String(group))&&use("family"+String(group)));
-            CHECK(!graph->findChildWithID("bypass")->isVisible());
-            if(group==7)CHECK(shot("modulation-"+tag));
-            for(const auto& e:pedalGuide::entries)if(e.group==group){
-                auto id=e.chain()?"path"+String(e.block):"model"+String(e.type);
-                CHECK(tile(id));
-                if(!e.chain()){
-                    CHECK(use(id)&&fx->isVisible()&&shown("Add")&&pedal("Close"));
-                    CHECK(!fx->isVisible()&&graph->isVisible());
-                }
-            }
-            CHECK(esc()&&graph->isVisible());
+        auto tap=[&](Point<float> pt){auto e=event(pt);canvas->mouseDown(e);canvas->mouseUp(e);};
+        auto drag=[&](int from,int dest){
+            auto a=event(canvas->nodeCentre(from)),b=a.withNewPosition(canvas->gapCentre(dest));
+            canvas->mouseDown(a);canvas->mouseDrag(b);canvas->mouseUp(b);
+        };
+        using N=FlowNode;
+        auto initial=p.flowSnapshot();
+        CHECK(shot("flow-"+tag)&&!p.matrix.active());
+        tap(canvas->gapCentre(0));CHECK(pick->isVisible()&&shot("types-"+tag)&&use("cancel"));
+        if(!ru&&width==990)for(auto& e:pedalGuide::entries){
+            CHECK(use("add")&&option("flowGroup"+String(e.group)));
+            CHECK(option(e.chain()?"flowNative"+String(e.block):"flowPedal"+String(e.type)));
+            CHECK(p.matrix.active()&&p.flowSnapshot().count==initial.count+1&&use("undo")&&!p.matrix.active());
         }
-        CHECK(p.pedals.revision()==rev&&p.route().pack()==initial&&!p.parallel.enabled());
-        CHECK(use("post")&&shown("model13")&&!shown("path10"));
-        CHECK(pedal("model13")&&pedal("Close")&&p.pedals.revision()==rev);
-        CHECK(use("family7")&&use("path3")&&p.enabledBlock(Route::Phaser));
-        CHECK(use("sweep2")&&std::abs(p.read(phaseSpeed)-2.1f)<.001f&&shot("phaser-"+tag));
-        CHECK(use("path3")&&p.enabledBlock(Route::Phaser)&&use("catalog"));
-        const float speedA=p.read(phaseSpeed);
-        CHECK(use("split")&&use("family7")&&graph->keyPressed(KeyPress(KeyPress::downKey)));
-        CHECK(use("path3")&&p.parallel.settings().active(Route::Phaser));
-        CHECK(use("sweep0")&&p.read(phaseSpeed)==speedA&&use("edit"));
-        auto* rate=dynamic_cast<Slider*>(fx->findChildWithID("dial0"));
-        CHECK(rate&&rate->isVisible());
-        rate->setValue(1.33,sendNotificationSync);
-        CHECK(std::abs(p.parallel.settings().values[phaseSpeed]-1.33f)<.001f&&p.read(phaseSpeed)==speedA);
-        CHECK(pedal("On")&&!p.parallel.settings().active(Route::Phaser)&&p.enabledBlock(Route::Phaser));
-        CHECK(pedal("Starter")&&p.parallel.settings().active(Route::Phaser)&&p.read(phaseSpeed)==speedA);
-        CHECK(pedal("Close")&&use("catalog")&&use("catalog")&&pedal("path3"));
-        CHECK(pedal("On")&&!p.parallel.settings().active(Route::Phaser)&&p.enabledBlock(Route::Phaser));
-        CHECK(pedal("Close")&&use("family3")&&use("model0")&&pedal("Add")&&pedal("Close"));
-        CHECK(p.pedals.board().split==1&&use("catalog")&&use("family0")&&use("model13"));
-        CHECK(shot("placement-"+tag)&&pedal("Add")&&pedal("Close"));
-        auto slots=p.pedals.board();
-        CHECK(slots.count==2&&slots.split==1&&slots.slots[1].type==Pedal::PingPong);
-        graph->open(); // sync the rack, as on the next timer tick
-        CHECK(shot("delay-models-"+tag)&&use("installed0")&&pedal("On")&&pedal("Guide"));
-        CHECK(pedal("variant1")&&pedal("Replace")&&pedal("Close"));
-        auto replaced=p.pedals.board();
-        CHECK(replaced.slots[1].type==Pedal::Digital&&replaced.slots[1].id==slots.slots[1].id&&
-              !replaced.slots[1].enabled&&replaced.split==1&&replaced.count==2);
-        CHECK(use("catalog")&&use("family7")&&use("path3")&&use("edit"));
-        p.changeRoute({}); // stale B editor cannot redirect writes to A
-        rate->setValue(2.74,sendNotificationSync);
-        CHECK(p.read(phaseSpeed)==speedA&&pedal("Close")&&use("done"));
+        graph->focusBlock(Route::Amplifier);
+        CHECK(use("split")&&p.matrix.active());
+        auto f=p.flowSnapshot();
+        int a=f.find(N::Split,0);
+        CHECK(a>=0&&f.find(N::Mix,0)==a+3&&press(*ins,"soloB")&&p.flowSnapshot().mixers[0].solo==2);
+        CHECK(press(*ins,"soloB")&&press(*ins,"invertA")&&p.flowSnapshot().mixers[0].invertA);
+        CHECK(use("undo")&&!p.flowSnapshot().mixers[0].invertA&&use("redo")&&use("undo"));
+        tap(canvas->gapCentre(a+3));
+        CHECK(option("flowAmps")&&option("flowAmp1"));
+        CHECK(p.flowSnapshot().banks[1].head==1);
+        auto* knob=dynamic_cast<Slider*>(ins->findChildWithID(spec[gain].key));
+        CHECK(knob&&knob->isVisible());
+        float firstGain=p.read(gain);knob->setValue(3.75,sendNotificationSync);
+        CHECK(p.read(gain)==firstGain&&std::abs(p.flowSnapshot().banks[1].values[gain]-3.75f)<.1f);
+        tap(canvas->nodeCentre(a+4));CHECK(shot("mix-"+tag));
+        tap(canvas->gapCentre(a+4));
+        CHECK(option("flowCabs")&&option("flowCab1"));
+        int cabIndex=p.flowSnapshot().find(N::Native,1,Route::Cabinet);
+        CHECK(cabIndex>=0&&use("replace")&&option("flowCab5")&&p.flowSnapshot().voices[1]==3);
+        CHECK(use("split")&&use("fit")&&shot("nested-"+tag)&&use("fit"));
+        CHECK(use("serial")&&p.flowSnapshot().find(N::Split,1)<0);
+        CHECK(use("add")&&option("flowSplit")&&p.flowSnapshot().find(N::Split,1)>=0);
+        CHECK(use("keepB")&&p.flowSnapshot().find(N::Split,1)<0);
+        drag(cabIndex,0);
+        CHECK(p.flowSnapshot().find(N::Native,1,Route::Cabinet)==0&&use("undo"));
+        tap(canvas->gapCentre(a+1));
+        CHECK(option("flowGroup"+String(pedalGuide::entries[pedalGuide::byType(Pedal::PingPong)].group)));
+        CHECK(shot("models-"+tag)&&option("flowPedal"+String(Pedal::PingPong)));
+        CHECK(use("guide")&&shot("guide-"+tag)&&use("starter"));
+        CHECK(use("bypass")&&use("replace")&&option("flowPedal"+String(Pedal::Digital)));
+        auto replaced=p.flowSnapshot().nodes[a+1];
+        CHECK(replaced.kind==N::PedalFX&&!replaced.enabled&&replaced.pedal.type==Pedal::Digital);
+        CHECK(use("duplicate")&&use("remove")&&use("done"));
     }
     uiChoice().store(false);
-    std::cout<<"Effect families, draft placement, replacement and B isolation OK\n";
+    std::cout<<"Insertion, drag, nested paths, independent gain, undo and replacement OK\n";
     std::cout<<"Unified controls in all skins, chain editors, shared language and preset compatibility OK\n";
 }
