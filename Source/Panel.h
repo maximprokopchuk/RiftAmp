@@ -116,9 +116,15 @@ class Panel final: public AudioProcessorEditor,private Timer {
         else if(page==2)showCab(1,true);
         else setTab(page);
     }
-    void editBlock(int id){
-        if(id==15){pedalView.openCatalog(false);return;}
-        if(id==12||id==13){pedalView.openSection(id==13);return;}
+    void editBlock(int id,int lane=0){
+        if(id==15){pedalView.openCatalog(false,lane,false,true);return;}
+        if(id==12||id==13){
+            auto board=proc.pedals.board();
+            const bool after=id==13;
+            if(after?board.count>board.split:board.split>0)pedalView.openSection(after,lane);
+            else pedalView.openCatalog(after,lane,true);
+            return;
+        }
         if(id==14){showEq();return;}
         if(!isPositiveAndBelow(id,12))return;
         if(id==Route::Cabinet){showCab(1,false);return;}
@@ -128,7 +134,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             return;
         }
         if(!graph.isVisible())setTab(pages[id]);
-        pedalView.openEffect(id);
+        pedalView.openEffect(id,lane);
     }
     // Keep an edit per gesture, scoped to this editor and the current tone.
     // Replaying a whole patch here would overwrite unrelated DAW automation.
@@ -284,7 +290,9 @@ class Panel final: public AudioProcessorEditor,private Timer {
             else if(page==3)showEq();
             else arrangeNavigation();
         };
-        graph.editBlock=[this](int,int id){editBlock(id);};
+        graph.editBlock=[this](int lane,int id){editBlock(id,lane);};
+        graph.editPedal=[this](int lane,int index){pedalView.openSlot(index,lane);};
+        graph.addPedal=[this](int lane,Pedal::Type type){pedalView.openModel(type,lane);};
         graph.editExternal=[this](int page){if(page==3)showEq();else {settings.setBounds(getLocalBounds());settings.open(page);}};
         powerView.openDual=[this]{showDual(powerView.getY()>0);};
         settings.openMics=[this]{showCab(1,settings.getY()>0);};
@@ -293,14 +301,39 @@ class Panel final: public AudioProcessorEditor,private Timer {
         stage.showScenes=[this]{sceneView.open();};
         sceneView.savePreset=[this]{library.openSave();};
         pedalView.changed=[this]{proc.dirty();};
-        pedalView.readEffect=[this](int id,int n){return proc.read(GraphBlocks::sliderIds[id][n]);};
-        pedalView.writeEffect=[this](int id,int n,float v){change(GraphBlocks::sliderIds[id][n],v);};
-        pedalView.effectEnabled=[this](int id){return proc.enabledBlock(id);};
-        pedalView.canBypass=[this](int id){return proc.route().advanced||Processor::switchFor(id)>=0;};
-        pedalView.toggleEffect=[this](int id){proc.toggleBlock(id);};
+        // Pin the destination for as long as the editor is open. Disconnecting
+        // B can invalidate the editor, but must never redirect a write to A.
+        pedalView.splitActive=[this]{return proc.route().advanced&&proc.parallel.enabled();};
+        pedalView.readEffect=[this](int id,int n){
+            int param=GraphBlocks::sliderIds[id][n];
+            return pedalView.targetLane()?proc.parallel.settings().values[param]:proc.read(param);
+        };
+        pedalView.writeEffect=[this](int id,int n,float v){
+            const int param=GraphBlocks::sliderIds[id][n];
+            if(pedalView.targetLane())graph.changeB(id,[&](ParallelState& s){s.values[param]=v;});
+            else change(param,v);
+        };
+        pedalView.effectEnabled=[this](int id){
+            return pedalView.targetLane()?proc.parallel.settings().active(id):proc.enabledBlock(id);
+        };
+        pedalView.canBypass=[this](int id){
+            return pedalView.targetLane()?pedalView.splitActive():proc.route().advanced||Processor::switchFor(id)>=0;
+        };
+        pedalView.toggleEffect=[this](int id){
+            if(pedalView.targetLane())graph.changeB(id,[&](ParallelState& s){s.toggle(id);});
+            else proc.toggleBlock(id);
+        };
         pedalView.applyEffect=[this](int id,const std::array<float,4>& v){
-            for(int i=0;i<jmin(4,GraphBlocks::parameterCount(id));++i)change(GraphBlocks::sliderIds[id][i],v[i]);
-            if(!proc.enabledBlock(id))proc.toggleBlock(id);
+            int n=jmin(4,GraphBlocks::parameterCount(id));
+            if(pedalView.targetLane()){
+                graph.changeB(id,[&](ParallelState& s){
+                    for(int i=0;i<n;++i)s.values[GraphBlocks::sliderIds[id][i]]=v[i];
+                    if(!s.active(id))s.toggle(id);
+                });
+            }else{
+                for(int i=0;i<n;++i)change(GraphBlocks::sliderIds[id][i],v[i]);
+                if(!proc.enabledBlock(id))proc.toggleBlock(id);
+            }
         };
         undoTone.index=0;redoTone.index=1;
         undoTone.onClick=[this]{stepHistory(false);};

@@ -94,16 +94,16 @@ int main(){
             view.openEffect(10);
             CHECK(button("variant1")&&rack.board().count==0);
             CHECK(save("delay-"+tag));
-            CHECK(label("Add").contains("POST")&&!button("Replace"));
+            CHECK(label("Add").containsIgnoreCase(rift::uiText("Output","выход"))&&!button("Replace"));
             CHECK(button("Starter")&&button("Add"));
             view.openSection(false);
             CHECK(!button("Remove")&&!button("Duplicate"));
             view.openSection(true);
             auto one=rack.board();
             CHECK(one.count==1&&one.split==0&&one.slots[0].type==P::PingPong&&one.slots[0].value==P::starter(P::PingPong).value);
-            CHECK(button("Guide")&&button("variant1")&&!button("Add"));
-            CHECK(button("variant2")&&!button("Add")&&!button("PRE")&&!button("POST"));
-            CHECK(label("variant1")==juce::String::fromUTF8("Ping Pong · POST"));
+            CHECK(button("Guide")&&button("variant0")&&!button("Add"));
+            CHECK(button("variant1")&&!button("Add")&&!button("PRE")&&!button("POST"));
+            CHECK(label("variant0")==rift::uiText("Ping Pong · Output","Ping Pong · Выход"));
             if(width==990)CHECK(save("replace-"+tag));
             CHECK(button("Replace"));
             CHECK(rack.board().count==1&&rack.board().slots[0].type==P::Digital);
@@ -115,14 +115,14 @@ int main(){
             enabled[10]=true;
             view.openCatalog(false);
             CHECK(button("POST")&&button("model13")&&enabled[10]&&!rack.board().count);
-            CHECK(label("Add").contains(rift::uiText("another","ещё")));
+            CHECK(label("DisableClassic").isNotEmpty());
             CHECK(!view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&enabled[10]);
             if(width==990)CHECK(save("stack-"+tag));
             CHECK(button("DisableClassic")&&!enabled[10]&&!rack.board().count);
-            CHECK(!label("Add").contains(rift::uiText("another","ещё")));
+            CHECK(label("DisableClassic").isEmpty());
             CHECK(button("Add")&&rack.board().count==1&&rack.board().split==0&&rack.board().slots[0].enabled);
-            CHECK(button("PRE")&&button("model14")&&label("Add").contains(rift::uiText("another","ещё")));
-            CHECK(label("Add").contains("PRE"));
+            CHECK(button("PRE")&&button("model14")&&label("Add").isNotEmpty());
+            CHECK(label("Add").containsIgnoreCase(rift::uiText("Input","вход")));
             CHECK(escape()&&label("model13").isNotEmpty()&&escape()&&label("Remove").isNotEmpty());
             CHECK(button("On")&&!rack.board().slots[0].enabled&&button("On"));
             CHECK(escape()&&!view.isVisible());
@@ -131,9 +131,9 @@ int main(){
             // PRE/POST can be changed without publishing. Guide values are
             // applied to the draft before Add commits the chosen settings.
             view.openCatalog(false);
-            CHECK(button("model22")&&label("Add").contains("PRE")&&button("POST"));
+            CHECK(button("model22")&&label("Add").containsIgnoreCase(rift::uiText("Input","вход"))&&button("POST"));
             CHECK(button("Guide")&&!button("Add")&&button("Starter")&&!rack.board().count);
-            CHECK(label("Add").contains("POST")&&button("Add"));
+            CHECK(label("Add").containsIgnoreCase(rift::uiText("Output","выход"))&&button("Add"));
             CHECK(rack.board().slots[0].type==P::Flanger&&!rack.board().split&&rack.board().slots[0].enabled);
             CHECK(button("Undo")&&!rack.board().count&&button("Redo")&&rack.board().count==1);
             CHECK(button("Undo")&&!rack.board().count);
@@ -193,6 +193,12 @@ int main(){
         CHECK(!view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&rack.board().slots[3].enabled);
         for(int i=0;i<5;++i)CHECK(add(P::Tape));
         CHECK(rack.board().count==12&&!button("Duplicate")&&!button("PRE"));
+        const auto full=rack.board();
+        CHECK(button("Guide")&&button("variant0")&&button("Replace"));
+        CHECK(rack.board().count==12&&rack.board().split==full.split);
+        CHECK(rack.board().slots[full.split-1].id==full.slots[full.split-1].id&&
+              rack.board().slots[full.split-1].type==P::PingPong);
+        CHECK(button("Undo")&&rack.board().slots[full.split-1].type==P::Tape);
         CHECK(button("Catalog")&&button("model0")&&!button("Add")&&button("Board"));
         CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&!view.isVisible());
         view.open();CHECK(button("Close")&&!view.isVisible());

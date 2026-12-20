@@ -96,7 +96,7 @@ inline void Console::studioPanel(Graphics& g,const float* db){
         for(int i=0;i<3;i++)
             key(g,optionArea(i),String(tab==1?channels[i]:selection[i]).toUpperCase(),i==int(proc.read(tab==1?channel:cabType)));
     }else{
-        const String caption=tab==0?"PRE AMP":tab==4?"POST AMP":"9 BAND";
+        const String caption=tab==0?uiText("PEDALS","ПЕДАЛИ"):tab==4?uiText("TIME FX","ЭФФЕКТЫ"):String("9 BAND");
         text(g,Box(971,191,468,94),caption,56,print,true,.035f);
         if(tab!=3)for(int j=0;j<7;j++){
             const float xx=1070.f+45*j;

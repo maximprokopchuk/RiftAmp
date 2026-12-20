@@ -274,5 +274,75 @@ int main(){
     CHECK(press(*graph,"external")&&rig->isVisible()&&press(*rig,"closeRig")&&graph->isVisible());
     CHECK(press(*graph,"standard")&&press(*graph,"done"));
     CHECK(press(*deck,"Built-in amp")&&!p.rig.setup().nam&&click("section1")&&!deck->isVisible());
+    // Exercise the real graph → pedal editor bindings, including the shared
+    // board and the two independent native paths. No audio backend is needed.
+    for(int width:{720,990,1536})for(bool ru:{false,true}){
+        uiChoice().store(ru);
+        const auto tag=String(width)+(ru?"-ru":"-en");
+        view.setSize(width,roundToInt(width*1192./1536.));
+        p.applyPreset(0,false);p.changeRoute({});
+        CHECK(p.parallel.configure(ParallelState{})&&p.pedals.set({}));
+        CHECK(click("Full chain")&&graph->isVisible());
+        auto use=[&](String id){return press(*graph,id);};
+        auto pedal=[&](String id){return press(*fx,id);};
+        auto shown=[&](String id){auto* c=fx->findChildWithID(id);return c&&c->isVisible();};
+        auto tile=[&](String id){
+            auto* c=graph->findChildWithID(id);
+            return c&&c->isVisible()&&graph->getComponentAt(c->getBounds().getCentre())==c;
+        };
+        auto esc=[&]{return graph->keyPressed(KeyPress(KeyPress::escapeKey));};
+        auto rev=p.pedals.revision();
+        auto initial=p.route().pack();
+        CHECK(graph->findChildWithID("head")->isVisible()&&shot("types-"+tag));
+        for(int group:pedalGuide::shelfOrder){
+            CHECK(tile("family"+String(group))&&use("family"+String(group)));
+            CHECK(!graph->findChildWithID("bypass")->isVisible());
+            if(group==7)CHECK(shot("modulation-"+tag));
+            for(const auto& e:pedalGuide::entries)if(e.group==group){
+                auto id=e.chain()?"path"+String(e.block):"model"+String(e.type);
+                CHECK(tile(id));
+                if(!e.chain()){
+                    CHECK(use(id)&&fx->isVisible()&&shown("Add")&&pedal("Close"));
+                    CHECK(!fx->isVisible()&&graph->isVisible());
+                }
+            }
+            CHECK(esc()&&graph->isVisible());
+        }
+        CHECK(p.pedals.revision()==rev&&p.route().pack()==initial&&!p.parallel.enabled());
+        CHECK(use("post")&&shown("model13")&&!shown("path10"));
+        CHECK(pedal("model13")&&pedal("Close")&&p.pedals.revision()==rev);
+        CHECK(use("family7")&&use("path3")&&p.enabledBlock(Route::Phaser));
+        CHECK(use("sweep2")&&std::abs(p.read(phaseSpeed)-2.1f)<.001f&&shot("phaser-"+tag));
+        CHECK(use("path3")&&p.enabledBlock(Route::Phaser)&&use("catalog"));
+        const float speedA=p.read(phaseSpeed);
+        CHECK(use("split")&&use("family7")&&graph->keyPressed(KeyPress(KeyPress::downKey)));
+        CHECK(use("path3")&&p.parallel.settings().active(Route::Phaser));
+        CHECK(use("sweep0")&&p.read(phaseSpeed)==speedA&&use("edit"));
+        auto* rate=dynamic_cast<Slider*>(fx->findChildWithID("dial0"));
+        CHECK(rate&&rate->isVisible());
+        rate->setValue(1.33,sendNotificationSync);
+        CHECK(std::abs(p.parallel.settings().values[phaseSpeed]-1.33f)<.001f&&p.read(phaseSpeed)==speedA);
+        CHECK(pedal("On")&&!p.parallel.settings().active(Route::Phaser)&&p.enabledBlock(Route::Phaser));
+        CHECK(pedal("Starter")&&p.parallel.settings().active(Route::Phaser)&&p.read(phaseSpeed)==speedA);
+        CHECK(pedal("Close")&&use("catalog")&&use("catalog")&&pedal("path3"));
+        CHECK(pedal("On")&&!p.parallel.settings().active(Route::Phaser)&&p.enabledBlock(Route::Phaser));
+        CHECK(pedal("Close")&&use("family3")&&use("model0")&&pedal("Add")&&pedal("Close"));
+        CHECK(p.pedals.board().split==1&&use("catalog")&&use("family0")&&use("model13"));
+        CHECK(shot("placement-"+tag)&&pedal("Add")&&pedal("Close"));
+        auto slots=p.pedals.board();
+        CHECK(slots.count==2&&slots.split==1&&slots.slots[1].type==Pedal::PingPong);
+        graph->open(); // sync the rack, as on the next timer tick
+        CHECK(shot("delay-models-"+tag)&&use("installed0")&&pedal("On")&&pedal("Guide"));
+        CHECK(pedal("variant1")&&pedal("Replace")&&pedal("Close"));
+        auto replaced=p.pedals.board();
+        CHECK(replaced.slots[1].type==Pedal::Digital&&replaced.slots[1].id==slots.slots[1].id&&
+              !replaced.slots[1].enabled&&replaced.split==1&&replaced.count==2);
+        CHECK(use("catalog")&&use("family7")&&use("path3")&&use("edit"));
+        p.changeRoute({}); // stale B editor cannot redirect writes to A
+        rate->setValue(2.74,sendNotificationSync);
+        CHECK(p.read(phaseSpeed)==speedA&&pedal("Close")&&use("done"));
+    }
+    uiChoice().store(false);
+    std::cout<<"Effect families, draft placement, replacement and B isolation OK\n";
     std::cout<<"Unified controls in all skins, chain editors, shared language and preset compatibility OK\n";
 }

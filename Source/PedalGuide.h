@@ -20,8 +20,8 @@ struct Entry {
 inline constexpr Label families[]={
     {"Delay","Дилей"},{"Chorus","Хорус"},{"Dynamics","Динамика"},
     {"Overdrive & fuzz","Перегруз и фузз"},{"Reverb","Реверберация"},
-    {"Modulation & pitch","Модуляция и высота тона"},{"Noise gate","Шумоподавление"},
-    {"Motion & lo-fi","Модуляция и лоу-фай"}
+    {"Pitch & octave","Строй и октава"},{"Noise gate","Шумоподавление"},
+    {"Modulation","Модуляция"},{"Special FX","Спецэффекты"}
 };
 inline constexpr Entry entries[]={
     {-1,10,0, // echo
@@ -114,7 +114,7 @@ inline constexpr Entry entries[]={
          {"Time for volume to return.","Время восстановления громкости."}}},
     {Pedal::Limiter,-1,2, // vault
         {"Controls short output peaks. Warmth adds soft saturation.","Сдерживает короткие пики на выходе. Warmth добавляет мягкую окраску."},
-        {"Place last in Post. Raise Input until your loudest chords are gently limited without losing their dynamics.","В конце Post сравни самые сильные аккорды. Поднимай Input до лёгкого ограничения, сохраняя динамику игры."},
+        {"Place last on the output. Raise Input until your loudest chords are gently limited without losing their dynamics.","В конце выходной цепи сравни самые сильные аккорды. Поднимай Input до лёгкого ограничения, сохраняя динамику игры."},
         {{"Gain before limiting.","Усиление перед ограничителем."},
          {"Maximum peak level.","Верхняя граница пиков."},
          {"How quickly gain returns.","Как быстро возвращается усиление."},
@@ -214,11 +214,6 @@ inline constexpr Entry entries[]={
          {"Upper octave level.","Громкость верхней октавы."},
          {"Brightness of the octave voices.","Яркость октавных голосов."},
          {"Level of the original guitar.","Громкость исходной партии."}}},
-    {-1,3,5, // phaser
-        {"Sweeps notches through the spectrum for a gently shifting tone.","Подвижные провалы в спектре создают плавное движение тембра."},
-        {"Try a sustained chord with Phaser before the amp. Move it after the gain stage for a more pronounced sweep.","Перед усилителем попробуй на длинном аккорде. После перегруза движение будет заметнее."},
-        {{"Sweep cycles per second.","Скорость одного цикла в герцах."},
-         {"Wet signal level and depth of the effect.","Подмес обработанного звука и глубина эффекта."}}},
     {-1,0,6, // gate
         {"Mutes the input between notes. A high threshold can cut off softer taps.","Закрывает вход между нотами. Слишком высокий порог съедает тихие удары."},
         {"Place before distortion. Raise the threshold until the noise disappears, then check your quietest tapped note.","Начни до перегруза. Подними порог до исчезновения фона и проверь самую тихую ноту тэппинга."},
@@ -230,6 +225,11 @@ inline constexpr Entry entries[]={
          {"Time the gate stays open after a note fades.","Время удержания после тихой ноты."},
          {"How quickly the gate closes.","Скорость затухания при закрытии."},
          {"Maximum attenuation between notes.","Максимальное ослабление в паузе."}}},
+    {-1,3,7, // phaser
+        {"Sweeps notches through the spectrum for a gently shifting tone.","Подвижные провалы в спектре создают плавное движение тембра."},
+        {"Try a sustained chord with Phaser before the amp. Move it after the gain stage for a more pronounced sweep.","Перед усилителем попробуй на длинном аккорде. После перегруза движение будет заметнее."},
+        {{"Sweep cycles per second.","Скорость одного цикла в герцах."},
+         {"Wet signal level and depth of the effect.","Подмес обработанного звука и глубина эффекта."}}},
     {Pedal::Flanger,-1,7,
         {"A moving short delay sweeps a comb of notches through the sound.","Короткая плавающая задержка создаёт движущиеся провалы в спектре."},
         {"After the amp, start at 50% Mix and try negative feedback on a held chord.","Поставь после усилителя. На длинном аккорде попробуй 50% подмеса и отрицательную обратную связь."},
@@ -251,21 +251,21 @@ inline constexpr Entry entries[]={
          {"Pitch excursion at the current rate.","Размах изменения высоты при этой скорости."},
          {"Right channel phase offset.","Сдвиг фазы правого канала."},
          {"Blend with the original pitch.","Подмес к исходной ноте."}}},
-    {Pedal::RingMod,-1,7,
+    {Pedal::RingMod,-1,8,
         {"A carrier creates sum and difference frequencies for metallic tones.","Умножение сигнала на генератор создаёт металлические призвуки."},
         {"Try 110 Hz on the A string, then detune for dissonance.","Начни со 110 Гц на струне ля. Смещай частоту для диссонанса."},
         {{"Carrier frequency.","Частота генератора."},
          {"From sine to square-like carrier.","От синуса к прямоугольной волне."},
          {"High cut.","Срез верха."},
          {"Wet signal.","Подмес эффекта."}}},
-    {Pedal::Crusher,-1,7,
+    {Pedal::Crusher,-1,8,
         {"Reduces bit depth and holds samples for a gritty digital texture.","Снижает разрядность и повторяет отсчёты для зернистого цифрового звука."},
         {"Try 5 bits on a sustained lead after the cab.","Поставь после кабинета и попробуй 5 бит на длинной ноте."},
         {{"Quantisation precision.","Разрядность."},
          {"Samples held per step.","Число отсчётов на ступеньку."},
          {"High cut after quantisation.","Срез верха после квантования."},
          {"Wet signal.","Подмес эффекта."}}},
-    {Pedal::AutoWah,-1,7,
+    {Pedal::AutoWah,-1,8,
         {"Pick strength sweeps a resonant bandpass filter.","Сила удара медиатором управляет частотой полосового фильтра."},
         {"Place before drive. Alternate soft and hard attacks and adjust sensitivity.","Поставь до перегруза. Чередуй тихие и громкие ноты, настраивая чувствительность."},
         {{"Response to picking.","Реакция на атаку."},
@@ -276,11 +276,26 @@ inline constexpr Entry entries[]={
 inline constexpr int count=int(std::size(entries));
 inline constexpr int maxVariants=6;
 inline constexpr int groups=int(std::size(families));
+// Group and tile order are UI only. Never use them as serialized model IDs.
+inline constexpr int shelfOrder[]={6,2,5,3,7,1,0,4,8};
+inline constexpr Label shortFamily[]={
+    {"Delay","Дилей"},{"Chorus","Хорус"},{"Dynamics","Динамика"},{"Drive","Драйв"},
+    {"Reverb","Реверб"},{"Pitch","Строй"},{"Gate","Гейт"},{"Modulation","Модуляция"},{"Special FX","Другие"}
+};
+static_assert(std::size(shelfOrder)==groups&&std::size(shortFamily)==groups&&maxVariants<=groups);
+constexpr bool outputFirst(const Entry& e){
+    return e.group==0||e.group==1||e.group==4||e.type==Pedal::Limiter;
+}
 // Keep the catalog synchronized with the serialized board model IDs. The
 // three path-only sections (amp, cab and EQ) have separate editors.
 constexpr bool complete(){
     bool board[Pedal::types]{},path[12]{};
     int inGroup[groups]{};
+    bool visible[groups]{};
+    for(int id:shelfOrder){
+        if(id<0||id>=groups||visible[id])return false;
+        visible[id]=true;
+    }
     for(auto& e:entries){
         if(e.group<0||e.group>=groups||++inGroup[e.group]>maxVariants)return false;
         if(e.chain()){
@@ -291,6 +306,7 @@ constexpr bool complete(){
             board[e.type]=true;
         }
     }
+    for(int n:inGroup)if(!n)return false;
     for(bool listed:board)if(!listed)return false;
     for(int id=0;id<12;++id)if(path[id]!=(id<6||id>8))return false;
     return true;

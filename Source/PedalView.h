@@ -146,6 +146,9 @@ class PedalView final : public juce::Component, private juce::Timer {
     Mode mode=Mode::board;
     int selected=-1,revision=-1,hover=-1,drag=-1,drop=-1,guide=0;
     bool post=false,editing=false,ru=false,info=false;
+    int target=0;
+    bool sharedOnly=false,autoPlace=false;
+    bool showEntry(const Entry& e)const{return !sharedOnly||!e.chain();}
     bool viaCatalog=false,catalogFromBoard=false,returnPost=false;
     int chainLights=0;
     float scale=1,ox=0,oy=0;
@@ -163,7 +166,10 @@ class PedalView final : public juce::Component, private juce::Timer {
         if(id==Route::Gate)return readEffect(id,0)<=-89.99f;
         return id==Route::Shift&&readEffect(id,0)==0.f;
     }
+    bool parallel()const{return splitActive&&splitActive();}
+    S pathName()const{return !parallel()?uiText("Path","Цепь"):uiText("Path ","Ветка ")+(target?"B":"A");}
     S pathStatus(int id,bool enabled)const{
+        if(parallel())return pathName()+(enabled&&!neutral(id)?uiText(" · On"," · Вкл"):uiText(" · Off"," · Выкл"));
         if(!enabled)return uiText("PATH · OFF","ЦЕПЬ · ВЫКЛ");
         if(neutral(id))return id==Route::Gate?uiText("GATE · OFF","ГЕЙТ · ВЫКЛ"):uiText("PITCH · 0 st","СТРОЙ · 0 пт");
         return uiText("PATH · ON","ЦЕПЬ · ВКЛ");
@@ -191,7 +197,12 @@ class PedalView final : public juce::Component, private juce::Timer {
         return -1;
     }
     bool layering()const{return preview()&&!valid()&&(classicOn()||relatedPedal()>=0);}
-    S positionName()const{return post?"POST":"PRE";}
+    static S positionName(bool after){return after?uiText("Output","Выход"):uiText("Input","Вход");}
+    S positionName()const{return positionName(post);}
+    S positionHint(bool after)const{
+        if(parallel())return after?uiText("After the mixer","После микшера"):uiText("Before both paths","До обеих веток");
+        return after?uiText("After the path","После цепи"):uiText("Before the path","До цепи");
+    }
     static Box row(int i){return {22,165.f+i*40,253,37};}
     int indexFor(int i)const{return i==state.split?-1:i-(i>state.split);}
     int rowAt(Point p)const{
@@ -246,25 +257,27 @@ class PedalView final : public juce::Component, private juce::Timer {
     }
     void positions(float x,float y,float width,bool add){
         const S prefix=add?"+ ":"";
-        const auto pre=uiText("PRE · Before","PRE · До");
-        const auto after=uiText("POST · After","POST · После");
+        const auto pre=add?positionName(false):positionHint(false);
+        const auto after=add?positionName(true):positionHint(true);
         place(buttons[Pre],{x,y,width,45},prefix+pre,!post,!full()||!add);
         place(buttons[Post],{x+width+7,y,width,45},prefix+after,post,!full()||!add);
-        buttons[Pre].setTooltip(uiText("Before all signal paths","Перед всеми цепочками"));
-        buttons[Post].setTooltip(uiText("After the signal paths are mixed","После смешивания цепочек"));
+        buttons[Pre].setTooltip(positionHint(false));
+        buttons[Post].setTooltip(positionHint(true));
     }
     void layoutCatalog(){
         positions(303,14,137,false);
-        int index=0,group=-1;
+        if(autoPlace)buttons[Pre].active=buttons[Post].active=false;
+        int counts[pedalGuide::groups]{};
         for(int i=0;i<modelCount;++i){
             auto& e=pedalGuide::entries[i];
-            if(group!=e.group){group=e.group;index=0;}
+            if(!showEntry(e))continue;
+            const int index=counts[e.group]++;
             auto& b=tiles[i];
             const auto& m=pedalGuide::model(e);
-            place(b,{22.f+158*index++,136.f+79*group,153,55},m.name,false,true,colour(m.colour));
+            place(b,{22.f+158*index,133.f+70*e.group,153,51},m.name,false,true,colour(m.colour));
             b.lit=e.chain()&&(chainLights&(1<<e.block))&&!neutral(e.block);
             b.detail=e.chain()?pathStatus(e.block,chainLights&(1<<e.block)):
-                     full()?uiText("BOARD FULL","НЕТ МЕСТ"):"+ "+positionName();
+                     full()?uiText("BOARD FULL","НЕТ МЕСТ"):uiText("Place…","Куда добавить…");
             b.setTitle(S(m.name)+" "+m.family+" "+b.detail);
             b.setTooltip(e.description.text());
         }
@@ -275,7 +288,7 @@ class PedalView final : public juce::Component, private juce::Timer {
         if(!valid())return;
         place(buttons[Earlier],{315,694,89,44},uiText("Earlier","Раньше"),false,selected>0&&selected!=state.split);
         place(buttons[Later],{409,694,89,44},uiText("Later","Позже"),false,selected+1<state.count&&selected+1!=state.split);
-        place(buttons[Swap],{503,694,158,44},selected<state.split?uiText("Move to POST","В POST"):uiText("Move to PRE","В PRE"));
+        place(buttons[Swap],{503,694,158,44},selected<state.split?uiText("Move to output","На выход"):uiText("Move to input","На вход"));
         place(buttons[Copy],{666,694,157,44},uiText("Duplicate","Дублировать"),false,!full());
         place(buttons[Remove],{828,694,138,44},uiText("Remove","Удалить"));
         place(buttons[Guide],{315,608,263,45},uiText("Change model","Сменить модель"));
@@ -283,14 +296,16 @@ class PedalView final : public juce::Component, private juce::Timer {
     }
     void layoutFocus(){
         int index=0,n=0;
-        for(auto& e:pedalGuide::entries)if(e.group==entry().group)++n;
+        // Do not turn a replacement preview into a live edit of an unrelated path.
+        auto eligible=[this](const Entry& e){return e.group==entry().group&&showEntry(e)&&(!valid()||!e.chain());};
+        for(auto& e:pedalGuide::entries)if(eligible(e))++n;
         float spacing=938.f/n;
-        for(int i=0;i<modelCount;++i)if(pedalGuide::entries[i].group==entry().group){
+        for(int i=0;i<modelCount;++i)if(eligible(pedalGuide::entries[i])){
             auto& c=variants[index];const auto& m=pedalGuide::model(pedalGuide::entries[i]);
             variantIds[index]=i;
             const auto& variant=pedalGuide::entries[i];
             const bool current=valid()&&variant.type==state.slots[selected].type;
-            auto label=S(m.name)+(variant.chain()?uiText(" · Path"," · Цепь"):current?S::fromUTF8(" · ")+positionName():S());
+            auto label=S(m.name)+(variant.chain()?S::fromUTF8(" · ")+pathName():current?S::fromUTF8(" · ")+positionName():S());
             place(c,{26+index*spacing,88,spacing-5,44},label,guide==i,true,colour(m.colour));
             c.setTooltip(pedalGuide::entries[i].description.text());++index;
         }
@@ -312,8 +327,8 @@ class PedalView final : public juce::Component, private juce::Timer {
                 place(buttons[Replace],{704,694,262,46},uiText("Replace ","Заменить ")+S(state.slots[selected].model().name),true);
             }else{
                 positions(383,694,149,false);
-                auto label=full()?uiText("Board full","Нет мест"):layering()?uiText("Add another · ","Добавить ещё · ")+positionName():
-                           uiText("Add to ","Добавить в ")+positionName();
+                auto label=full()?uiText("Board full","Нет мест"):
+                           post?uiText("Add to Output","Добавить на выход"):uiText("Add to Input","Добавить на вход");
                 place(buttons[Add],{704,694,262,46},label,true,!full());
             }
             if(classicOn()&&toggleEffect&&(!valid()||state.slots[selected].enabled))
@@ -442,11 +457,12 @@ class PedalView final : public juce::Component, private juce::Timer {
         }
         if(a==Catalog||(board()&&(a==Pre||a==Post))){
             if(!viaCatalog){catalogFromBoard=board()||valid();returnPost=post;}
+            if(board()){sharedOnly=true;autoPlace=false;}
             if(a!=Catalog)post=a==Post;
             selected=-1;mode=Mode::catalog;editing=info=viaCatalog=false;update();return;
         }
         if(a==Pre||a==Post){
-            post=a==Post;
+            post=a==Post;autoPlace=false;
             update();return;
         }
         if(mode==Mode::catalog||(board()&&!valid()))return;
@@ -514,7 +530,7 @@ class PedalView final : public juce::Component, private juce::Timer {
             if(i==state.split){
                 g.setColour(edge);g.drawHorizontalLine(int(b.getCentreY()),b.getX(),b.getRight());
                 fill(g,b.reduced(29,0),colour(0x151515),0);
-                text(g,b,uiText("RIFT   /   SIGNAL PATHS","RIFT   /   ЦЕПОЧКИ"),16,accent,J::centred,true,.06f);
+                text(g,b,parallel()?uiText("A + B  /  MIXER","A + B  /  МИКШЕР"):uiText("SIGNAL PATH","ЦЕПЬ СИГНАЛА"),16,accent,J::centred,true,.06f);
             }else{
                 const int index=indexFor(i);
                 const auto& p=state.slots[index];const auto c=colour(p.model().colour);
@@ -522,7 +538,7 @@ class PedalView final : public juce::Component, private juce::Timer {
                 if(index==selected)outline(g,b,c,6,1.5f);
                 for(int j=0;j<3;j++)for(int k=0;k<2;k++)
                     circle(g,b.getX()+13+5*k,b.getY()+13+5*j,1.3f,muted);
-                text(g,{49,b.getY(),47,37},index<state.split?"PRE":"POST",14,muted);
+                text(g,{49,b.getY(),47,37},positionName(index>=state.split),14,muted);
                 fill(g,{101,b.getY()+8,4,21},c,2);
                 text(g,{117,b.getY(),115,37},p.model().name,19,p.enabled?ink:muted,J::centredLeft);
                 lamp(g,252,b.getCentreY(),c,p.enabled,6);
@@ -534,11 +550,11 @@ class PedalView final : public juce::Component, private juce::Timer {
                 auto b=Box{488.f+61*i,248,44,55};
                 mini(g,b,colour(Pedal::models[i].colour));
             }
-            auto title=state.count?S(post?"POST":"PRE")+uiText(" is empty"," пуст"):
+            auto title=state.count?positionName()+uiText(" is empty"," пуст"):
                                   uiText("Where should the pedal go?","Куда добавить педаль?");
             text(g,{322,312,625,52},title,30,ink);
-            text(g,{410,459,218,36},uiText("Before all paths","Перед цепочками"),18,muted);
-            text(g,{635,459,218,36},uiText("After the mix","После смешивания"),18,muted);
+            text(g,{410,459,218,36},positionHint(false),18,muted);
+            text(g,{635,459,218,36},positionHint(true),18,muted);
             text(g,{322,522,625,38},full()?uiText("Move or remove a pedal to make room.","Освободи место на педалборде."):
                  uiText("You can move the pedal later.","Позицию можно изменить и после добавления."),17,muted);
             return;
@@ -619,7 +635,7 @@ class PedalView final : public juce::Component, private juce::Timer {
         const auto& e=entry();
         text(g,{388,148,348,49},S(model().name),32,ink,J::centredLeft);
         text(g,{718,150,240,44},e.chain()?pathStatus(e.block,on):
-             preview()?uiText("NOT APPLIED","БЕЗ ИЗМЕНЕНИЙ"):positionName()+(on?uiText(" · ON"," · ВКЛ"):uiText(" · OFF"," · ВЫКЛ")),
+             preview()?(valid()?uiText("NOT REPLACED","ЕЩЁ НЕ ЗАМЕНЕНА"):uiText("NOT ADDED YET","ЕЩЁ НЕ ДОБАВЛЕНА")):positionName()+(on?uiText(" · ON"," · ВКЛ"):uiText(" · OFF"," · ВЫКЛ")),
              16,tint,J::centredRight,true,.04f);
         paragraph(g,{388,194,570,70},e.description.text(),19,muted,3);
         if(info){
@@ -629,11 +645,10 @@ class PedalView final : public juce::Component, private juce::Timer {
         }else{
             if(preview()&&classicOn()&&(!valid()||state.slots[selected].enabled)){
                 fill(g,{380,588,586,76},accent.withAlpha(.11f));
-                paragraph(g,{393,590,365,72},uiText("Classic is on in the path. Both effects will play together.",
-                    "В цепочке включён Classic. Оба эффекта будут звучать вместе."),18,accent,3);
+                paragraph(g,{393,590,365,72},pathName()+uiText(" · Classic is on. Adding this pedal will run both effects."," · Включён Classic. После добавления будут звучать оба эффекта."),18,accent,3);
             }else if(int i=relatedPedal();i>=0){
                 fill(g,{380,588,586,76},accent.withAlpha(.11f));
-                auto name=S(state.slots[i].model().name)+" ("+(i>=state.split?"POST":"PRE")+")";
+                auto name=S(state.slots[i].model().name)+" ("+positionName(i>=state.split)+")";
                 paragraph(g,{393,590,561,72},name+(layering()?uiText(" is on. Adding this pedal will run both effects together.",
                     " уже включён. После добавления будут звучать оба эффекта."):
                     uiText(" is on. These effects work independently."," уже включён. Эффекты работают независимо.")),18,accent,3);
@@ -657,9 +672,9 @@ class PedalView final : public juce::Component, private juce::Timer {
                 paragraph(g,{25,632,335,41},uiText("Replace the current pedal to use this model.",
                           "Замени текущую педаль, чтобы выбрать эту модель."),16,muted,2);
             }else paragraph(g,{25,632,335,41},full()?uiText("12 of 12 slots in use","Все 12 мест заняты"):
-                          uiText("Add the pedal to hear it.","Добавь педаль, чтобы услышать её."),17,muted,2);
+                          positionHint(post)+uiText(" · Shared pedal"," · Общая педаль"),17,muted,2);
         }else{
-            auto live=entry().chain()?uiText("Built-in effect","Встроенный эффект"):uiText("Pedalboard","Педалборд");
+            auto live=entry().chain()?pathName():uiText("Pedalboard","Педалборд");
             const bool processing=on&&(!e.chain()||!neutral(e.block));
             text(g,{24,632,340,41},live+(processing?uiText(" · On"," · Вкл."):uiText(" · Off"," · Выкл.")),17,processing?tint:muted);
             const bool fixed=e.chain()&&canBypass&&!canBypass(e.block);
@@ -687,6 +702,7 @@ class PedalView final : public juce::Component, private juce::Timer {
         }
     }
     void timerCallback()override{
+        if(target&&!parallel()){setVisible(false);return;}
         if(revision!=rack.revision())pull();
         else if(ru!=uiRussian()||(!board()&&chainLights!=enabledPaths()))update();
         else if(mode==Mode::focus&&entry().chain()){
@@ -694,7 +710,8 @@ class PedalView final : public juce::Component, private juce::Timer {
         }
     }
 public:
-    std::function<bool()> fromChain;
+    int targetLane()const{return target;}
+    std::function<bool()> fromChain,splitActive;
     std::function<void()> changed;
     std::function<void(int,const std::array<float,4>&)> applyEffect;
     std::function<float(int,int)> readEffect;
@@ -718,7 +735,10 @@ public:
             auto& t=tiles[i];addChildComponent(t);t.item=i;
             const auto& e=pedalGuide::entries[i];
             t.setComponentID(e.chain()?"path"+S(e.block):"model"+S(e.type));
-            t.onClick=[this,i]{viaCatalog=true;focus(i);};t.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+            t.onClick=[this,i]{
+                if(autoPlace)post=pedalGuide::outputFirst(pedalGuide::entries[i]);
+                viaCatalog=true;focus(i);
+            };t.setMouseCursor(juce::MouseCursor::PointingHandCursor);
         }
         for(int i=0;i<pedalGuide::maxVariants;++i){
             auto& t=variants[i];addChildComponent(t);t.compact=true;
@@ -741,17 +761,33 @@ public:
         pull();
     }
     void open(){openSection(false);}
-    void openSection(bool after){
+    void openSection(bool after,int lane=0){
+        target=lane;sharedOnly=true;autoPlace=false;
         mode=Mode::board;post=after;editing=info=viaCatalog=catalogFromBoard=false;
         selected=-1;pull();present();
     }
-    void openCatalog(bool after){
+    void openCatalog(bool after,int lane=0,bool rackOnly=false,bool automatic=false){
+        target=lane;sharedOnly=rackOnly;autoPlace=automatic;
         mode=Mode::catalog;post=after;editing=info=viaCatalog=catalogFromBoard=false;selected=-1;
         pull();present();
     }
-    void openEffect(int block){
+    void openSlot(int index,int lane){
+        if(!juce::isPositiveAndBelow(index,rack.board().count))return;
+        target=lane;sharedOnly=true;autoPlace=false;
+        mode=Mode::board;selected=-1;editing=info=viaCatalog=catalogFromBoard=false;
+        pull();choose(index);present();
+    }
+    void openModel(Pedal::Type type,int lane){
+        const int index=pedalGuide::byType(type);
+        if(index<0)return;
+        target=lane;sharedOnly=autoPlace=false;selected=-1;post=pedalGuide::outputFirst(pedalGuide::entries[index]);
+        viaCatalog=catalogFromBoard=false;mode=Mode::catalog;
+        pull();focus(index);present();
+    }
+    void openEffect(int block,int lane=0){
+        target=lane;sharedOnly=autoPlace=false;
         int i=block==12?pedalGuide::byType(Pedal::Compressor):pedalGuide::byBlock(block);
-        if(i<0){openCatalog(false);return;}
+        if(i<0){openCatalog(false,lane);return;}
         selected=-1;post=block>=9&&block<=11;viaCatalog=catalogFromBoard=false;
         mode=Mode::catalog;pull();focus(i);present();
     }
@@ -770,13 +806,14 @@ public:
         g.setColour(edge);g.drawHorizontalLine(72,0,990);
         g.setColour(accent);
         for(int i=0;i<3;i++)g.drawLine(23+i*9.f,47,35+i*9.f,26,5);
-        auto heading=mode==Mode::catalog?uiText("38 models","38 моделей"):
+        auto heading=mode==Mode::catalog?(sharedOnly?S(int(Pedal::types))+uiText(" pedals"," педалей"):S(modelCount)+uiText(" models"," моделей")):
                      board()?uiText("Pedalboard  ","Педалборд  ")+S(state.count)+"/12":pedalGuide::families[entry().group].text();
-        text(g,{66,13,board()?260.f:308.f,47},heading,27,ink,J::centredLeft);
+        text(g,{66,13,board()?260.f:mode==Mode::catalog?227.f:308.f,47},heading,27,ink,J::centredLeft);
         if(mode==Mode::catalog){
-            text(g,{25,77,950,34},uiText("PATH edits a built-in effect. Choose + to add a pedal ","ЦЕПЬ — настройка встроенного эффекта. Выбери + для добавления педали ")+
-                 (post?uiText("after the mix (POST).","после цепочек (POST)."):uiText("before all paths (PRE).","перед цепочками (PRE).")),17,muted,J::centredLeft,false);
-            for(int i=0;i<pedalGuide::groups;++i)text(g,{25,109.f+i*79,940,27},pedalGuide::families[i].text(),19,ink,J::centredLeft);
+            text(g,{25,73,950,34},sharedOnly?uiText("These pedals affect the entire rig. You can change their position before adding them.",
+                 "Эти педали общие для всей цепи. Место можно изменить перед добавлением."):pathName()+uiText(" · Edit built-in blocks here. Other pedals are shared. Pick a model to choose its position.",
+                 " · Встроенные блоки меняются сразу. Для общих педалей выбери модель и место."),17,muted,J::centredLeft,false);
+            for(int i=0;i<pedalGuide::groups;++i)text(g,{25,106.f+i*70,940,27},pedalGuide::families[i].text(),19,ink,J::centredLeft);
             return;
         }
         if(board()){drawBoard(g);if(!valid())return;}
