@@ -14,10 +14,23 @@ struct LiveIO final : AudioIODeviceCallback {
     practice::Session practice;
     juce::AudioBuffer<float> block;
     std::atomic<bool> monitor{false};
-    std::atomic<float> inputPeak{0};
-    float inputFade=0;
+    std::atomic<float> inputPeak{0},guitarPeak{0};
+    float inputFade=0,monitorGain=0,monitorStep=0;
+    bool monitoring=false;
+    // Standalone bypass is a temporary listening choice. The DAW still
+    // restores its own Power parameter, including automation and bypass.
+    void restore(const MemoryBlock& data){
+        proc.setStateInformation(data.getData(),int(data.getSize()));
+        proc.write(power,1.f,false);
+        monitor=false;
+    }
+    static void meter(std::atomic<float>& peak,float value) noexcept {
+        // One audio writer. The UI can only exchange the maximum for zero.
+        if(value>peak.load(std::memory_order_relaxed))peak.store(value,std::memory_order_relaxed);
+    }
     void start(double rate,int size){
-        monitor=false;inputFade=0;inputPeak=0;
+        monitor=monitoring=false;inputFade=monitorGain=0;inputPeak=guitarPeak=0;
+        monitorStep=1.f/float(jmax(1.0,rate*.004));
         proc.setPlayConfigDetails(1,2,rate,size);
         proc.prepareToPlay(rate,size);
         practice.prepare(roundToInt(rate));
@@ -31,8 +44,13 @@ struct LiveIO final : AudioIODeviceCallback {
     void render(const float* in,float* const* outputs,int channels,int frames){
         ScopedNoDenormals noDenormals;
         if(!channels||block.getNumSamples()<=0)return;
-        float peak=0;
-        const float target=(in&&monitor.load())?1.f:0.f;
+        float peak=0,wetPeak=0;
+        const bool listen=in&&monitor.load();
+        if(listen&&!monitoring){
+            proc.engine.discardTails();proc.parallel.discardTails();proc.pedals.discardTails();
+        }
+        monitoring=listen;
+        const float target=listen?1.f:0.f;
         for(int pos=0;pos<frames;){
             int n=jmin(block.getNumSamples(),frames-pos);
             juce::AudioBuffer<float> audio(block.getArrayOfWritePointers(),2,n);
@@ -44,6 +62,15 @@ struct LiveIO final : AudioIODeviceCallback {
             }
             audio.clear(1,0,n);
             proc.processGuitar(audio);
+            // Gate the return as well as the send. Silence pending effects
+            // when Monitor is off, without muting drums, loops or backing.
+            auto* l=audio.getWritePointer(0);
+            auto* r=audio.getWritePointer(1);
+            for(int i=0;i<n;++i){
+                monitorGain+=std::clamp(target-monitorGain,-monitorStep,monitorStep);
+                l[i]*=monitorGain;r[i]*=monitorGain;
+                wetPeak=jmax(wetPeak,std::abs(l[i]),std::abs(r[i]));
+            }
             practice.loop.setBarOffset(proc.drumPlay->get()&&proc.read(power)>.5f?proc.drums.framesToBar(proc.bpm->get()):-1);
             const bool mixed=practice.process(target>0?in+pos:nullptr,
                                               audio.getWritePointer(0),audio.getWritePointer(1),n);
@@ -60,7 +87,7 @@ struct LiveIO final : AudioIODeviceCallback {
             }
             pos+=n;
         }
-        inputPeak.store(peak);
+        meter(inputPeak,peak);meter(guitarPeak,wetPeak);
     }
     void audioDeviceIOCallbackWithContext(const float* const* in,int ni,float* const* out,int no,int n,
                                           const AudioIODeviceCallbackContext&) override {
@@ -290,13 +317,13 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
     TextButton devices{"AUDIO SETTINGS"},monitor{"MONITOR OFF"};
     File file;
     bool opened=false;
-    float level=0;
+    float level=0,guitarLevel=0;
     void changeListenerCallback(ChangeBroadcaster*)override{
         settings.refresh();repaint(0,0,getWidth(),48);
     }
     void timerCallback()override{
         auto* d=manager.getCurrentAudioDevice();
-        const bool available=d&&!d->getActiveInputChannels().isZero();
+        const bool available=d&&!d->getActiveInputChannels().isZero()&&!d->getActiveOutputChannels().isZero();
         monitor.setEnabled(available);
         if(!available)live.monitor=false;
         monitor.setToggleState(live.monitor.load(),dontSendNotification);
@@ -308,6 +335,7 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
         const bool active=live.practice.player.playing||live.practice.loop.mode==practice::Mode::playing;
         practiceButton.setToggleState(tools.isVisible()||active||indicator!="PRACTICE",dontSendNotification);
         level=jmax(.82f*level,live.inputPeak.exchange(0));
+        guitarLevel=jmax(.82f*guitarLevel,live.guitarPeak.exchange(0));
         repaint(0,0,getWidth(),46);
     }
 public:
@@ -360,7 +388,7 @@ public:
             if(state->hasAttribute("midiBindings"))foot.restore(state->getStringAttribute("midiBindings"));
             MemoryBlock data;
             if(data.fromBase64Encoding(state->getStringAttribute("amp")))
-                live.proc.setStateInformation(data.getData(),int(data.getSize()));
+                live.restore(data);
         }
         auto* config=(allowed&&state)?state->getChildByName("DEVICESETUP"):nullptr;
         auto err=openDevices(manager,allowed,config);
@@ -401,14 +429,28 @@ public:
             auto s=manager.getAudioDeviceSetup();
             String in=s.inputDeviceName.isEmpty()?String("No input"):s.inputDeviceName+"   #"+String(1+d->getActiveInputChannels().findNextSetBit(0));
             status=in+String::fromUTF8("   →   ")+s.outputDeviceName+"    /    "+String(int(s.sampleRate))+" Hz    /    "+String(s.bufferSize)+" smp";
+            if(d->getActiveOutputChannels().isZero())status=uiText("No output. Choose speakers in Audio Settings.","Нет выхода. Выбери выход в настройках аудио.");
+            else if(d->getActiveInputChannels().isZero())status=uiText("No guitar input. Open Audio Settings.","Нет гитарного входа. Открой настройки аудио.");
+            else if(!live.monitor&&level>.001f)
+                status=uiText("Input detected. Turn on MONITOR to hear the guitar.","Входной сигнал есть. Включи ВХОД, чтобы услышать гитару.");
+            else if(live.monitor&&live.proc.read(power)>.5f&&!live.proc.enabledBlock(Route::Amplifier))
+                status=uiText("Amp A is bypassed. Enable it in the signal chain.","Усилитель A отключён. Включи его в цепочке.");
         }
         g.setColour(ivory);g.setFont(FontOptions(14));
         g.drawFittedText(status,176,2,getWidth()-548,42,Justification::centredLeft,2,.8f);
-        float db=Decibels::gainToDecibels(level,-54.f);
-        for(int i=0;i<12;i++){
-            g.setColour(db>i*4.5f-54.f?(i>10?Colours::orangered:lava):Colour(0xff463d35));
-            g.fillRoundedRectangle(float(getWidth()-247+7*i),18,5,10,1);
-        }
+        auto meter=[&](String label,float value,int y,Colour colour){
+            const int x=getWidth()-249;
+            g.setColour(ivory);g.setFont(FontOptions(11,Font::bold));
+            g.drawFittedText(label,x,y-4,32,16,Justification::centredLeft,1);
+            const float db=Decibels::gainToDecibels(value,-60.f);
+            for(int i=0;i<10;i++){
+                g.setColour(db>i*6.f-60.f?(i==9?Colours::orangered:colour):Colour(0xff463d35));
+                g.fillRoundedRectangle(float(x+32+6*i),float(y),4,8,1);
+            }
+        };
+        meter(uiText("IN","ВХ"),level,12,lava);
+        const bool off=live.proc.read(power)<.5f;
+        meter(off?uiText("DI","DI"):uiText("GTR","ГИТ"),guitarLevel,27,Colour(0xff91dc9f));
     }
     void practicePreview(){
         // Deterministic generated riff for --screens. No hardware or files.
@@ -527,6 +569,59 @@ static bool checkTakes(){
     folder.deleteFile();
     return ok&&mask==3;
 }
+static bool checkMonitor(){
+    // Exercise the standalone callback with a state saved in bypass. A DAW
+    // must keep bypass, while a standalone restart waits for explicit Monitor.
+    auto io=std::make_unique<LiveIO>();
+    auto& p=io->proc;
+    p.applyPreset(34,false);p.write(power,0,false);
+    MemoryBlock state;p.getStateInformation(state);
+    p.write(power,1,false);p.setStateInformation(state.getData(),int(state.getSize()));
+    if(p.read(power)!=0)return false;
+    io->restore(state);
+    if(io->monitor||p.read(power)!=1||p.getCurrentProgram()!=34)return false;
+    constexpr int n=127;
+    float in[n],l[n],r[n];float* out[]={l,r};
+    for(int rate:{44100,48000,96000}){
+        p.applyPreset(34,false);*p.drumPlay=false;
+        io->start(rate,64);
+        std::fill_n(in,n,.08f);
+        io->render(in,out,2,n);
+        std::fill_n(in,n,0.f);
+        io->render(in,out,2,n);
+        if(io->inputPeak.exchange(0)<.07f||io->guitarPeak.exchange(0)!=0)return false;
+        io->monitor=true;
+        float delta=0;
+        for(int b=0;b<35;b++){
+            for(int i=0;i<n;i++)in[i]=.08f*std::sin((i+b*n)*.09f);
+            io->render(in,out,2,n);
+            for(int i=0;i<n;i++){
+                if(l[i]!=r[i])return false;
+                delta=jmax(delta,std::abs(l[i]-in[i]));
+            }
+        }
+        if(delta<.1f||io->guitarPeak.exchange(0)<.05f)return false;
+        p.applyPreset(2,false); // audible echo and reverb
+        for(int i=0;i<50;i++)io->render(in,out,2,n);
+        io->monitor=false;
+        std::fill_n(in,n,0.f);
+        for(int i=0;i<rate/5/n;i++){
+            io->render(in,out,2,n);
+            if(i>4)for(int j=0;j<n;j++)if(l[j]!=0||r[j]!=0)return false;
+        }
+        io->guitarPeak=0;io->monitor=true;
+        for(int i=0;i<rate/2/n;i++)io->render(in,out,2,n);
+        if(io->guitarPeak.exchange(0)>.0001f)return false;
+        io->monitor=false;*p.drumPlay=true;
+        float kit=0;
+        for(int i=0;i<20;i++){
+            io->render(in,out,2,n);
+            kit=jmax(kit,FloatVectorOperations::findMaximum(l,n));
+        }
+        if(kit<.001f||io->guitarPeak.exchange(0)>.0001f)return false;
+    }
+    return true;
+}
 static bool checkAudio(){
     auto session=std::make_unique<LiveIO>();
     auto& test=*session;
@@ -559,12 +654,13 @@ class Application final : public JUCEApplication {
     std::unique_ptr<MainWindow> window;
 public:
     const String getApplicationName()override{return "RIFT";}
-    const String getApplicationVersion()override{return "0.22.0";}
+    const String getApplicationVersion()override{return "0.22.1";}
     bool moreThanOneInstanceAllowed()override{return false;}
     void initialise(const String& args)override{
         if(args.contains("--self-test")){
             std::puts("Testing device callbacks and session recall");std::fflush(stdout);
             if(!checkAudio())setApplicationReturnValue(2);
+            else if(!checkMonitor()){std::puts("Monitor and bypass checks failed");setApplicationReturnValue(5);}
             else if(!checkTakes()){std::puts("WAV take comparison failed");setApplicationReturnValue(4);}
             else {
                 std::puts("DI and wet WAVs match their sources. Creating desktop editor");std::fflush(stdout);

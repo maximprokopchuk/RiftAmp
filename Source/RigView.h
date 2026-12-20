@@ -26,9 +26,16 @@ class RigView final:public Component {
     std::unique_ptr<ButtonParameterAttachment> tuneLink;
     std::unique_ptr<FileChooser> browser;
     CabButton tabs[3],heads[headCount];
+    CabButton razorLead{"Razor Lead + Strike"};
+    bool strikeSelected() const {
+        return !nam&&proc.ampModel->getIndex()==int(Head::Razor)&&
+               proc.read(channel)==2&&proc.razorStrike->get();
+    }
     int selected=-1;
     void refreshHead(){
         selected=proc.ampModel->getIndex();
+        razorLead.setEnabled(!nam);
+        razorLead.setToggleState(strikeSelected(),dontSendNotification);
         for(int i=0;i<headCount;++i){
             heads[i].setEnabled(!nam);
             heads[i].setToggleState(!nam&&i==selected,dontSendNotification);
@@ -171,6 +178,26 @@ public:
             };
             addAndMakeVisible(button);
         }
+        // A shortcut to the existing host parameters. No new head index
+        // and no preset load that might overwrite the player's other edits.
+        addAndMakeVisible(razorLead);
+        razorLead.setComponentID("Razor Lead + Strike");
+        razorLead.onClick=[this]{
+            if(nam)return;
+            SwitchFade::Edit edit(proc.transitions);
+            auto set=[](RangedAudioParameter& par,float value){
+                const float norm=par.convertTo0to1(value);
+                if(par.getValue()==norm)return;
+                par.beginChangeGesture();par.setValueNotifyingHost(norm);par.endChangeGesture();
+            };
+            const bool wasOn=strikeSelected();
+            if(!wasOn){
+                set(*proc.ampModel,float(Head::Razor));
+                set(*proc.pars[channel],2.f);
+            }
+            set(*proc.razorStrike,wasOn?0.f:1.f);
+            refreshHead();
+        };
         addAndMakeVisible(browse);browse.setComponentID("browseTones");
         browse.onClick=[this]{catalog.open(accent);};
         addAndMakeVisible(libraryButton);addChildComponent(shelf);
@@ -261,7 +288,7 @@ public:
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
     }
     void refresh(){
-        if(isVisible()&&selected!=proc.ampModel->getIndex())refreshHead();
+        if(isVisible()&&(selected!=proc.ampModel->getIndex()||razorLead.getToggleState()!=strikeSelected()))refreshHead();
         if(isVisible()&&(globalOff!=(proc.read(rift::power)<.5f)||russian!=uiRussian())){labels();repaint();}
         if(isVisible()&&(stamp!=proc.rig.revision.load()||bookmark!=proc.toneBookmark.load()||switchCab.getToggleState()!=proc.enabledBlock(Route::Cabinet)))sync();
     }
@@ -285,6 +312,7 @@ public:
         shelf.setBounds(getLocalBounds());put(libraryButton,0,390,364,158,39);
         catalog.setBounds(getLocalBounds());put(browse,0,229,364,151,39);
         for(int i=0;i<headCount;++i)put(heads[i],0,29+i*106,109,101,40);
+        put(razorLead,0,454,65,206,35);
         put(loadModel,0,29,248,190,39);put(enableModel,0,230,248,153,39);put(clearModel,0,394,248,130,39);
         if(page==0)put(switchCab,0,29,306,137,36);
         else cab(switchCab,673,28,129,46);
@@ -360,7 +388,7 @@ public:
                 "Deep lows, scooped mids and a slower recovery. Try a boost for tighter riffs.",
                 "Focused lows and forward mids. Try Lead for fast palm mutes.",
                 "Bass, Mid and Treble feed the gain stages. Start with Bass at 3 for clarity.",
-                "Fast pick attack and short low end. Try Lead and raise Tight for dry stops."
+                "Use Strike on Razor Lead for a harder attack and shorter low end."
             };
             static constexpr const char* ruHints[]={
                 "Усилитель RIFT. Выбери Clean, Crunch или Lead на панели усилителя.",
@@ -368,11 +396,11 @@ public:
                 "Глубокий низ, мягкая середина. Добавь буст для собранных риффов.",
                 "Упругий низ и выразительная середина. Попробуй Lead для быстрых риффов.",
                 "Эквалайзер стоит перед перегрузом. Начни с Bass на 3 для ясности.",
-                "Резкая атака и короткий бас. Для сухого ритма включи Lead и прибавь Tight."
+                "Для сухой атаки и короткого баса включи Razor Lead + Strike."
             };
             static_assert(std::size(hints)==headCount&&std::size(ruHints)==headCount);
             title(uiText("AMP / NAM","УСИЛИТЕЛЬ / NAM"),29,24,515,23,true);
-            title(uiText("AMP MODEL","МОДЕЛЬ УСИЛИТЕЛЯ"),29,73,490,19,true);
+            title(uiText("AMP MODEL","МОДЕЛЬ УСИЛИТЕЛЯ"),29,73,415,19,true);
             title(nam?uiText("Turn NAM off below to select a built-in amp.","Отключи NAM, чтобы выбрать встроенный усилитель."):
                 uiText(hints[proc.ampModel->getIndex()],ruHints[proc.ampModel->getIndex()]),29,153,632,16);
             title(tone.pack?"TONE3000    /    A"+String(tone.architecture)+(nam?"    /    ON":"    /    OFF"):String("NEURAL AMP MODELER"),29,204,238,17,true);
