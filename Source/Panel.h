@@ -38,7 +38,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     NavKey compareButton{"A / B"},stageButton{"Stage"},language{"Language",NavKey::Link};
     NavKey skinButton{"theme",NavKey::Gear},bypass{"Power",NavKey::Power},calibrate{"cal"},tunerButton{"tune"};
     NavKey model{"Amp / NAM",NavKey::Link},responseButton{"Response"},powerButton{"Power amp"},iron{"Iron"};
-    NavKey voice{"Modern Lead",NavKey::Switch};
+    NavKey voice{"Modern Lead",NavKey::Switch},strike{"Strike",NavKey::Mode};
     NavKey tones{"TONE3000",NavKey::Link},nam{"NAM library"},ampSwitch{"Amp bypass",NavKey::Switch};
     NavKey masterButton{"Open master EQ",NavKey::Link},catalog{"Catalog",NavKey::Link},board{"Board",NavKey::Link};
     NavKey drums{"Drums",NavKey::Link},scenes{"Scenes",NavKey::Link};
@@ -82,6 +82,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
         bypass.setTitle(uiText("Plug-in power","Включить обработку"));
         voice.setTooltip(uiText("Native Lead channels. Modern adds weight to the attack and shortens low string resonance. Classic restores the 0.18 sound.",
                                "Канал Lead встроенных усилителей. Modern подчёркивает атаку и укорачивает гул струн. Classic возвращает звук 0.18."));
+        strike.setTooltip(uiText("Razor Lead on the main path. Keep more body after the pick. Switch off to return to Modern or Classic.",
+                                 "Канал Lead усилителя Razor в основной ветке. Более плотный звук после удара. Выключи Strike для возврата к Modern или Classic."));
         responseButton.setButtonText(uiText("Response","Отклик"));
         powerButton.setButtonText(uiText("Power amp","Оконечник"));
         nam.setButtonText(uiText("NAM library","Мои NAM"));
@@ -104,7 +106,6 @@ class Panel final: public AudioProcessorEditor,private Timer {
         toneDeck.refresh();
         bypass.setToggleState(on(power),dontSendNotification);
         const bool modern=proc.modernLead->get();
-        voice.setToggleState(modern,dontSendNotification);
         voice.setButtonText(modern?"Modern":"Classic");
         int mask=0;
         for(int i=0;i<12;i++)if(proc.enabledBlock(i))mask|=1<<i;
@@ -134,7 +135,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
             for(int i=0;i<7;i++)pedal[i].setToggleState(proc.enabledBlock(effectIds[i]),dontSendNotification);
             arrangeNavigation();repaint();
         }
-        voice.setEnabled((lead&&!modelIsNam&&proc.enabledBlock(Route::Amplifier))||
+        const bool nativeLead=lead&&!modelIsNam&&proc.enabledBlock(Route::Amplifier);
+        const bool inStrike=nativeLead&&shownHead==int(Head::Razor)&&proc.razorStrike->get();
+        strike.setEnabled(nativeLead);
+        strike.setToggleState(inStrike,dontSendNotification);
+        voice.setToggleState(modern&&!inStrike,dontSendNotification);
+        voice.setEnabled((nativeLead&&!inStrike)||
                          (side.on&&side.values[channel]==2&&side.active(Route::Amplifier)));
         auto sideB=proc.library.sideB;
         if(compareButton.getToggleState()!=sideB||compareButton.getButtonText()=="A / B"){
@@ -146,7 +152,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void installRig(){
         auto add=[this](NavKey& b){keys.push_back(&b);addAndMakeVisible(b);};
         for(auto* b:{&simple,&advanced,&routing,&compareButton,&stageButton,&language,&skinButton,&bypass,&calibrate,&tunerButton,
-                     &model,&voice,&responseButton,&powerButton,&iron,&tones,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
+                     &model,&voice,&strike,&responseButton,&powerButton,&iron,&tones,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
         for(int i=0;i<5;i++){
             auto& key=section[i];key.face=NavKey::Section;key.index=sectionIds[i];key.lane=&strip;
             key.setComponentID("section"+String(i));key.onClick=[this,i]{selectSection(i);};add(key);
@@ -197,6 +203,11 @@ class Panel final: public AudioProcessorEditor,private Timer {
         advanced.onClick=[this]{auto r=proc.route();r.advanced=true;proc.changeRoute(r);updateRigBar();graph.open();};
         routing.onClick=[this]{if(proc.route().advanced)graph.open();};
         model.onClick=[this]{settings.open(0);};
+        strike.onClick=[this]{
+            auto& param=*proc.razorStrike;
+            param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
+            updateRigBar();
+        };
         voice.onClick=[this]{
             auto& param=*proc.modernLead;
             param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
@@ -565,10 +576,19 @@ public:
             const int bottom=style==1?914:style==2?939:982;
             toneDeck.setBounds((Rect(0,244,1536,float(bottom-244))*scale()).toNearestInt());
         }
-        place(voice,278,183,155,48,amp&&!online);
-        place(responseButton,444,182,183,51,amp&&!online);
-        place(powerButton,637,182,178,51,amp&&!online);
-        place(iron,825,182,100,51,amp&&!online);
+        const bool razor=amp&&!modelIsNam&&shownHead==int(Head::Razor);
+        place(strike,278,183,full?122:142,48,razor&&!online);
+        if(razor){
+            place(voice,full?408:430,183,full?127:140,48,!online);
+            place(responseButton,full?542:578,182,full?141:155,51,!online);
+            place(powerButton,full?690:742,182,full?144:170,51,!online);
+            place(iron,full?841:920,182,full?84:110,51,!online);
+        }else{
+            place(voice,278,183,155,48,amp&&!online);
+            place(responseButton,444,182,183,51,amp&&!online);
+            place(powerButton,637,182,178,51,amp&&!online);
+            place(iron,825,182,100,51,amp&&!online);
+        }
         place(tones,full?936:1062,183,full?162:196,48,amp);
         place(nam,full?1105:1268,182,full?178:231,51,amp);
         place(ampSwitch,1297,183,214,48,amp&&full);

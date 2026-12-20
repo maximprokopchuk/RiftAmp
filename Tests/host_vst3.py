@@ -109,3 +109,21 @@ assert y.power_tube=='KT88' and y.cabinet_voice=='Aurora 2x12'
 np.testing.assert_allclose([y.sag,y.dynamic_distance_cm,y.pedal_expression],[6.7,15.3,29.8],atol=.06)
 np.testing.assert_allclose(x(inputs,48000,buffer_size=64),y(inputs,48000,buffer_size=64),atol=2.e-6)
 print('Power stage, virtual mics and pedal expression restored')
+
+# Strike is opt-in. The amp selector and program numbering have not changed.
+assert not x.razor_strike
+x.program='Dead Stop'
+# The host caches controller fields. Read the processor's saved values.
+x.raw_state=x.raw_state
+assert x.amp_model=='Razor' and not x.razor_strike
+regular=x(inputs,48000,buffer_size=64)
+x.razor_strike=True
+changed=x(inputs,48000,buffer_size=64)
+assert np.isfinite(changed).all() and np.max(np.abs(changed-regular))>.01
+y.raw_state=x.raw_state
+assert y.razor_strike and y.amp_model=='Razor'
+np.testing.assert_allclose(changed,y(inputs,48000,buffer_size=64),atol=2.e-6)
+x.program='Recoil'
+y.raw_state=x.raw_state
+assert not y.razor_strike and y.program=='Recoil' and y.amp_model=='Razor'
+print('Strike opt-in, audio and project recall passed')

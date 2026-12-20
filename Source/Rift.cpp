@@ -97,6 +97,7 @@ public:
         auto* values=data["values"].getDynamicObject();
         // Old portable patches, including scenes, reproduce the pre-0.19 voice.
         if(!values->hasProperty("modernLead"))*modernLead=false;
+        if(!values->hasProperty("razorStrike"))*razorStrike=false;
         if(!values->hasProperty("micTypeA"))powerStage.studio.reset(true);
         program=int(data["program"]);
         for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p)){
@@ -128,7 +129,8 @@ public:
     AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
     AudioParameterBool* lowTune=nullptr;
     AudioParameterChoice* ampModel=nullptr;
-    AudioParameterBool* modernLead=nullptr;
+    AudioParameterBool *modernLead=nullptr,*razorStrike=nullptr;
+    static constexpr int strikeTag=0x53545231; // STR1, optional after MOD1
     static constexpr int modernTag=0x4d4f4431; // MOD1, appended after 0.18 scenes
     std::atomic<std::uint64_t> flow{Route{}.pack()};
     Route route()const noexcept{return Route::unpack(flow.load());}
@@ -198,7 +200,7 @@ private:
         PowerSettings power;
         unsigned epoch=0;
         int head=0,quality=2;
-        bool low=false,offline=false,modern=false;
+        bool low=false,offline=false,modern=false,strike=false;
         float expression=1,blend=0;
         std::uint64_t routing=0;
     } playing;
@@ -220,7 +222,7 @@ private:
             }else next.values[i]=read(i);
         }
         next.epoch=epoch;next.head=ampModel->getIndex();
-        next.modern=modernLead->get();
+        next.modern=modernLead->get();next.strike=razorStrike->get();
         next.offline=isNonRealtime();
         next.quality=1<<(next.offline?bounceQuality:liveQuality)->getIndex();
         next.low=lowTune->get();next.power=powerStage.snapshot();
@@ -271,6 +273,7 @@ public:
             NormalisableRange<float>(0,100,.1f),100.f));
         powerStage.studio.attach(*this);
         addParameter(modernLead=new AudioParameterBool(ParameterID("modernLead",10),"Modern Lead",true));
+        addParameter(razorStrike=new AudioParameterBool(ParameterID("razorStrike",11),"Razor Strike",false));
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
@@ -295,6 +298,9 @@ public:
         if(send){
             modernLead->beginChangeGesture();modernLead->setValueNotifyingHost(1.f);modernLead->endChangeGesture();
         }else static_cast<RangedAudioParameter*>(modernLead)->setValue(1.f);
+        if(send){
+            razorStrike->beginChangeGesture();razorStrike->setValueNotifyingHost(0.f);razorStrike->endChangeGesture();
+        }else static_cast<RangedAudioParameter*>(razorStrike)->setValue(0.f);
         auto settings=preset(p);
         const float modelIndex=ampModel->convertTo0to1(float(presetHead(p)));
         if(send){
@@ -335,6 +341,7 @@ public:
         readControls();
         const auto& v=playing.values;
         engine.setModern(playing.modern);
+        engine.setStrike(playing.strike);
         engine.setHead(playing.head);
         const int quality=playing.quality;
         const bool low=playing.low;
@@ -395,6 +402,7 @@ public:
         powerStage.write(stream);pedals.write(stream);parallel.write(stream);drums.write(stream);
         drums.writeSong(stream);powerStage.studio.write(stream);masterEq.write(stream);scenes.write(stream);
         stream.writeInt(modernTag);stream.writeBool(modernLead->get());
+        if(razorStrike->get())stream.writeInt(strikeTag);
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
@@ -452,7 +460,9 @@ public:
         *pedalExpression=expression>=0.f&&expression<=100.f?expression:100.f;
         powerStage.restore(ext);pedals.restore(ext);parallel.restore(ext);drums.restore(ext);
         drums.restoreSong(ext);powerStage.studio.restore(ext);masterEq.restore(ext);scenes.restore(ext);
-        *modernLead=ext&&stream.getNumBytesRemaining()>=5&&stream.readInt()==modernTag&&stream.readByte()==1;
+        const bool voice=ext&&stream.getNumBytesRemaining()>=5&&stream.readInt()==modernTag;
+        *modernLead=voice&&stream.readByte()==1;
+        *razorStrike=voice&&stream.getNumBytesRemaining()>=4&&stream.readInt()==strikeTag;
         compareLevels.arm(false);
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

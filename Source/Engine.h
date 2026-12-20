@@ -1,6 +1,7 @@
 #pragma once
 #include "AmpHeads.h"
 #include "Razor.h"
+#include "Strike.h"
 #include "ModernLead.h"
 #include "Route.h"
 #include "CabinetData.h"
@@ -250,6 +251,7 @@ struct ValveState {
 struct ValvePath {
     LeadInput lead;
     ModernLead modern;
+    StrikeResponse strike;
     Filter stack[5];
     OutputVoice outputVoice;
     ValveState valves;
@@ -273,11 +275,16 @@ class Engine {
     float kDC=0,kHP=0,kLP=0;
     ModernLead emptyModern;
     RazorTiming razorTiming;
+    StrikeTiming strikeTiming;
+    StrikeResponse emptyStrike;
+    LeadInput emptyLead;
+    bool strikeEnabled=false;
     bool modernEnabled=false,modernWasActive=false;
     float modernMix=0,modernStep=0;
     Head requestedHead=Head::Rift;
     struct ValveRate {
         HeadSettings head;
+        bool strike=false;
         int multiplier=2;
         float dc=0,bite=0,roll=0,bright=0,sag=0,pre=0,trim=0,fuzz=0;
     } rateNow,rateBefore;
@@ -298,10 +305,11 @@ class Engine {
     int length=0;
     float calibrated=0,ratio=1,preGain=0,outputGain=0,sens=0,stage=0,volume=0;
     float coeff(float hz){return 1-std::exp(-2*pi*hz/sr);}
-    void configureRate(int multiplier){
+    void configureRate(int multiplier,bool strike=false){
         // Original voicing assumes two valve ticks per host sample.
         const float scale=2.f/multiplier;
         rateNow.multiplier=multiplier;
+        rateNow.strike=strike;
         rateNow.head.prepare(requestedHead,sr*multiplier);
         rateNow.dc=coeff(13*scale);rateNow.bite=coeff(4100*scale);
         rateNow.roll=coeff(5800*scale);rateNow.bright=coeff(315*scale);
@@ -320,7 +328,9 @@ class Engine {
     void update(const Values& p,int n,float trimDb){
         // A fresh bounce starts at the selected rate. Coalesce later requests
         // during a transition so neither audible lane is reset mid-fade.
-        const bool switchingHead=requestedHead!=rateNow.head.id;
+        const bool useStrike=strikeEnabled&&requestedHead==Head::Razor&&p[channel]==2.f
+            && !(external&&external->hasModel) && !(route.skipped&(1<<Route::Amplifier));
+        const bool switchingHead=requestedHead!=rateNow.head.id||useStrike!=rateNow.strike;
         if((requestedRate!=rateNow.multiplier || switchingHead) && !fadeLeft){
             if(!cold){
                 rateBefore=rateNow;
@@ -329,6 +339,13 @@ class Engine {
                     // A quality change keeps the operating point. A head
                     // change keeps only the common input and pedal histories.
                     if(switchingHead){
+                        // An inactive voice must never play a suspended note
+                        // or envelope when the player switches back to it.
+                        if(rateNow.strike||useStrike){
+                            a.active.strike=emptyStrike;
+                            a.active.lead=emptyLead;
+                            a.active.modern=emptyModern;
+                        }
                         auto& state=a.active.valves;
                         const auto fuzz=state.fuzzLP,bright=state.bright,trim=state.trim;
                         state={};state.fuzzLP=fuzz;state.bright=bright;state.trim=trim;
@@ -338,7 +355,7 @@ class Engine {
                 }
                 fadeLeft=fadeLength;
             }
-            configureRate(requestedRate);
+            configureRate(requestedRate,useStrike);
         }
         const float k=cold?1:1-std::exp(-float(n)/(.009f*sr));
         for(int i=0;i<count;i++){
@@ -417,6 +434,12 @@ class Engine {
     }
     float amplify(ValvePath& path,float x,const ValveRate& k){
         const bool lead=int(v[channel])==2;
+        if(lead&&k.strike){
+            x=path.strike.shape(x,strikeTiming,v);
+            x=path.strike.recover(runValves(path,x,k),v);
+            for(auto& b:path.stack)x=b.tick(x);
+            return path.outputVoice.tick(x);
+        }
         const float transient=lead&&k.head.id==Head::Razor?
             path.valves.razor.gainFor(x,razorTiming,v):1.f;
         if(lead){
@@ -546,9 +569,11 @@ public:
         }
         emptyModern.prepare(sr);
         razorTiming.prepare(sr);
+        strikeTiming.prepare(sr);emptyStrike.prepare(sr);emptyLead.prepare(sr);
         for(auto& a:amp){
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
-            a.active.modern=emptyModern;a.active.lead.prepare(sr);a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
+            a.active.strike=emptyStrike;
+            a.active.modern=emptyModern;a.active.lead=emptyLead;a.history.assign(length*2,0);a.inputBlock.design(sr,28,.707f,0,-1);
         }
         for(int c=0;c<2;++c)amp[c].studio.prepare(sr,c);
         hall.prepare(sr);
@@ -564,6 +589,7 @@ public:
     }
     void setModern(bool enabled) noexcept{modernEnabled=enabled;}
     bool modern()const noexcept{return modernEnabled;}
+    void setStrike(bool enabled) noexcept{strikeEnabled=enabled;}
     void setHead(int index) noexcept {
         requestedHead=index>=0&&index<headCount?Head(index):Head::Rift;
     }

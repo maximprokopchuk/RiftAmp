@@ -6,6 +6,18 @@
 
 **[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.21.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
+## Branch experiment · Razor Strike
+
+The 0.21 installers above predate this feature. For a Mac trial, run the app from this branch’s **macOS-bundles** archive. The PKG replaces the installed version.
+
+1. Choose **35 Dead Stop**, bypass any active NAM or TONE3000 capture and open **Amp**.
+2. Press **Strike** beside Razor. Match the volume by ear on the same loop. Listen for body after the pick and separation between successive muted notes.
+3. Switch Strike off to return to Modern or Classic. Factory preset changes turn Strike off. User presets, scenes and project state recall the switch.
+
+Strike has its own attack and decay response. It applies only to Razor Lead on the main path, lane A. No NAM file is needed to play.
+
+![Strike next to the Razor selector](docs/screens/rig/strike.png)
+
 ## RIFT 0.21.0 Beta 1
 
 ### Razor amp

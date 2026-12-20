@@ -61,6 +61,34 @@ int main(){
     CHECK(click("section1")&&p.modernLead->get());
     CHECK(click("Modern Lead")&&!p.modernLead->get());
     CHECK(click("Modern Lead")&&p.modernLead->get());
+    auto* strike=view.findChildWithID("Strike");
+    CHECK(strike&&!strike->isVisible()&&!p.razorStrike->get());
+    p.setCurrentProgram(34);
+    CHECK(click("section1")&&click("Strike")&&p.razorStrike->get());
+    CHECK(shot("strike"));
+    auto lab=p.patch("Razor test");
+    CHECK(q.recall(lab)&&q.razorStrike->get());
+    CHECK(q.recall(old)&&!q.razorStrike->get());
+    CHECK(p.saveScene(0,"Strike"));
+    MemoryBlock saved;p.getStateInformation(saved);
+    q.setStateInformation(saved.getData(),int(saved.getSize()));
+    CHECK(q.razorStrike->get()&&q.modernLead->get());
+    q.setStateInformation(saved.getData(),int(saved.getSize())-1);
+    CHECK(!q.razorStrike->get()&&q.modernLead->get());
+    CHECK(q.recallScene(0)&&q.razorStrike->get());
+    view.setSize(720,559);
+    CHECK(click("Advanced"));
+    graph->setVisible(false);
+    CHECK(click("block6")&&strike->isVisible());
+    for(auto name:{"Amp / NAM","Modern Lead","Response","Power amp","Iron","TONE3000","NAM library"}){
+        auto* other=view.findChildWithID(name);
+        CHECK(other&&!strike->getBounds().intersects(other->getBounds()));
+    }
+    CHECK(shot("strike-advanced"));
+    CHECK(click("Strike")&&!p.razorStrike->get());
+    CHECK(click("Strike")&&click("Simple"));
+    p.setCurrentProgram(0);
+    CHECK(click("section1")&&!strike->isVisible()&&!p.razorStrike->get());
     for(int width:{720,990,1536}){
         view.setSize(width,roundToInt(width*1192./1536.));
         for(int style=0;style<3;++style){
