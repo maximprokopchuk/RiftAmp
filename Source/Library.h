@@ -3,8 +3,15 @@ namespace rift {
 // A portable patch contains only bounded, normalised sound parameters.
 // Hardware, calibration, transport and third-party audio stay with the session.
 struct Library {
-    juce::var other;
-    bool sideB=false;
+    // Program changes can come from the host. Only the editor accesses file
+    // names and undo records, and discards them when this generation changes.
+    std::atomic<unsigned> generation{0};
+    struct SourceFile {
+        juce::File file;
+        juce::String original;
+        unsigned generation=0;
+    };
+    SourceFile source; // Local editor state only. Never accept a destination from a patch.
     juce::String userName;
     std::atomic<bool> custom{false};
     static juce::File directory(){
@@ -39,14 +46,18 @@ struct Library {
         for(const auto& item:spec)if(sound(item.key)&&!values->hasProperty(item.key))return false;
         return values->hasProperty("ampModel");
     }
-    static juce::var parse(const juce::File& file){
+    static juce::String readText(const juce::File& file){
         if(!file.existsAsFile()||file.getSize()<=0||file.getSize()>65536)return {};
-        auto v=juce::JSON::parse(file.loadFileAsString());
+        return file.loadFileAsString();
+    }
+    static juce::var parse(const juce::File& file){
+        auto v=juce::JSON::parse(readText(file));
         return valid(v)?v:juce::var{};
     }
     static bool save(const juce::File& file,const juce::var& data){
         if(!valid(data)||file.getParentDirectory().createDirectory().failed())return false;
-        return file.replaceWithText(juce::JSON::toString(data));
+        const auto text=juce::JSON::toString(data);
+        return text.getNumBytesAsUTF8()<=65536&&file.replaceWithText(text);
     }
 };
 }

@@ -23,7 +23,7 @@ In [Master EQ](MASTER_EQ.md), set the range of a dynamic band below zero. Lower 
 ![Dynamic EQ and spectrum](screens/master-eq.png)
 ![Three-band compression](screens/master-multiband.png)
 
-In [Iron](POWER.md#iron), compare each circuit control at zero and at a moderate level. For a narrow comparison, keep the same microphones and room. Adjust monitor level manually or use Match with the main A/B.
+In [Iron](POWER.md#iron), compare each circuit control at zero and at a moderate level. For a narrow comparison, keep the same microphones and room. Match the levels by ear with Output.
 
 ![Output drive, supply and transformer](screens/live/iron.png)
 
@@ -40,7 +40,7 @@ A [NAM library](NAM-LIBRARY.md) comparison leaves the rest of the rig in place. 
 
 Save four [scenes](SCENES.md), store the bank as a tone, then open [Stage](STAGE.md). Use **Edit set → Use current** to capture the tone and the bank together. A set is shared on this computer. Keep a backup of exported tones before editing the set.
 
-![Scene storage and A/B meters](screens/live/scenes.png)
+![Four scene slots](screens/live/scenes.png)
 ![Set list editor](screens/live/setlist.png)
 ![Performance mode](screens/live/stage.png)
 
@@ -62,7 +62,7 @@ The [diagnostics](DIAGNOSTICS.md) screenshot uses a synthetic test signal. Measu
 ## Проверка в Logic
 
 1. Скачай [Pulse](examples/Pulse.rift) и [Pulse Room](examples/Pulse%20Room.rift). В RIFT 0.18 открой **Preset name → Import** и выбери файл. В **My tones** нажми на импортированный пресет. Для сравнения выключи NAM, второй кабинет и внешние IR.
-2. Зацикли рифф с приглушёнными нотами. Сравни Ironclad и Pulse. В **Master EQ** посмотри, как реагирует полоса на 155 Гц. Pulse Room добавит реакцию выходного каскада и короткие отражения комнаты. Сравни тихие и сильные удары. Для выравнивания уровней в A/B включи **Scenes → Match** и проиграй один и тот же фрагмент с обеих сторон.
+2. Зацикли рифф с приглушёнными нотами. Сравни Ironclad и Pulse. В **Master EQ** посмотри, как реагирует полоса на 155 Гц. Pulse Room добавит реакцию выходного каскада и короткие отражения комнаты. Сравни тихие и сильные удары. Выровняй громкость на слух ручкой Output.
 3. Открой [схему сигнала](GRAPH.ru.md). В Advanced перетащи блоки и подключи ветку B. Обе ветки получают общий вход и сходятся в микшере. Сохрани несколько вариантов в **Scenes**. Через **Stage → Edit set → Use current** перенеси их в [сет-лист](STAGE.md#концертный-режим).
 4. Поставь 168 BPM и размер 4/4. Перетащи [DrumSong.mid](examples/DrumSong.mid) на дорожку программного инструмента с барабанами General MIDI. Чтобы сравнить со встроенной драм-машиной, заглуши дорожку с MIDI. В RIFT выбери **Drum song → Song → Follow DAW → Arm DAW**. Включи транспорт Logic и проверь сбивки при перемотке. Экспорт сохраняет текущий темп без карты его изменений.
 5. Если на одном фрагменте пропадает синхронность, открой [Diagnostics](DIAGNOSTICS.ru.md), нажми **Reset stats** и проиграй участок. Запиши размер блока, Reported latency и Over budget. Эти данные помогут отличить перегрузку от постоянной задержки. Для измерения полного пути от входа до выхода нужна отдельная проверка с интерфейсом.

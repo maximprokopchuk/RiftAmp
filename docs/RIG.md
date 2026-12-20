@@ -8,7 +8,7 @@ In **Simple** the signal follows the factory order. **Advanced** activates the s
 
 ## Build a chain
 
-Follow **IN** on the left to **OUT** on the right. Drop a block between its neighbours, or return it to the bank beneath the cable to bypass it. Click an active block in A to open its editor. Choose **Connect B** to add a parallel path and **Mixer** to adjust the balance. [Editing and shortcuts](GRAPH.md).
+Follow **IN** on the left to **OUT** on the right. Drop a block between its neighbours, or return it to the bank beneath the cable to bypass it. Click an active block on the main path to open its editor. Choose **+ Add path** to add a parallel path and **Mixer** to adjust the balance. [Editing and shortcuts](GRAPH.md).
 
 Each path has one Gate, Transpose, Octave, Phaser, Fuzz, Drive, Amp, Cab, EQ, Chorus, Delay and Reverb. **Reset order** restores the sequence. Use the [pedalboard](PEDALS.md) before and after the paths for additional instances. Host third-party effects in your DAW.
 

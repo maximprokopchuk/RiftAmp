@@ -35,8 +35,8 @@ int main(){
     CHECK(sound()&&q.toneBookmark.load()==p.toneBookmark.load()&&q.getCurrentProgram()==23);
     CHECK(!q.drumPlay->get()&&q.drums.phrase(0)==phrase&&q.drums.mixer().pack()==DrumMix::live().pack());
     MemoryBlock out;q.getStateInformation(out);CHECK(out==state);
-    q.compare();q.pedals.set({});q.parallel.configure({});q.setCurrentProgram(3);
-    q.compare();CHECK(sound());q.compare();CHECK(!q.parallel.enabled()&&q.pedals.board().count==0);
+    q.pedals.set({});q.parallel.configure({});q.setCurrentProgram(3);
+    CHECK(!q.parallel.enabled()&&q.pedals.board().count==0);
     auto patch=JSON::parse(JSON::toString(p.patch("Tight stereo")));
     q.toneBookmark=0;q.drums.change(0,Drums::factory(0));
     CHECK(q.recall(patch)&&sound()&&q.toneBookmark==0&&!q.drums.edited(0));
@@ -61,5 +61,5 @@ int main(){
             for(int ch=0;ch<2;++ch)for(int j=0;j<128;++j)CHECK(a.getSample(ch,j)==b.getSample(ch,j));
         }
     }
-    std::cout<<"Extended project, portable patches, A/B, legacy defaults and three-rate audio recall passed\n";
+    std::cout<<"Extended project, portable patches, parallel recall, legacy defaults and three-rate audio recall passed\n";
 }

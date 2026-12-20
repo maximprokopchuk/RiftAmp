@@ -35,7 +35,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     ToneDeck toneDeck{proc};
     ParallelState strip;
     NavKey simple{"Simple",NavKey::Mode},advanced{"Advanced",NavKey::Mode},routing{"Full chain",NavKey::Link};
-    NavKey compareButton{"A / B"},stageButton{"Stage"},language{"Language",NavKey::Link};
+    NavKey undoTone{"Undo",NavKey::History},redoTone{"Redo",NavKey::History},stageButton{"Stage"},language{"Language",NavKey::Link};
     NavKey skinButton{"theme",NavKey::Gear},bypass{"Power",NavKey::Power},calibrate{"cal"},tunerButton{"tune"};
     NavKey model{"Amp / NAM",NavKey::Link},responseButton{"Response"},powerButton{"Power amp"},iron{"Iron"};
     NavKey voice{"Modern Lead",NavKey::Switch},strike{"Strike",NavKey::Mode};
@@ -64,17 +64,57 @@ class Panel final: public AudioProcessorEditor,private Timer {
         if(id==Route::Amplifier){if(proc.rig.setup().nam&&!toneDeck.hasTone())settings.open(0);}
         else pedalView.openEffect(id);
     }
-    void compareTone(){
-        proc.compare();
+    // Keep an edit per gesture, scoped to this editor and the current tone.
+    // Replaying a whole patch here would overwrite unrelated DAW automation.
+    struct Edit { RangedAudioParameter* parameter;float before,after; };
+    std::vector<Edit> past,future;
+    unsigned historyGeneration=0,dragGeneration=0;
+    float beforeDrag=0;
+    void refreshHistory(){
+        const auto generation=proc.library.generation.load();
+        if(generation!=historyGeneration){
+            past.clear();future.clear();historyGeneration=generation;
+        }
+        auto valid=[](const std::vector<Edit>& stack,bool redo){
+            if(stack.empty())return false;
+            const auto& edit=stack.back();
+            return edit.parameter->getValue()==(redo?edit.before:edit.after);
+        };
+        undoTone.setEnabled(drag<0&&valid(past,false));
+        redoTone.setEnabled(drag<0&&valid(future,true));
+    }
+    void remember(RangedAudioParameter& parameter,float before){
+        const auto after=parameter.getValue();
+        if(before==after)return;
+        refreshHistory();
+        if(past.size()>=48)past.erase(past.begin());
+        past.push_back({&parameter,before,after});future.clear();
+        refreshHistory();
+    }
+    void stepHistory(bool redo){
+        refreshHistory();
+        if(!(redo?redoTone:undoTone).isEnabled())return;
+        auto& from=redo?future:past;
+        auto edit=from.back();from.pop_back();
+        (redo?past:future).push_back(edit);
+        edit.parameter->beginChangeGesture();
+        edit.parameter->setValueNotifyingHost(redo?edit.after:edit.before);
+        edit.parameter->endChangeGesture();
         updateRigBar();repaint();
     }
+    void toggleVoice(AudioParameterBool& param){
+        const float before=param.get()?1.f:0.f;
+        param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
+        remember(param,before);updateRigBar();
+    }
     void translate(){
-        russian=uiRussian();compareButton.setButtonText("A / B");
+        russian=uiRussian();
         simple.setButtonText(uiText("Simple","Простой"));
         advanced.setButtonText(uiText("Advanced","Расширенный"));
         stageButton.setButtonText(uiText("Stage","Концерт"));
-        compareButton.setTooltip(uiText("Compare tones. First press copies A to B. Edit B, then switch back.",
-                                       "При первом нажатии A копируется в B. Измените B и сравните с A."));
+        undoTone.setTitle(uiText("Undo tone edit","Отменить правку звука"));
+        redoTone.setTitle(uiText("Redo tone edit","Повторить правку звука"));
+        undoTone.setTooltip(undoTone.getTitle());redoTone.setTooltip(redoTone.getTitle());
         language.setButtonText(russian?"RU / EN":"EN / RU");
         language.setTooltip(uiText("Switch to Russian","Переключить на английский"));
         skinButton.setTitle(uiText("Settings and appearance","Настройки и оформление")+"  /  "+proc.palette().name);
@@ -142,16 +182,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
         voice.setToggleState(modern&&!inStrike,dontSendNotification);
         voice.setEnabled((nativeLead&&!inStrike)||
                          (side.on&&side.values[channel]==2&&side.active(Route::Amplifier)));
-        auto sideB=proc.library.sideB;
-        if(compareButton.getToggleState()!=sideB||compareButton.getButtonText()=="A / B"){
-            compareButton.setToggleState(sideB,dontSendNotification);
-            compareButton.setButtonText(String(sideB?"B  ":"A  ")+uiText("Compare","Сравнить"));
-        }
+        refreshHistory();
         settings.refresh();
     }
     void installRig(){
         auto add=[this](NavKey& b){keys.push_back(&b);addAndMakeVisible(b);};
-        for(auto* b:{&simple,&advanced,&routing,&compareButton,&stageButton,&language,&skinButton,&bypass,&calibrate,&tunerButton,
+        for(auto* b:{&simple,&advanced,&routing,&undoTone,&redoTone,&stageButton,&language,&skinButton,&bypass,&calibrate,&tunerButton,
                      &model,&voice,&strike,&responseButton,&powerButton,&iron,&tones,&nam,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
         for(int i=0;i<5;i++){
             auto& key=section[i];key.face=NavKey::Section;key.index=sectionIds[i];key.lane=&strip;
@@ -193,27 +229,23 @@ class Panel final: public AudioProcessorEditor,private Timer {
             for(int i=0;i<jmin(4,GraphBlocks::parameterCount(id));++i)change(GraphBlocks::sliderIds[id][i],v[i]);
             if(!proc.enabledBlock(id))proc.toggleBlock(id);
         };
-        compareButton.onClick=[this]{compareTone();};
+        undoTone.index=0;redoTone.index=1;
+        undoTone.onClick=[this]{stepHistory(false);};
+        redoTone.onClick=[this]{stepHistory(true);};
         stageButton.onClick=[this]{stage.open();};
         language.onClick=[this]{setUiRussian(!uiRussian());translate();updateRigBar();};
         bypass.onClick=[this]{change(power,!on(power));updateRigBar();};
         drums.onClick=[this]{drumEditor.open();};
         scenes.onClick=[this]{sceneView.open();};
         simple.onClick=[this]{auto r=proc.route();r.advanced=false;proc.changeRoute(r);updateRigBar();};
-        advanced.onClick=[this]{auto r=proc.route();r.advanced=true;proc.changeRoute(r);updateRigBar();graph.open();};
+        advanced.onClick=[this]{auto r=proc.route();if(r.advanced)return;r.advanced=true;proc.changeRoute(r);updateRigBar();graph.open();};
         routing.onClick=[this]{if(proc.route().advanced)graph.open();};
         model.onClick=[this]{settings.open(0);};
         strike.onClick=[this]{
             if(proc.ampModel->getIndex()!=int(Head::Razor))return;
-            auto& param=*proc.razorStrike;
-            param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
-            updateRigBar();
+            toggleVoice(*proc.razorStrike);
         };
-        voice.onClick=[this]{
-            auto& param=*proc.modernLead;
-            param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
-            updateRigBar();
-        };
+        voice.onClick=[this]{toggleVoice(*proc.modernLead);};
         powerButton.onClick=[this]{powerView.open(0);};
         iron.onClick=[this]{powerView.open(3);};
         nam.onClick=[this]{settings.openLibrary();};
@@ -514,7 +546,10 @@ class Panel final: public AudioProcessorEditor,private Timer {
         return -1;
     }
     void change(int id,float value){
-        auto* par=proc.pars[id];par->beginChangeGesture();proc.write(id,value,true);par->endChangeGesture();repaint();
+        auto* par=proc.pars[id];const float before=par->getValue();
+        par->beginChangeGesture();proc.write(id,value,true);par->endChangeGesture();
+        if(id!=power)remember(*par,before);
+        repaint();
     }
     void load(int i){proc.applyPreset((i+numPresets)%numPresets,true);repaint();}
     void menu(){library.open();}
@@ -546,7 +581,7 @@ public:
             b.setVisible(show);
             if(show)b.setBounds((Rect(x,y,w,h)*scale()).toNearestInt());
         };
-        place(compareButton,693,17,162,58);place(stageButton,862,17,114,58);
+        place(undoTone,693,17,77,58);place(redoTone,774,17,77,58);place(stageButton,862,17,114,58);
         place(language,984,22,113,48);place(calibrate,1105,19,66,54);
         place(tunerButton,1174,19,73,54);place(skinButton,1249,17,61,58);
         place(bypass,1453,11,70,70);
@@ -608,7 +643,6 @@ public:
         }
     }
     void songFromController(int delta){stage.step(delta);}
-    void compareFromController(){compareTone();}
     void setStyle(int index){proc.chooseStyle(index);refreshTheme();}
     void setSkin(int index){proc.chooseSkin(index);refreshTheme();}
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
@@ -690,7 +724,9 @@ public:
         int id=hit(p);
         if(id<0)return;
         if(e.getNumberOfClicks()>1||e.mods.isRightButtonDown()){change(id,preset(0)[id]);return;}
-        hot=drag=id;auto* par=proc.pars[id];par->beginChangeGesture();
+        hot=drag=id;auto* par=proc.pars[id];
+        beforeDrag=par->getValue();dragGeneration=proc.library.generation.load();
+        par->beginChangeGesture();
         if(style&&console.fader(id))par->setValueNotifyingHost(console.faderValue(p.y));
         else if(!style&&id>=band0&&id<=band8)proc.write(id,jlimit(-12.f,12.f,(550-p.y)/17),true);
         startNorm=par->getValue();repaint();
@@ -703,8 +739,12 @@ public:
         proc.pars[drag]->setValueNotifyingHost(jlimit(0.f,1.f,startNorm+delta));repaint();
     }
     void mouseUp(const MouseEvent& e)override{
-        if(drag>=0)proc.pars[drag]->endChangeGesture();
-        drag=-1;hot=hit(loc(e));repaint();
+        if(drag>=0){
+            auto& par=*proc.pars[drag];par.endChangeGesture();drag=-1;
+            if(dragGeneration==proc.library.generation.load())remember(par,beforeDrag);
+            refreshHistory();
+        }
+        hot=hit(loc(e));repaint();
     }
     void mouseWheelMove(const MouseEvent& e,const MouseWheelDetails& w)override{
         int id=hit(loc(e));if(id<0||w.deltaY==0)return;

@@ -6,7 +6,7 @@ namespace rift {
 // All skins share this navigation. Hardware below it can change independently.
 class NavKey final : public juce::TextButton {
 public:
-    enum Face { Action, Mode, Section, Link, Switch, Block, Logo, Gear, Power };
+    enum Face { Action, Mode, Section, Link, Switch, Block, Logo, Gear, Power, History };
     Face face=Action;
     int index=-1;
     ParallelState* lane=nullptr;
@@ -30,6 +30,20 @@ public:
         auto col=active||focus?lit:foreground;
         if(!isEnabled())col=col.withAlpha(.4f);
         g.setColour(col);
+        if(face==History){
+            const auto centre=b.getCentre();
+            const auto unit=h*.23f;
+            juce::Path arrow;
+            arrow.startNewSubPath(-.4f,-1.f);
+            arrow.lineTo(-1.15f,-.3f);arrow.lineTo(-.4f,.4f);
+            arrow.startNewSubPath(-1.15f,-.3f);
+            arrow.lineTo(.46f,-.3f);arrow.cubicTo(1.34f,-.3f,1.34f,.93f,.46f,.93f);
+            arrow.lineTo(-.1f,.93f);
+            arrow.applyTransform(juce::AffineTransform::scale(index==1?-unit:unit,unit).translated(centre.x,centre.y));
+            g.setColour(col);
+            g.strokePath(arrow,juce::PathStrokeType(h*.076f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            return;
+        }
         if(face==Gear||face==Power){
             const auto c=b.getCentre();
             float rad=h*.26f;

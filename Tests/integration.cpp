@@ -55,16 +55,24 @@ int main(){
     auto* graph=dynamic_cast<GraphView*>(view.findChildWithID("graphView"));
     CHECK(cab&&eqPage&&graph&&fx&&rig);
     CHECK(!view.findChildWithID("Tools")&&!view.findChildWithID("chain"));
-    CHECK(click("Simple"));
+    CHECK(!view.findChildWithID("A / B")&&!view.findChildWithID("Compare"));
+    auto* undo=view.findChildWithID("Undo");auto* redo=view.findChildWithID("Redo");
+    CHECK(undo&&redo&&!undo->isEnabled()&&!redo->isEnabled());
+    CHECK(click("Simple")&&!p.parallel.enabled());
     const bool originalLanguage=uiRussian();
     p.setCurrentProgram(0);
     CHECK(click("section1")&&p.modernLead->get());
     CHECK(click("Modern Lead")&&!p.modernLead->get());
+    p.write(gain,3.8f,true);
+    CHECK(click("Undo")&&p.modernLead->get()&&!undo->isEnabled());
+    CHECK(click("Redo")&&!p.modernLead->get()&&std::abs(p.read(gain)-3.8f)<.01f);
     CHECK(click("Modern Lead")&&p.modernLead->get());
     auto* strike=dynamic_cast<Button*>(view.findChildWithID("Strike"));
     CHECK(strike&&!strike->isVisible()&&!p.razorStrike->get());
     p.setCurrentProgram(34);
-    CHECK(click("section1")&&click("Strike")&&p.razorStrike->get());
+    CHECK(click("section1")&&!undo->isEnabled()&&!redo->isEnabled());
+    CHECK(click("Strike")&&p.razorStrike->get());
+    CHECK(click("Undo")&&!p.razorStrike->get()&&click("Redo")&&p.razorStrike->get());
     CHECK(shot("strike"));
     auto lab=p.patch("Razor test");
     CHECK(q.recall(lab)&&q.razorStrike->get());
@@ -101,6 +109,8 @@ int main(){
         for(int style=0;style<3;++style){
             static_cast<Panel&>(view).setStyle(style);
             CHECK(click("section1")&&shot("amp-"+String(width)+"-"+String(style)));
+            CHECK(!undo->getBounds().intersects(redo->getBounds()));
+            CHECK(!redo->getBounds().intersects(view.findChildWithID("Stage")->getBounds()));
             CHECK(click("TONE3000")&&rig->isVisible());
             auto* online=rig->findChildWithID("toneView");
             CHECK(online&&online->isVisible()&&press(*online,"Done")&&!rig->isVisible());
@@ -132,6 +142,11 @@ int main(){
         }
         CHECK(!view.findChildWithID("Full chain")->isVisible());
         CHECK(click("Advanced")&&graph->isVisible()&&p.route().advanced);
+        CHECK(!p.parallel.enabled()&&press(*graph,"done")&&!graph->isVisible());
+        CHECK(click("Advanced")&&!graph->isVisible()&&p.route().advanced);
+        auto* full=view.findChildWithID("Full chain");
+        CHECK(click("Full chain")&&graph->isVisible());
+        CHECK(graph->getComponentAt(graph->getLocalPoint(&view,full->getBounds().getCentre()))==graph->findChildWithID("done"));
         CHECK(press(*graph,"master")&&eqPage->isVisible()&&!graph->isVisible());
         CHECK(press(*eqPage,"Close")&&shot("strip-"+String(width)));
         for(int i:{12,13,14,7,8,1,5,10}){

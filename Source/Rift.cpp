@@ -30,7 +30,6 @@ public:
     Library library;
     MasterEq masterEq;
     Scenes scenes;
-    CompareLevels compareLevels;
     bool hasScene(int idx)const{return scenes.read(idx).isObject();}
     int activeScene()const{return scenes.current();}
     bool saveScene(int idx,String label){
@@ -49,7 +48,7 @@ public:
         if(library.custom.load())return library.userName;
         return presets[getCurrentProgram()];
     }
-    // Called on the message thread by the library and A/B button only.
+    // Portable snapshots are created on the message thread.
     var patch(String name,bool includeBank=true){
         var result(new DynamicObject),values(new DynamicObject);
         result.getDynamicObject()->setProperty("name",name.trim().substring(0,48));
@@ -111,15 +110,10 @@ public:
         if(replaceBank)scenes.replace(data);
         library.userName=data["name"].toString();
         library.custom=user||bool(data["custom"]);
+        ++library.generation;
         if(data["order"].isString())flow=Route::unpack(std::uint64_t(data["order"].toString().getHexValue64())).pack();
         dirty();
         return true;
-    }
-    void compare(){
-        auto current=patch(patchName());
-        if(!library.other.isVoid())recall(library.other,false);
-        library.other=std::move(current);
-        library.sideB=!library.sideB;compareLevels.switchSide(library.sideB);
     }
     ExternalRig rig;
     // Explicit, per-project bookmark. The signed URL, file, name and
@@ -293,7 +287,7 @@ public:
     void applyPreset(int p,bool send){
         if(!isPositiveAndBelow(p,numPresets))return;
         SwitchFade::Edit edit(transitions);
-        library.custom=false;program=p;scenes.select(-1);
+        library.custom=false;program=p;scenes.select(-1);++library.generation;
         powerStage.reset(send);
         if(send){
             modernLead->beginChangeGesture();modernLead->setValueNotifyingHost(1.f);modernLead->endChangeGesture();
@@ -317,7 +311,7 @@ public:
     }
     void setCurrentProgram(int p)override{applyPreset(p,false);}
     void prepareToPlay(double sr,int)override{
-        engine.prepare(sr);masterEq.prepare(sr);compareLevels.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();
+        engine.prepare(sr);masterEq.prepare(sr);parallel.prepare(sr);pedals.prepare(sr);rig.prepare(sr);syncLatency();
         drums.prepare(sr);calibration.prepare(sr);tuner.prepare(sr);drumStep=-1;peaks[0]=peaks[1]=0.f;
         cold=true;transitions.prepare(sr);diagnostics.prepare(sr);
     }
@@ -360,7 +354,6 @@ public:
         rig.release();
         pedals.post(left,right,n);
         masterEq.process(left,right,n,v[power]>.5f);
-        compareLevels.process(left,right,n,v[power]>.5f);
         // Entering the advanced editor alone need not disturb the signal.
         const bool reordered=routing.advanced&&(routing.skipped||routing.order!=Route::standard);
         transitions.finish(left,right,n,playing.epoch,pedals.topology(),v,reordered?playing.routing:0);
@@ -463,7 +456,7 @@ public:
         const bool voice=ext&&stream.getNumBytesRemaining()>=5&&stream.readInt()==modernTag;
         *modernLead=voice&&stream.readByte()==1;
         *razorStrike=voice&&stream.getNumBytesRemaining()>=4&&stream.readInt()==strikeTag;
-        compareLevels.arm(false);
+        ++library.generation;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }
     bool hasEditor()const override{return true;}
