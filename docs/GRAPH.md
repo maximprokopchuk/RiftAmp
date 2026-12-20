@@ -2,7 +2,7 @@
 
 [Русский](GRAPH.ru.md) · [README](../README.md) · [Cabs and models](RIG.md)
 
-This guide covers the test build from `feature/92-free-routing`. The published 0.23.0 Beta 1 uses the earlier editor.
+RIFT 0.24.0 Beta 1 uses the same chain editor in the standalone app, AU and VST3.
 
 ## Blend two amps
 
