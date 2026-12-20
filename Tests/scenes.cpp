@@ -40,5 +40,28 @@ int main(){
     auto* clear=dynamic_cast<TextButton*>(view.findChildWithID("clear0"));CHECK(clear);
     clear->onClick();CHECK(p.hasScene(0));clear->onClick();CHECK(!p.hasScene(0));
     CHECK(q.recall(JSON::parse(JSON::toString(p.patch("Partial"))))&&!q.hasScene(0)&&q.hasScene(1));
+    auto* label=dynamic_cast<TextEditor*>(view.findChildWithID("sceneLabel"));
+    auto* toStage=dynamic_cast<TextButton*>(view.findChildWithID("liveStage"));
+    auto* save=dynamic_cast<TextButton*>(view.findChildWithID("saveScenes"));
+    auto* store=dynamic_cast<TextButton*>(view.findChildWithID("store2"));
+    CHECK(label&&toStage&&save&&store);
+    bool openedStage=false,openedSave=false;
+    view.showStage=[&]{openedStage=true;};
+    view.savePreset=[&]{openedSave=true;};
+    label->setText("New solo",false);take->onClick();
+    CHECK(label->getText()=="New solo");
+    store->onClick();CHECK(p.scenes.read(2)["name"].toString()==names[2]);
+    CHECK(view.keyPressed(KeyPress(KeyPress::escapeKey))&&view.isVisible());
+    toStage->onClick();CHECK(!view.isVisible()&&openedStage);
+    uiChoice().store(true);view.open();CHECK(label->getText()=="New solo");
+    view.setSize(720,559);
+    {
+        auto image=view.createComponentSnapshot(view.getLocalBounds());
+        FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile("build-out/scenes-ru-720.png"));
+        out.setPosition(0);out.truncate();CHECK(PNGImageFormat().writeImageToStream(image,out));
+    }
+    store->onClick();store->onClick();
+    CHECK(p.scenes.read(2)["name"].toString()=="New solo"&&label->getText().isEmpty());
+    save->onClick();CHECK(openedSave&&view.isVisible());uiChoice().store(false);
     std::cout<<"Four scenes, portable and session restore, recall and clear controls OK\n";
 }

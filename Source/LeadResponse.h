@@ -7,6 +7,28 @@ class LeadResponse final: public Component {
     std::array<Slider,rows> controls;
     std::array<std::unique_ptr<SliderParameterAttachment>,rows> links;
     TextButton close{"Done"},reset{"Reset"},lead{"Use Lead"};
+    enum class Mode { bypassed,nam,otherChannel,strike,modern,classic };
+    Mode mode=Mode::otherChannel;
+    Mode responseMode()const{
+        if(!proc.enabledBlock(Route::Amplifier))return Mode::bypassed;
+        // A loaded model replaces the native preamp. Reading the status avoids
+        // copying the model and cabinet files on every editor timer tick.
+        if(proc.rig.status().modelRate>0)return Mode::nam;
+        if(proc.read(channel)!=2)return Mode::otherChannel;
+        if(proc.ampModel->getIndex()==int(Head::Razor)&&proc.razorStrike->get())return Mode::strike;
+        return proc.modernLead->get()?Mode::modern:Mode::classic;
+    }
+    String description()const{
+        switch(mode){
+            case Mode::bypassed:return uiText("Turn on the amp on path A to use Lead.","Включи усилитель в пути A для работы с Lead.");
+            case Mode::nam:return uiText("NAM is active. Select a built-in amp to use Lead.","Активна NAM. Для Lead выбери встроенный усилитель.");
+            case Mode::otherChannel:return uiText("Select Lead to hear these controls.","Выбери канал Lead, чтобы услышать изменения.");
+            case Mode::strike:return uiText("Razor Lead · Strike adds attack and tightens the low end.","Razor Lead · Strike усиливает атаку и укорачивает бас.");
+            case Mode::modern:return uiText("Modern · Tight controls the bass tail. Impact adds attack.","Modern · Tight укорачивает бас. Impact усиливает атаку.");
+            case Mode::classic:return uiText("Classic · Original response at 5 / 5 / 5 / 0.","Classic · Исходный отклик 5 / 5 / 5 / 0.");
+        }
+        return {};
+    }
     Colour accent{0xffffa448};
     Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(508,174+rows*74);}
     const char* hints[rows]={"Reduce low end before distortion for tighter palm mutes.",
@@ -57,10 +79,14 @@ public:
         close.setButtonText(uiText("Done","Готово"));
         reset.setButtonText(uiText("Reset","Сброс"));
         lead.setButtonText(uiText("Use Lead","На Lead"));
-setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
+        setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();
+    }
     void refresh(){
-        bool active=proc.read(channel)==2;
-        lead.setVisible(!active);
+        const auto next=responseMode();
+        if(mode!=next){mode=next;repaint();}
+        const bool active=mode==Mode::strike||mode==Mode::modern||mode==Mode::classic;
+        lead.setVisible(mode==Mode::otherChannel);
+        reset.setEnabled(active);
         for(int i=0;i<rows;++i){
             auto& c=controls[i];c.setEnabled(active);
             // Host program changes can update parameters without notifying
@@ -68,7 +94,6 @@ setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
             if(!c.isMouseButtonDown()&&std::abs(c.getValue()-proc.read(first+i))>.001)
                 links[i]->sendInitialUpdate();
         }
-        repaint();
     }
     bool keyPressed(const KeyPress& k)override{
         if(k!=KeyPress::escapeKey)return false;
@@ -91,11 +116,9 @@ setVisible(true);toFront(false);refresh();if(isShowing())grabKeyboardFocus();}
             g.setColour(col);g.setFont(FontOptions(float(h),bold?Font::bold:Font::plain));
             g.drawFittedText(s,x,y+top,width,27,Justification::centredLeft,1);
         };
-        line(uiText("LEAD RESPONSE","ОТКЛИК КАНАЛА LEAD"),20,452,20,accent,true);
+        line(uiText("A · LEAD RESPONSE","A · ОТКЛИК КАНАЛА LEAD"),20,452,20,accent,true);
         const Colour muted(0xffc6b6a7);
-        line(lead.isVisible()?uiText("Select Lead to hear these controls.","Выбери канал Lead, чтобы услышать изменения."):
-            proc.modernLead->get()?uiText("Modern  /  Tight controls the bass tail. Impact adds attack.","Modern  /  Tight укорачивает бас. Impact усиливает атаку."):
-                                   uiText("Classic  /  Original response at 5 / 5 / 5 / 0.","Classic  /  Исходный отклик 5 / 5 / 5 / 0."),49,452,15,muted);
+        line(description(),49,452,15,muted);
         for(int i=0;i<rows;++i){
             line(spec[first+i].name,87+i*74,148,17,Colour(0xfff9ead4),true);
             constexpr const char* ru[]={"Срез низа перед перегрузом для плотного палм-мьюта.",

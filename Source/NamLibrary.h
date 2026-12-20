@@ -1,4 +1,5 @@
 #pragma once
+#include "ToneStatus.h"
 namespace rift {
 // Only paths chosen on this computer and stars are persistent. Audition slots
 // stay in the editor. The rig validates the complete replacement before use.
@@ -37,7 +38,7 @@ class NamLibrary final:public Component, private ListBoxModel, private Timer {
             rows.add(var(item));
         }
         if(index.getParentDirectory().createDirectory().failed()||!index.replaceWithText(JSON::toString(rows,true)))
-            status="Could not save your file list.";
+            status=uiText("Could not save your file list.","Не удалось сохранить список файлов.");
         refresh();
     }
     void refresh(){
@@ -53,7 +54,7 @@ class NamLibrary final:public Component, private ListBoxModel, private Timer {
         list.updateContent();selectedRowsChanged(-1);repaint();
     }
     void pick(bool dir){
-        picker=std::make_unique<FileChooser>(dir?"Add a folder of NAM files":"Select NAM files",File(),dir?"*":"*.nam");
+        picker=std::make_unique<FileChooser>(dir?uiText("Add a folder of NAM files","Добавить папку с моделями NAM"):uiText("Select NAM files","Выбрать файлы NAM"),File(),dir?"*":"*.nam");
         Component::SafePointer<NamLibrary> safe(this);
         auto flags=FileBrowserComponent::openMode|(dir?FileBrowserComponent::canSelectDirectories:
                    FileBrowserComponent::canSelectMultipleItems|FileBrowserComponent::canSelectFiles);
@@ -91,7 +92,7 @@ class NamLibrary final:public Component, private ListBoxModel, private Timer {
     bool audition(RigFile model){
         auto setup=proc.rig.setup();setup.nam=true;setup.files[2]=std::move(model);
         auto ok=proc.configureRig(setup);
-        status=ok?(proc.enabledBlock(Route::Amplifier)?"Model active. Store in A or B to compare.":"Enable Amp to hear this model."):proc.rig.status().error;
+        status=ok?uiText("Store this model in A or B to compare.","Запомни модель в A или B для сравнения."):proc.rig.status().error;
         timerCallback();repaint();return ok;
     }
 public:
@@ -110,6 +111,7 @@ public:
     }
     explicit NamLibrary(Processor& p,File path=Library::directory().getParentDirectory().getChildFile("captures.json")):proc(p),index(path){
         setComponentID("namLibrary");setWantsKeyboardFocus(true);
+        done.setComponentID("closeLibrary");browse.setComponentID("browseTones");
         for(auto* b:{&add,&folder,&stars,&browse,&done,&hear,&remove,&store[0],&play[0],&store[1],&play[1]})addAndMakeVisible(b);
         addAndMakeVisible(list);list.setRowHeight(34);list.setColour(ListBox::backgroundColourId,Colour(0xff111214));
         addAndMakeVisible(query);query.setTextToShowWhenEmpty("Find a capture or folder",Colours::lightgrey);
@@ -131,14 +133,27 @@ public:
         if(isShowing())startTimerHz(5);else stopTimer();
         if(!isVisible()&&onClose)onClose();
     }
-    void open(Colour c){
+    void open(Colour c,bool direct=false){
         accent=c;
+        add.setButtonText(uiText("+ Files","+ Файлы"));folder.setButtonText(uiText("+ Folder","+ Папка"));
+        stars.setButtonText(uiText("Favorites","Избранное"));
+        done.setButtonText(direct?uiText("Close","Закрыть"):uiText("< Models","К моделям"));
+        hear.setButtonText(uiText("Load selected","Загрузить"));
+        remove.setButtonText(uiText("Forget","Из списка"));
+        remove.setTooltip(uiText("Remove the shortcut and keep the original file.","Убрать из списка. Исходный файл сохранится."));
+        query.setTextToShowWhenEmpty(uiText("Find a model or folder","Поиск модели или папки"),Colours::lightgrey);
+        for(int i=0;i<2;++i){
+            const String key=i?"B":"A";
+            store[i].setButtonText(uiText("Store ","Запомнить ")+key);
+            play[i].setButtonText(uiText("Play ","Слушать ")+key);
+        }
         for(auto* child:getChildren())if(auto* b=dynamic_cast<TextButton*>(child)){
             b->setColour(TextButton::buttonColourId,Colour(0xff323336));b->setColour(TextButton::buttonOnColourId,c);
             b->setColour(TextButton::textColourOffId,Colours::white);b->setColour(TextButton::textColourOnId,Colours::black);
         }
         readIndex();refresh();stamp=-1;timerCallback();
-        status="Lower monitor volume before switching models. A and B last while this editor is open.";
+        status=uiText("Lower the volume before switching. A and B last while this editor is open.",
+                      "Убавь громкость перед сменой модели. Слоты A и B хранятся до закрытия редактора.");
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
     }
     bool keyPressed(const KeyPress& k)override{if(k!=KeyPress::escapeKey)return false;setVisible(false);return true;}
@@ -159,7 +174,8 @@ public:
             }else insert(f);
             if(all.size()>=limit)break;
         }
-        status="Added "+String(int(all.size()-old))+" captures."+(all.size()==limit?String(" Library full (512)."):String());
+        status=uiText("Models added  /  ","Добавлено моделей  /  ")+String(int(all.size()-old))+
+            (all.size()==limit?uiText("    Library full (512).","    Библиотека заполнена (512)."):String());
         query.clear();stars.setToggleState(false,dontSendNotification);save();
     }
     void edit(int row,bool forget){
@@ -167,7 +183,7 @@ public:
         auto file=shown[size_t(row)].file;
         readIndex();
         for(auto i=all.begin();i!=all.end();++i)if(i->file==file){
-            if(forget){all.erase(i);status="Removed from this list. Source file unchanged.";}
+            if(forget){all.erase(i);status=uiText("Removed from this list. Source file unchanged.","Убрано из списка. Файл остался на диске.");}
             else i->star=!i->star;
             save();return;
         }
@@ -181,7 +197,7 @@ public:
         if(!stream.openedOk()||stream.getTotalLength()<=0||stream.getTotalLength()>ExternalRig::limitNam||
            stream.readIntoMemoryBlock(model.bytes,ExternalRig::limitNam+1)!=size_t(stream.getTotalLength())||
            model.bytes.getSize()>ExternalRig::limitNam){
-            status="File missing, empty or over 8 MiB. Add the file again if it moved.";repaint();return false;
+            status=uiText("File missing, empty or over 8 MiB. Add the file again if it moved.","Файл не найден, пуст или больше 8 МиБ. Если файл перемещён, добавь его заново.");repaint();return false;
         }
         return audition(std::move(model));
     }
@@ -189,7 +205,8 @@ public:
         if(!isPositiveAndBelow(i,2))return false;
         auto s=proc.rig.setup();if(!s.nam||s.files[2].bytes.isEmpty())return false;
         slots[i]=std::move(s.files[2]);stamp=-1;timerCallback();
-        status=slots[i].online?"Temporary preview. Signing out clears online slots.":"Stored in memory. Play A or B to compare.";
+        status=slots[i].online?uiText("Temporary preview. Signing out clears online slots.","При выходе из аккаунта онлайн-модели будут выгружены."):
+            uiText("Stored in memory. Play A or B to compare.","Модель в памяти редактора. Нажми «Слушать A» или «Слушать B».");
         return true;
     }
     bool compare(int i){return isPositiveAndBelow(i,2)&&!slots[i].bytes.isEmpty()&&audition(slots[i]);}
@@ -197,7 +214,7 @@ public:
     void resized()override{
         auto b=card();
         auto put=[&](Component& c,int x,int y,int w,int h=34){c.setBounds(b.getX()+x,b.getY()+y,w,h);};
-        put(browse,459,15,125);put(done,592,15,80);
+        put(browse,429,15,125);put(done,562,15,110);
         put(query,24,64,290);put(stars,322,64,112);put(add,442,64,108);put(folder,558,64,114);
         put(list,24,109,648,170);put(remove,414,289,90);put(hear,512,289,160);
         for(int i=0;i<2;++i){put(store[i],420,378+44*i,121);put(play[i],550,378+44*i,122);}
@@ -205,7 +222,8 @@ public:
     void paintOverChildren(Graphics& g)override{
         if(!shown.empty())return;
         g.setColour(Colours::lightgrey);g.setFont(FontOptions(16.f));
-        g.drawText(all.empty()?"Add .nam files or a folder to start your library.":"No matches. Check search and Favorites.",
+        g.drawText(all.empty()?uiText("Add .nam files or a folder to start your library.","Добавь файлы .nam или папку с моделями."):
+                               uiText("No matches. Check search and Favorites.","Нет совпадений. Проверь запрос или фильтр «Избранное»."),
                    list.getBounds(),Justification::centred);
     }
     void paint(Graphics& g)override{
@@ -215,15 +233,16 @@ public:
             g.setColour(bold?accent:Colour(0xffe6e6e6));g.setFont(FontOptions(size,bold?Font::bold:Font::plain));
             g.drawText(text,x,y,w,h,Justification::centredLeft);
         };
-        label("NAM   /   LIBRARY",24,15,410,34,21,true);
-        label(String(count())+" shown   /   "+String(int(all.size()))+" files     Click the star to save a favorite.",24,289,384,34,15);
-        label("ACTIVE",24,335,80,30,16,true);
-        label(current.isEmpty()?"Load a .nam file or choose a TONE3000 model":current,108,335,560,30,16);
+        label(uiText("NAM library","Библиотека NAM"),24,15,390,34,21,true);
+        label(String(count())+" / "+String(int(all.size()))+uiText(" files     Click a star to add a favorite."," файлов     Звезда добавляет в избранное."),24,289,384,34,15);
+        label(uiText("Model","Модель"),24,335,80,30,16,true);
+        label(current.isEmpty()?uiText("Load a .nam file or choose a TONE3000 model","Загрузи файл .nam или выбери модель в TONE3000."):current,108,335,560,30,16);
         for(int i=0;i<2;++i){
             label(i?"B":"A",24,378+44*i,24,34,20,true);
-            label(slots[i].name.isEmpty()?"Empty":slots[i].name,58,378+44*i,345,34,16);
+            label(slots[i].name.isEmpty()?uiText("Empty","Пусто"):slots[i].name,58,378+44*i,345,34,16);
         }
-        label(status,24,473,648,42,15);
+        auto off=current.isEmpty()?String():toneBypass(proc);
+        label(off.isEmpty()?status:off,24,473,648,42,15,off.isNotEmpty());
     }
 };
 }

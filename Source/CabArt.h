@@ -18,6 +18,23 @@ struct CabArt {
     static juce::String name(int index){
         return index<3?cabs[index]:PowerSettings::voices[index-2];
     }
+    static juce::String tab(int index){
+        return index==0?uiText("Model","Модель"):index==1?uiText("Dual","Пара"):uiText("Room","Комната");
+    }
+    static juce::String slotName(int id,const juce::String& wav){
+        return id==3?"IR  /  "+wav:name(id<3?id:id-1);
+    }
+    static juce::String closeLabel(bool chain){
+        return chain?uiText("< Chain","К цепи"):uiText("Close","Закрыть");
+    }
+    static juce::String powerLabel(bool on){
+        return on?uiText("Cab on","Каб. вкл."):uiText("Cab off","Каб. выкл.");
+    }
+    template<class P> static bool laneMuted(const P& proc){
+        if(!proc.route().advanced)return false;
+        const auto side=proc.parallel.settings();
+        return side.on&&(side.solo==2||(!side.solo&&side.blend>=100));
+    }
     // Centres of the lower cones and radius as fractions of the full tile.
     struct Geometry {float left,right,y,radius;};
     static constexpr Geometry cones[]={
@@ -59,13 +76,13 @@ struct CabButton final:juce::TextButton {
             r=label;
         }
         if(arrow){
-            g.setColour(arrow==2?pal.accent:ink);
+            g.setColour((arrow==2?pal.accent:ink).withMultipliedAlpha(isEnabled()?1.f:.35f));
             auto c=r.getCentre();float a=size*.34f;
             if(arrow==2){
                 auto x=r.getRight()-size*1.12f;
                 g.drawLine(x-a,c.y-a*.5f,x,c.y+a*.5f,2);
                 g.drawLine(x+a,c.y-a*.5f,x,c.y+a*.5f,2);
-                r.removeFromRight(size);
+                r.removeFromRight(size*1.55f);
             }else{
                 g.drawLine(c.x+arrow*a*.5f,c.y,c.x-arrow*a*.5f,c.y-a,2);
                 g.drawLine(c.x+arrow*a*.5f,c.y,c.x-arrow*a*.5f,c.y+a,2);

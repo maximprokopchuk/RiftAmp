@@ -442,6 +442,7 @@ public:
         addChildComponent(songView);
         setComponentID("drumEditor");setOpaque(true);addAndMakeVisible(surface);
     }
+    void setStandalone(bool local){songView.setStandalone(local);}
     void open(){songView.stop();songView.setVisible(false);surface.setVisible(true);setVisible(true);toFront(false);surface.start();}
     void openSong(){surface.stop();surface.setVisible(false);songView.setVisible(true);setVisible(true);toFront(false);songView.start();}
     void visibilityChanged()override{if(!isVisible()){surface.stop();songView.stop();}}

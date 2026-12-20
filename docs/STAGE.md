@@ -2,7 +2,7 @@
 
 [Русский](#концертный-режим) · [Preset library](TONES.md)
 
-Open **Stage** to see the current tone, amp, channel and four scene pads. Opening the panel leaves the playing sound alone. A first run shows five factory sounds as a starting set. The left column holds the songs in performance order.
+Open **Live · Scenes → Stage** to see the current tone, amp, channel and four scene pads. Opening the panel leaves the playing sound alone. A first run shows five factory sounds as a starting set. The left column holds the songs in performance order.
 
 ## Build the set
 
@@ -21,7 +21,7 @@ One set of up to 128 songs is shared on this computer under `Presets/Stage/setli
 
 ## Концертный режим
 
-Открой **Stage**. Справа видны текущий звук, усилитель, канал и четыре сцены. Открытие окна не переключает звук. При первом запуске слева появятся пять заводских примеров.
+Открой **Сцены · Сет → Концерт**. Справа видны текущий звук, усилитель, канал и четыре сцены. Открытие окна не переключает звук. При первом запуске слева появятся пять заводских примеров.
 
 1. Сохрани нужные сцены. Нажми **Edit set**, выбери строку и введи название песни.
 2. Выбери заводской пресет, нажми **Open .rift** или перетащи файл `.rift` на редактор. **Use current** скопирует текущий звук со сценами. Пока ты выбираешь источник, звук не меняется.

@@ -8,7 +8,7 @@ class ToneView final : public Component,private Timer,private Thread {
     t3k::Job job;
     t3k::Result result;
     std::atomic<bool> ready{false};
-    bool busy=false,connected=false,cancelPending=false;
+    bool busy=false,connected=false,cancelPending=false,cancellingLogin=false;
     double pollTime=0;
     int page=1,pages=1,selected=-1;
     Image logo=toneLogo(),avatar;
@@ -115,7 +115,7 @@ class ToneView final : public Component,private Timer,private Thread {
                type==t3k::Variants?uiText("Checking available models...","Проверка доступных моделей..."):
                uiText("Connecting to TONE3000...","Подключение к TONE3000...");
         ready=false;busy=true;pollTime=0;
-        if(!startThread()){job={};busy=false;notice="Could not start the network worker.";}
+        if(!startThread()){job={};busy=false;notice=uiText("Could not start the network worker.","Не удалось запустить сетевое подключение.");}
         resized();repaint();
     }
     void refreshList(){page=1;request(t3k::List);}
@@ -147,24 +147,32 @@ class ToneView final : public Component,private Timer,private Thread {
         }
     }
     void finish(t3k::Result r,bool automatic){
+        const auto wasConnected=connected;
         busy=false;connected=r.connected;code=r.code;user=r.user;avatar=r.avatar;
         notice=r.error;
         if(cancelPending){
             cancelPending=false;
-            if(r.action==t3k::Login||r.action==t3k::Poll){request(t3k::Logout);return;}
+            if(r.action==t3k::Login||r.action==t3k::Poll){cancelLogin();return;}
             if(r.action==t3k::Download&&connected){notice=uiText("Load cancelled.","Загрузка отменена.");resized();repaint();return;}
         }
         if(!connected){
-            variants.clear();description.setText({},false);if(onSignOut)onSignOut();
+            // A new editor can inherit a playing preview without an account session.
+            // Cancelling device authorization must only discard the temporary code.
+            const bool signOut=r.action==t3k::Logout&&!cancellingLogin;
+            variants.clear();description.setText({},false);
+            if((signOut||wasConnected)&&onSignOut)onSignOut();
             packs.clear();selected=-1;models.clear(dontSendNotification);
             for(auto& row:rows)row.pack={};
             if(code.isNotEmpty()){
                 pollTime=Time::getMillisecondCounterHiRes()+1000.*r.seconds;
-                notice="Waiting for confirmation in the browser...";
+                notice=uiText("Waiting for confirmation in the browser...","Ожидание подтверждения в браузере...");
             }
             if(r.action==t3k::Logout){
-                clearPreview();query.clear();key.clear();category.setSelectedId(1,dontSendNotification);
-                notice="Signed out. Online preview cleared.";
+                if(signOut){
+                    clearPreview();query.clear();filter.clear();key.clear();category.setSelectedId(1,dontSendNotification);
+                    notice=uiText("Signed out. Online preview cleared.","Выход выполнен. Онлайн-модель выгружена.");
+                }else notice=uiText("Sign-in cancelled. Current model unchanged.","Подключение отменено. Текущая модель сохранена.");
+                cancellingLogin=false;
             }
         }else if(r.error.isEmpty()){
             if(r.action==t3k::Pinned&&r.packs.size()==1){
@@ -172,7 +180,7 @@ class ToneView final : public Component,private Timer,private Thread {
             }
             if(r.action==t3k::Poll||r.action==t3k::List){
                 packs=std::move(r.packs);selected=-1;pages=r.pages;
-                if(packs.empty())notice="No results. Try a different query, category or NAM architecture.";
+                if(packs.empty())notice=uiText("No results. Try another query, category or NAM architecture.","Ничего не найдено. Измени запрос, раздел или архитектуру NAM.");
                 else if(!current.pack)notice=uiText("Select a pack to view its models. Choose Load model to download.",
                                                      "Открой набор, выбери модель и нажми «Загрузить».");
             }else if(r.action==t3k::Variants){
@@ -210,26 +218,35 @@ class ToneView final : public Component,private Timer,private Thread {
             finish(std::move(completed),automatic);
         }else if(!busy&&pollTime>0&&Time::getMillisecondCounterHiRes()>=pollTime)request(t3k::Poll);
     }
+    void cancelLogin(){
+        cancellingLogin=true;connected=false;code.clear();user.clear();avatar={};
+        request(t3k::Logout);
+    }
     void hide(){
+        key.clear();
         setVisible(false);
         if(busy)cancelPending=true;
-        if(!connected&&!busy&&code.isNotEmpty())request(t3k::Logout);
+        if(!connected&&!busy&&code.isNotEmpty())cancelLogin();
     }
 public:
-    std::function<void()> onSignOut,onReturnToAmp;
+    std::function<void()> onSignOut,onReturnToAmp,onBack;
     std::function<void(const RigFile&)> onPreview;
     explicit ToneView(Processor& p,t3k::Client api=t3k::Client{}):Thread("RIFT catalog"),proc(p),client(std::move(api)){
         setComponentID("toneView");setWantsKeyboardFocus(true);
         for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall,&recover,&play}){
             b->setComponentID(b->getButtonText());addAndMakeVisible(b);
         }
-        close.onClick=[this]{hide();if((direct||current.pack)&&onReturnToAmp)onReturnToAmp();};
-        play.onClick=close.onClick;
+        close.onClick=[this]{
+            hide();
+            if(direct){if(onReturnToAmp)onReturnToAmp();}
+            else if(onBack)onBack();
+        };
+        play.onClick=[this]{hide();if(onReturnToAmp)onReturnToAmp();};
         site.onClick=[] {URL("https://www.tone3000.com/").launchInDefaultBrowser();};
         settings.onClick=[] {URL("https://www.tone3000.com/settings").launchInDefaultBrowser();};
         login.onClick=[this]{if(!busy)request(t3k::Login);};
         activate.onClick=[] {URL("https://www.tone3000.com/activate").launchInDefaultBrowser();};
-        logout.onClick=[this]{request(t3k::Logout);};
+        logout.onClick=[this]{if(connected)request(t3k::Logout);else cancelLogin();};
         search.onClick=[this]{category.setSelectedId(1,dontSendNotification);refreshList();};
         back.onClick=[this]{
             if(busy)return;
@@ -289,17 +306,25 @@ public:
             rows[i].setComponentID("pack"+String(i));
             rows[i].onClick=[this,i]{
                 if(!isPositiveAndBelow(i,int(packs.size())))return;
-                if(packs[size_t(i)].format!="nam"){notice="This browser supports NAM packs. Choose a NAM tone.";repaint();return;}
+                if(packs[size_t(i)].format!="nam"){notice=uiText("Choose a NAM pack.","Выбери набор в формате NAM.");repaint();return;}
                 openPack(i);
             };
         }
         startTimer(100);
     }
     ~ToneView()override{stopTimer();signalThreadShouldExit();waitForThreadToExit(-1);}
+    void dismiss(){if(isVisible())hide();}
+    void openFromLibrary(Colour colour){
+        open(colour);
+        close.setButtonText(uiText("< Library","К библиотеке"));
+    }
     void open(Colour colour,bool focusLoaded=false,bool fromAmp=false){
         direct=fromAmp;accent=colour;
         updateTone();
-        close.setButtonText(uiText("Done","Готово"));
+        close.setButtonText(direct?uiText("< Amp","К усилителю"):uiText("< Models","К моделям"));
+        login.setButtonText(uiText("Connect","Подключить"));
+        settings.setButtonText(uiText("Get client ID","Получить ID"));
+        activate.setButtonText(uiText("Open activation page","Открыть страницу активации"));
         site.setButtonText(uiText("Browse TONE3000","Сайт TONE3000"));
         search.setButtonText(uiText("Search","Найти"));
         prev.setButtonText(uiText("Previous","Назад"));
@@ -346,10 +371,12 @@ public:
             c.setBounds(b.getX()+x,b.getY()+y,w,h);
         };
         bool start=!connected&&code.isEmpty(),pending=!connected&&!start,list=connected&&!detail();
-        put(close,true,598,16,79);put(site,true,428,16,160);
+        put(close,true,560,16,117);put(site,true,428,16,124);
         put(key,start,58,277,385,40);put(login,start,452,277,181,40);
         put(settings,start,58,338,158);put(activate,pending,223,314,254,42);
         logout.setButtonText(pending?uiText("Cancel","Отмена"):uiText("Sign out","Выйти"));put(logout,connected||pending,328,16,92);
+        logout.setTooltip(pending?uiText("Cancel sign-in and keep the current sound.","Отменить подключение и сохранить текущий звук."):
+                                  uiText("Sign out and unload online previews.","Выйти и выгрузить онлайн-модели."));
         // Only the search endpoint accepts an architecture filter.
         const bool searching=category.getSelectedId()==1;
         put(category,list,24,76,156);put(query,list,189,76,searching?314:388);
@@ -402,16 +429,18 @@ public:
         picture(logo,24,17,159,30);
         g.setColour(Colour(0xff48423d));g.fillRect(b.getX(),b.getY()+63,b.getWidth(),1);
         if(!connected&&code.isEmpty()){
-            title("RIFT   /   ONLINE CAPTURES",58,103,570,25,16,true);
-            title("Find your next amp",58,134,585,46,34);
-            title("Browse NAM captures from the TONE3000 community and load a model into your amp block. Authorize this session with a code on your phone or computer.",58,187,565,72,18,false,3);
-            title("Use the publishable key only. Never enter a secret.",230,335,410,40,16);
-            title("The code and account token stay out of projects. Reconnect after closing the editor.",58,393,578,53,16,false,2);
+            title(uiText("RIFT   /   ONLINE MODELS","RIFT   /   ОНЛАЙН-МОДЕЛИ"),58,103,570,25,16,true);
+            title(uiText("Connect to TONE3000","Подключиться к TONE3000"),58,134,585,46,34);
+            title(uiText("Enter your public client ID. Choose Connect, then confirm the code in your browser to browse and try NAM models.",
+                         "Введи публичный ID и нажми «Подключить». Подтверди код в браузере, чтобы выбрать и послушать модели NAM."),58,187,565,72,18,false,3);
+            title(uiText("Use only a publishable key. Never enter a secret.","Вводи только публичный ключ. Секретный ключ не нужен."),230,335,410,40,16,false,2);
+            title(uiText("Codes and tokens stay out of projects. Reconnect after closing the editor.",
+                         "Код и токен не сохраняются в проекте. После закрытия окна редактора подключись заново."),58,393,578,53,16,false,2);
         }else if(!connected){
-            title("CONNECT THIS SESSION",84,101,510,37,18,true);
-            title("Open www.tone3000.com/activate and confirm this code.",84,151,534,42,19);
+            title(uiText("CONNECT THIS SESSION","ПОДКЛЮЧЕНИЕ"),84,101,510,37,18,true);
+            title(uiText("Open www.tone3000.com/activate and confirm this code.","Подтверди код на www.tone3000.com/activate"),84,151,534,42,19);
             title(code,179,198,420,96,59,true);
-            title("Keep this window open until the connection finishes.",117,376,507,34,17);
+            title(uiText("Keep this window open until the connection finishes.","Не закрывай окно до завершения подключения."),117,376,507,34,17);
         }else{
             artwork(g,{b.getX()+195,b.getY()+22,25,25},avatar,user,true);title("@"+user,224,18,98,33,14);
             if(!detail()){

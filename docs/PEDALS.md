@@ -1,6 +1,6 @@
 # Pedalboard
 
-Open **Pedals → Catalog** or **FX → Catalog**. The first opens on PRE and the second on POST. In Advanced use **Pre pedals** or **Post pedals** above the signal map.
+Open **Pedals → + Add effect** or **FX → + Add effect**. The first opens on PRE and the second on POST. In Chain use **PRE · Pedals** or **POST · Pedals** above the signal map.
 
 ![All 38 effects grouped by family](screens/ui/catalog.png)
 

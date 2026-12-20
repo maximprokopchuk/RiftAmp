@@ -301,7 +301,13 @@ int main(){
         if(!b||!b->isEnabled())return false;
         b->onClick();return true;
     };
-    CHECK(rack&&flow&&!p.route().advanced&&!click("Full chain"));
+    auto routeChoice=[&](const char* id){
+        auto* b=dynamic_cast<juce::Button*>(flow->findChildWithID(id));
+        if(!b||!b->isVisible()||!b->isEnabled())return false;
+        b->onClick();return true;
+    };
+    CHECK(rack&&flow&&!p.route().advanced&&click("Full chain")&&flow->isVisible());
+    CHECK(routeChoice("done")&&!p.route().advanced);
     juce::MemoryBlock initial;p.getStateInformation(initial);
     CHECK(click("Amp / NAM"));
     auto headButton=[&](int i){
@@ -337,13 +343,13 @@ int main(){
     rack->refresh();CHECK(headButton(3)->getToggleState());
     rack->setVisible(false);
     std::cout<<"Six native amps, UI selection, state, old projects and program changes OK\n";
-    CHECK(click("Advanced")&&flow->isVisible());
+    CHECK(click("Full chain")&&routeChoice("advanced")&&flow->isVisible());
     CHECK(capture("chain-editor"));
     auto order=p.route();order.move(3,8);p.changeRoute(order);p.toggleBlock(rift::Route::Gate);
     CHECK(!p.enabledBlock(0)&&p.route().order[8]==3);
     flow->setVisible(false);
-    CHECK(click("Simple")&&p.enabledBlock(0));
-    CHECK(click("Advanced")&&!p.enabledBlock(0)&&p.route().order[8]==3);
+    CHECK(click("Full chain")&&routeChoice("standard")&&routeChoice("done")&&p.enabledBlock(0));
+    CHECK(click("Full chain")&&routeChoice("advanced")&&!p.enabledBlock(0)&&p.route().order[8]==3);
     flow->setVisible(false);
     auto dir=juce::File::getCurrentWorkingDirectory().getChildFile("build-out");
     auto fixture=dir.getChildFile("reference.nam");

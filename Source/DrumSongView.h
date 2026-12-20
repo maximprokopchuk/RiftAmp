@@ -12,6 +12,7 @@ class DrumSongView final : public Component,private Timer {
     std::vector<History> undo;
     int selected=0,first=0,lit=-1,bar=-1,tempoStatus=0;
     String result;
+    bool standalone=false;
     Colour base,card,edge,key,muted,ink,accent;
     enum Action { Grid,Play,Export,Close,Pattern,Arrange,Loop,Follow,Earlier,Later,Edit,Add,Copy,Remove,Undo,actions };
     std::array<TextButton,actions> buttons;
@@ -147,7 +148,7 @@ class DrumSongView final : public Component,private Timer {
             case Pattern:next.enabled=false;break;
             case Arrange:next.enabled=true;break;
             case Loop:next.loop=!song.loop;break;
-            case Follow:next.follow=!song.follow;break;
+            case Follow:if(standalone)return;next.follow=!song.follow;break;
             case Export:choose();return;
             case Earlier:case Later:
                 target+=id==Earlier?-1:1;
@@ -207,15 +208,16 @@ class DrumSongView final : public Component,private Timer {
         label(g,{25,45,280,22},uiText("DRUM STUDIO    /    4/4","БАРАБАНЫ    /    4/4"),14,accent);
         label(g,{438,17,50,42},"BPM",15,muted);
         if(song.follow)label(g,{485,17,117,42},tempoStatus>0?String(tempoStatus*.001,2):String("--"),20,accent,centre);
-        label(g,{560,92,139,36},uiText("DAW start bar","Такт старта DAW"),16,song.follow?ink:muted);
-        label(g,{24,143,560,32},"Arrangement    /    "+String(song.count)+" sections    /    "+String(song.steps()/16)+" bars",18,ink);
+        if(!standalone)label(g,{560,92,139,36},uiText("DAW start bar","Такт старта DAW"),16,song.follow?ink:muted);
+        else label(g,{392,92,574,36},uiText("Pattern repeats two bars. Song plays the sections below.","Ритм повторяет два такта. Песня играет части по порядку."),16,muted,right,false);
+        label(g,{24,143,510,32},uiText("Sections   ","Частей   ")+String(song.count)+uiText("    /    Bars   ","    /    Тактов   ")+String(song.steps()/16),18,ink);
         String status=song.enabled?uiText("Playing song","Звучит песня"):uiText("Pattern  /  ","Ритм  /  ")+String(grooves[p.beat->getIndex()].name);
-        if(song.enabled&&bar<0)status="Song";
+        if(song.enabled&&bar<0)status=uiText("Song","Песня");
         if(song.follow){
             if(tempoStatus<=0)status=tempoStatus<0?uiText("Waiting for host BPM and PPQ","Ожидание темпа и позиции DAW"):uiText("Turn off Follow DAW for local play","Для ручного запуска отключи «Темп DAW»");
             else status=!p.drumPlay->get()?uiText("Arm to follow DAW","Нажми «С DAW» для запуска"):bar>=0?uiText("DAW  /  Playing","DAW  /  Играет"):uiText("DAW  /  Armed","DAW  /  Готово");
         }
-        if(bar>=0)status+="    /    Bar "+String(bar+1);
+        if(bar>=0)status+=uiText("    /    Bar ","    /    Такт ")+String(bar+1);
         label(g,{537,143,429,32},status,16,accent,right);
         for(int i=0;i<song.count;++i){
             const auto x=24.f+942.f*song.steps(i)/song.steps();
@@ -299,6 +301,10 @@ public:
         numeric(startBar,"DAW start",701,92,122,999);
         numeric(tempo,"Song tempo",485,21,117,0);
         style();refresh();
+    }
+    void setStandalone(bool local){
+        standalone=local;
+        buttons[Follow].setVisible(!local);startBar.setVisible(!local);
     }
     void start(){
         constexpr const char* ru[]={"Сетка","Пуск","Экспорт MIDI","Закрыть","Ритм","Песня","По кругу","Темп DAW",

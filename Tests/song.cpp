@@ -144,8 +144,24 @@ int main(){
     p.chooseSkin(2);view.setSize(720,559);view.openSong();snapshot(view,"song-small");
     press("Drumgrid");CHECK(!panel->isVisible());
     practice::Session session;std::atomic<bool> monitor{true};
-    PracticeView tools(session,monitor);tools.setSize(720,559);tools.setVisible(true);
-    session.prepare(48000);
-    session.loop.snapToBar=true;tools.refresh();snapshot(tools,"practice-snap");
+    auto local=p.drums.song();local.follow=false;CHECK(p.drums.changeSong(local));
+    Component owner;PracticeBar bar(p);owner.addAndMakeVisible(bar);bar.applyTheme(p.palette());
+    {
+        PracticeView tools(session,monitor,bar);tools.applyTheme(p.palette());
+        tools.setSize(720,559);tools.setVisible(true);
+        session.prepare(48000);
+        session.loop.snapToBar=true;tools.refresh();snapshot(tools,"practice-snap");
+        auto* snap=dynamic_cast<Button*>(tools.findChildWithID("snapLoop"));
+        CHECK(bar.getParentComponent()==&tools&&snap&&snap->isEnabled()&&snap->getToggleState());
+        *p.drumPlay=false;tools.refresh();CHECK(!snap->isEnabled()&&!snap->getToggleState()&&session.loop.snapToBar);
+        tools.setVisible(false);CHECK(bar.getParentComponent()==&owner);
+        tools.setSize(990,768);tools.setVisible(true);CHECK(bar.getParentComponent()==&tools);
+        const bool language=uiRussian();
+        uiChoice().store(true);tools.applyTheme(p.palette());bar.translate();snapshot(tools,"practice-ru");
+        auto* selector=dynamic_cast<ComboBox*>(bar.findChildWithID("rhythmPattern"));
+        CHECK(selector&&selector->getText()==uiText("Song","Песня"));
+        uiChoice().store(language);
+    }
+    CHECK(bar.getParentComponent()==&owner);
     std::cout<<"Song editor controls and renders OK\n";
 }

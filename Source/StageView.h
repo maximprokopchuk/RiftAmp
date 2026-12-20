@@ -1,50 +1,15 @@
 #pragma once
-#include "UiLanguage.h"
+#include "SceneView.h"
 #include "StageSet.h"
 namespace rift {
 // Editor / MIDI dispatch on the message thread. No callbacks from processBlock.
-class StageView final:public Component,private ListBoxModel,private Timer,public FileDragAndDropTarget {
-    using Box=Rectangle<float>;
-    struct Ink {
-        Colour accent,fg,muted,edge,base,panel,black;
-    } c;
-    static void text(Graphics& g,Box b,const String& s,float px,Colour col,bool heavy=true,
-                     int align=Justification::centredLeft,float tracking=.01f){
-        g.setColour(col);g.setFont(FontOptions(px,heavy?Font::bold:Font::plain).withKerningFactor(tracking));
-        g.drawFittedText(s,b.toNearestInt(),Justification(align),1,.65f);
-    }
-    static void tile(Graphics& g,Box b,Colour bg,Colour edge,float radius=11){
-        g.setColour(bg);g.fillRoundedRectangle(b,radius);
-        g.setColour(edge);g.drawRoundedRectangle(b.reduced(.65f),radius,1.3f);
-    }
-    struct Pad final:TextButton {
-        Ink ink;
-        int scene=-1;
-        bool primary=false;
-        explicit Pad(String name={}):TextButton(name){
-            setComponentID("stage"+name.removeCharacters(" "));setTitle(name);
-            setMouseCursor(MouseCursor::PointingHandCursor);
-        }
-        void paintButton(Graphics& g,bool over,bool down)override{
-            const bool enabled=isEnabled(),on=enabled&&(primary||getToggleState());
-            auto b=getLocalBounds().toFloat();
-            auto fg=on?ink.black:enabled?ink.fg:ink.muted.withAlpha(.55f);
-            auto bg=on?ink.accent:ink.panel;
-            if(enabled&&(over||down))bg=bg.interpolatedWith(ink.fg,down?.22f:.1f);
-            tile(g,b,bg,on||over||hasKeyboardFocus(false)?ink.accent:ink.edge,7);
-            if(scene>=0){
-                const float h=b.getHeight();
-                StageView::text(g,{0,h*.05f,b.getWidth(),h*.63f},String(scene+1),h*.6f,fg,true,Justification::centred);
-                StageView::text(g,{7,h*.64f,b.getWidth()-14,h*.26f},enabled?getButtonText():uiText("EMPTY","ПУСТО"),
-                     h*.157f,fg,true,Justification::centred);
-            }else StageView::text(g,b.reduced(4),getButtonText(),jmin(b.getWidth()*.16f,b.getHeight()*.41f),fg,true,Justification::centred);
-        }
-    };
+class StageView final:public Component,private LiveStyle,private ListBoxModel,private Timer,public FileDragAndDropTarget {
     Processor& p;
     File root;
     StageSet set;
     ListBox songs{"Stage set list",this};
     Pad close{"Done"},edit{"Edit set"},prev{"Previous"},next{"Next"},scenes[4];
+    Pad bank{"Scenes"},perform{"Perform"},discard{"Discard"};
     Pad earlier{"Move up"},later{"Move down"},remove{"Remove"},undo{"Undo"},reload{"Reload"};
     Pad current{"Use current"},importTone{"Open .rift"},update{"Update song"},add{"+ Add song"};
     ComboBox sound;
@@ -68,9 +33,7 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
     void report(String s,bool error=false){notice=s;isError=error;repaint();}
     void style(){
         skin=p.skin.load();
-        const auto& t=Theme::get(skin);
-        c={t.accent,t.text,t.tint(0xffbeb8b3),t.tint(0xff46433e),t.tint(0xff141313),t.tint(0xff232220),t.tint(0xff0d0c0c)};
-        for(auto* child:getChildren())if(auto* pad=dynamic_cast<Pad*>(child))pad->ink=c;
+        applyLiveStyle(*this,Theme::get(skin));
         title.setColour(TextEditor::textColourId,c.fg);
         title.setColour(TextEditor::backgroundColourId,c.black);
         title.setColour(TextEditor::outlineColourId,c.edge);
@@ -104,6 +67,11 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
             scenes[i].setToggleState(i==scene,dontSendNotification);
         }
     }
+    bool bankChanged()const{
+        if(active()<0)return true;
+        for(int i=0;i<4;i++)if(playedBank[size_t(i)].getDynamicObject()!=p.scenes.read(i).getDynamicObject())return true;
+        return false;
+    }
     bool matches()const{
         if(active()<0)return false;
         if(!isPositiveAndBelow(drawnScene,4))return drawnPatch==played&&drawnProgram==playedProgram;
@@ -118,16 +86,34 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
         add.setEnabled(set.size()<StageSet::limit&&set.loaded());undo.setEnabled(set.canUndo());
         songs.updateContent();songs.repaint();repaint();
     }
+    bool draft()const{
+        if(!editing)return false;
+        int choice=sound.getSelectedId();
+        if(!set.contains(selected))return title.getText().isNotEmpty()||choice!=1;
+        const auto& row=set.songs()[size_t(selected)];
+        if(title.getText()!=row.title)return true;
+        if(row.program>=0)return choice!=row.program+1;
+        return choice!=numPresets+1||embedded.getDynamicObject()!=row.tone.getDynamicObject();
+    }
+    // Guard every navigation and list action that would rebuild the fields.
+    bool canLeave(){
+        if(!draft())return true;
+        if(set.contains(selected))songs.selectRow(selected);else songs.deselectAllRows();
+        discard.setVisible(true);
+        report(uiText("Unsaved song. Update, add or discard the draft first.",
+                      "Есть правки. Обнови песню, добавь новую или сбрось черновик."),true);
+        return false;
+    }
     void assign(const var& data){
-        if(!Library::valid(data)||!Scenes::valid(data)){report("Cannot read this .rift sound.",true);return;}
+        if(!Library::valid(data)||!Scenes::valid(data)){report(uiText("Cannot read this .rift sound.","Не удалось прочитать .rift. Проверь файл и размер до 64 КБ."),true);return;}
         embedded=data;
         if(sound.indexOfItemId(numPresets+1)<0)sound.addItem("Snapshot",numPresets+1);
-        sound.changeItemText(numPresets+1,"Saved tone   /   "+data["name"].toString());
+        sound.changeItemText(numPresets+1,uiText("Saved tone   /   ","Копия звука   /   ")+data["name"].toString());
         sound.setSelectedId(numPresets+1,dontSendNotification);
         if(title.getText().trim().isEmpty())title.setText(data["name"].toString(),false);
     }
     void select(int i){
-        selected=set.contains(i)?i:-1;
+        discard.setVisible(false);selected=set.contains(i)?i:-1;
         if(selected>=0){
             songs.selectRow(selected);songs.scrollToEnsureRowIsOnscreen(selected);
         }else songs.deselectAllRows();
@@ -136,7 +122,7 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
             for(int j=0;j<numPresets;j++)
                 sound.addItem(number(j+1)+"   "+presets[j]+"   /   "+headNames[presetHead(j)],j+1);
             embedded=var{};
-            if(selected<0){title.clear();sound.setSelectedId(1,dontSendNotification);}
+            if(selected<0){title.setText({},false);sound.setSelectedId(1,dontSendNotification);}
             else{
                 auto& row=set.songs()[size_t(i)];
                 title.setText(row.title,false);
@@ -147,7 +133,7 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
         buttons();
     }
     void mode(bool value){
-        editing=value;edit.setButtonText(value?uiText("Perform","Играть"):uiText("Edit set","Правка"));edit.setTitle(edit.getButtonText());
+        editing=value;edit.setButtonText(value?uiText("Perform","Играть"):uiText("Edit set","Править сет"));edit.setTitle(edit.getButtonText());
         for(auto* pad:{&earlier,&later,&remove,&undo,&reload,&current,&importTone,&update,&add})pad->setVisible(value);
         sound.setVisible(value);title.setVisible(value);
         for(auto* pad:{&scenes[0],&scenes[1],&scenes[2],&scenes[3],&prev,&next})pad->setVisible(!value);
@@ -155,7 +141,7 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
     }
     void write(StageSet::Rows rows,int index){
         if(!set.commit(std::move(rows))){report(set.error(),true);return;}
-        previousEdit=selected;select(index);report("Saved on this device.");
+        previousEdit=selected;select(index);report(uiText("Saved on this device.","Сет-лист сохранён на устройстве."));
     }
     void save(bool append){
         auto rows=set.songs();
@@ -175,26 +161,26 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
         write(std::move(rows),to);
     }
     void move(int delta){
-        if(!set.contains(selected)||!set.contains(selected+delta))return;
+        if(!canLeave()||!set.contains(selected)||!set.contains(selected+delta))return;
         auto rows=set.songs();
         std::swap(rows[size_t(selected)],rows[size_t(selected+delta)]);
         write(std::move(rows),selected+delta);
     }
     void fileTone(const File& file){
-        if(!file.hasFileExtension("rift")){report("Choose a .rift file.",true);return;}
+        if(!file.hasFileExtension("rift")){report(uiText("Choose a .rift file.","Выбери файл .rift."),true);return;}
         auto data=StageSet::importTone(file);
-        if(!Library::valid(data)||!Scenes::valid(data)){report("Cannot read this .rift sound.",true);return;}
-        assign(data);report("Choose Update song or Add song to keep this sound.");
+        if(!Library::valid(data)||!Scenes::valid(data)){report(uiText("Cannot read this .rift sound.","Не удалось прочитать .rift. Проверь файл и размер до 64 КБ."),true);return;}
+        assign(data);report(uiText("Choose Update song or Add song to keep this sound.","Чтобы сохранить звук, обнови песню или добавь новую."));
     }
     void browse(){
-        chooser=std::make_unique<FileChooser>("Choose a RIFT sound",root,"*.rift");
+        chooser=std::make_unique<FileChooser>(uiText("Choose a RIFT sound","Выбери пресет RIFT"),root,"*.rift");
         chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles,
             [self=Component::SafePointer<StageView>(this)](const FileChooser& box){
                 if(self&&self->editing&&box.getResult()!=File{})self->fileTone(box.getResult());
             });
     }
     int getNumRows()override{return set.size();}
-    void choose(int i){if(editing)select(i);else playSong(i);}
+    void choose(int i){if(!editing)playSong(i);else if(canLeave()){select(i);report({});}}
     void listBoxItemClicked(int i,const MouseEvent&)override{choose(i);}
     void returnKeyPressed(int i)override{choose(i);}
     void paintListBoxItem(int i,Graphics& g,int w,int h,bool)override{
@@ -215,22 +201,23 @@ class StageView final:public Component,private ListBoxModel,private Timer,public
         }else if(row.title==caption){
             int stored=0;
             if(auto* slots=row.tone["scenes"].getArray())for(auto& tone:*slots)stored+=tone.isObject()?1:0;
-            caption=stored?"Saved tone   /   "+String(stored)+(stored==1?" scene":" scenes"):"Saved tone";
+            caption=uiText("Saved tone","Копия звука");if(stored)caption+=uiText("   /   Scenes  ","   /   Сцен  ")+String(stored);
         }
         text(g,{54,35,width-78,22},caption,16,c.muted,false);
         if(live){g.setColour(c.accent);g.fillEllipse(width-21,height*.5f-4,8,8);}
     }
 public:
+    std::function<void()> showScenes;
     explicit StageView(Processor& proc,File directory=Library::directory()):p(proc),root(directory),set(root){
         setComponentID("stage");setTitle("Stage");setOpaque(true);setWantsKeyboardFocus(true);
-        for(auto* b:{&close,&edit,&prev,&next,&earlier,&later,&remove,&undo,&reload,&current,&importTone,&update,&add})addAndMakeVisible(b);
+        for(auto* b:{&bank,&perform,&discard,&close,&edit,&prev,&next,&earlier,&later,&remove,&undo,&reload,&current,&importTone,&update,&add})addAndMakeVisible(b);
         next.primary=add.primary=true;
         for(int i=0;i<4;i++){
             auto& pad=scenes[i];pad.scene=i;
             pad.setTitle("Scene "+String(i+1));pad.setComponentID("stageScene"+String(i+1));
             pad.onClick=[this,i]{
                 if(p.hasScene(i)&&p.recallScene(i)){report({});timerCallback();}
-                else report("Scene unavailable.",true);
+                else report(uiText("Scene unavailable.","Сцена недоступна."),true);
             };
             addAndMakeVisible(pad);
         }
@@ -239,29 +226,44 @@ public:
         title.setComponentID("stageTitle");title.setTitle("Song title");title.setInputRestrictions(48);
         title.setTextToShowWhenEmpty("Song name",Colours::grey);
         sound.setComponentID("stageSound");sound.setTitle("Song sound");
-        close.onClick=[this]{setVisible(false);};
-        edit.onClick=[this]{mode(!editing);};
+        sound.onChange=[this]{repaint();};
+        close.onClick=[this]{if(canLeave())setVisible(false);};
+        edit.onClick=[this]{if(canLeave())mode(!editing);};
+        perform.setToggleState(true,dontSendNotification);
+        perform.onClick=[this]{if(editing&&canLeave())mode(false);};
+        bank.onClick=[this]{if(showScenes&&canLeave()){setVisible(false);showScenes();}};
+        discard.onClick=[this]{select(selected);report(uiText("Draft discarded.","Черновик сброшен."));};
+        title.onEscapeKey=[this]{keyPressed(KeyPress(KeyPress::escapeKey));};
         prev.onClick=[this]{step(-1);};next.onClick=[this]{step(1);};
         earlier.onClick=[this]{move(-1);};later.onClick=[this]{move(1);};
         remove.onClick=[this]{
-            if(!set.contains(selected))return;
+            if(!canLeave()||!set.contains(selected))return;
             auto rows=set.songs();rows.erase(rows.begin()+selected);
             write(std::move(rows),jmin(selected,set.size()-2));
         };
         undo.onClick=[this]{
-            if(set.undo()){select(previousEdit);report("Last edit undone.");}
+            if(!canLeave())return;
+            if(set.undo()){select(previousEdit);report(uiText("Last edit undone.","Последняя правка отменена."));}
             else report(set.error(),true);
         };
         reload.onClick=[this]{
-            if(set.load()){select(0);report("Reloaded from this device.");}
+            if(!canLeave())return;
+            if(set.load()){select(0);report(uiText("Reloaded from this device.","Сет-лист заново загружен с устройства."));}
             else report(set.error(),true);
         };
-        current.onClick=[this]{report("Choose Update song or Add song to keep this sound.");assign(p.patch(p.patchName()));};
+        current.onClick=[this]{report(uiText("Choose Update song or Add song to keep this sound.","Чтобы сохранить звук, обнови песню или добавь новую."));assign(p.patch(p.patchName()));};
         importTone.onClick=[this]{browse();};
         update.onClick=[this]{save(false);};add.onClick=[this]{save(true);};
         style();mode(false);
     }
     void open(){
+        if(isVisible()&&editing&&!canLeave())return;
+        bank.setButtonText(uiText("Scenes","Сцены"));
+        perform.setButtonText(uiText("Stage","Концерт"));
+        discard.setButtonText(uiText("Discard draft","Сбросить черновик"));
+        title.setTextToShowWhenEmpty(uiText("Song name","Название песни"),Colours::grey);
+        title.setTitle(uiText("Song name","Название песни"));
+        sound.setTitle(uiText("Song sound","Звук песни"));
         close.setButtonText(uiText("Done","Готово"));
         prev.setButtonText(uiText("Previous","Назад"));
         next.setButtonText(uiText("Next","Вперёд"));
@@ -269,11 +271,11 @@ public:
         later.setButtonText(uiText("Move down","Вниз"));
         remove.setButtonText(uiText("Remove","Удалить"));
         undo.setButtonText(uiText("Undo","Отмена"));
-        reload.setButtonText(uiText("Reload","Вернуть"));
-        current.setButtonText(uiText("Use current","Текущий"));
+        reload.setButtonText(uiText("Reload","С диска"));
+        current.setButtonText(uiText("Use current","Текущий звук"));
         importTone.setButtonText(uiText("Open .rift","Из .rift"));
-        update.setButtonText(uiText("Update song","Обновить"));
-        add.setButtonText(uiText("+ Add song","+ Песня"));
+        update.setButtonText(uiText("Update song","Обновить песню"));
+        add.setButtonText(uiText("+ Add song","+ Добавить песню"));
 
         setVisible(true);toFront(true);
         if(isShowing())grabKeyboardFocus();
@@ -289,7 +291,7 @@ public:
             p.applyPreset(song.program,true);
             p.scenes.replace({});p.dirty();
         }
-        else if(!p.recall(song.tone)){report("Sound unavailable. Previous song kept.",true);return false;}
+        else if(!p.recall(song.tone)){report(uiText("Sound unavailable. Previous song kept.","Звук недоступен. Осталась предыдущая песня."),true);return false;}
         activeId=song.id;played=p.patchName();playedProgram=p.getCurrentProgram();
         for(int n=0;n<4;n++)playedBank[size_t(n)]=p.scenes.read(n);
         if(!editing)select(i);
@@ -311,7 +313,7 @@ public:
         if(isInterestedInFileDrag(files))fileTone(File(files[0]));
     }
     bool keyPressed(const KeyPress& key)override{
-        if(key==KeyPress::escapeKey){if(editing)mode(false);else setVisible(false);return true;}
+        if(key==KeyPress::escapeKey){if(!canLeave())return true;if(editing)mode(false);else setVisible(false);return true;}
         if(editing||key.getModifiers().isAnyModifierKeyDown())return false;
         if(key==KeyPress::leftKey||key==KeyPress::rightKey){step(key==KeyPress::leftKey?-1:1);return true;}
         int n=key.getKeyCode()-'1';
@@ -320,6 +322,7 @@ public:
     }
     void resized()override{
         auto place=[&](Component& child,Box b){child.setBounds((b*scale()).translated(origin().x,origin().y).toNearestInt());};
+        place(bank,{203,17,134,49});place(perform,{345,17,134,49});place(discard,{726,677,209,46});
         place(edit,{651,17,161,49});place(close,{824,17,111,49});
         songs.setRowHeight(roundToInt(65*scale()));place(songs,{30,151,309,488});
         place(prev,{373,556,254,90});place(next,{639,556,296,90});
@@ -330,17 +333,12 @@ public:
         place(update,{400,420,249,54});place(add,{659,420,249,54});
         place(earlier,{400,535,163,43});place(later,{573,535,163,43});place(remove,{746,535,162,43});
         place(undo,{400,590,249,43});place(reload,{659,590,249,43});
-        title.setFont(FontOptions(22*scale()));title.setIndents(roundToInt(12*scale()),roundToInt(10*scale()));
+        title.applyFontToAllText(FontOptions(22*scale()));title.setIndents(roundToInt(12*scale()),roundToInt(10*scale()));
     }
     void paint(Graphics& g)override{
         g.fillAll(c.base);g.addTransform(AffineTransform::scale(scale()).translated(origin().x,origin().y));
-        for(int i=0;i<3;i++){
-            Path stripe;stripe.addRectangle(43.f+i*12,29.f,8.f,27.f);
-            g.setColour(c.accent);g.fillPath(stripe,AffineTransform::shear(-.34f,0));
-        }
-        text(g,{85,17,232,48},uiText("STAGE","КОНЦЕРТ"),34,c.fg,true,Justification::centredLeft,.12f);
-        if(bypassed)text(g,{277,17,331,48},uiText("AMP BYPASSED","УСИЛИТЕЛЬ В ОБХОДЕ"),21,Colour(0xffff8978),true,Justification::centred,.08f);
-        g.setColour(c.edge);g.drawLine(23,84,935,84);
+        liveHeader(g);
+        if(bypassed)text(g,{488,17,154,48},uiText("AMP BYPASSED","УСИЛ. ВЫКЛ"),17,Colour(0xffff8978),true,Justification::centred);
         tile(g,{22,107,326,547},c.black,c.edge);
         text(g,{41,112,212,37},uiText("SET LIST","СЕТ-ЛИСТ"),16,c.muted,true,Justification::centredLeft,.13f);
         text(g,{222,112,102,37},String(set.size())+(set.size()==1?uiText(" SONG"," ТРЕК"):uiText(" SONGS"," В СПИСКЕ")),14,c.muted,true,Justification::centredRight,.06f);
@@ -349,7 +347,10 @@ public:
             tile(g,{373,107,562,547},c.panel,c.edge);
             text(g,{400,127,400,40},selected>=0?uiText("EDIT SONG   /   ","ПРАВКА   /   ")+number(selected+1):uiText("NEW SONG","НОВАЯ ПЕСНЯ"),20,c.accent,true,Justification::centredLeft,.08f);
             text(g,{400,254,410,32},uiText("FACTORY OR SAVED TONE","ЗАВОДСКОЙ ИЛИ СВОЙ ПРЕСЕТ"),16,c.muted,true,Justification::centredLeft,.09f);
-            g.setColour(c.edge);g.drawLine(400,507,908,507);
+            text(g,{400,477,508,35},sound.getSelectedId()==numPresets+1
+                 ?uiText("Snapshot excludes external NAM and IR files.","В копию не входят внешние файлы NAM и IR.")
+                 :uiText("Factory songs clear the four scene slots.","Заводская песня очистит все четыре сцены."),17,c.muted,false);
+            g.setColour(c.edge);g.drawLine(400,519,908,519);
         }else{
             const int pos=active();
             const bool match=matches();
@@ -380,12 +381,15 @@ public:
         g.setColour(c.edge);g.drawLine(23,679,935,679);
         auto info=notice;
         if(info.isEmpty()){
-            if(editing)info="Edit a row or add a new song. Drop a .rift file to copy its sound and scenes.";
-            else if(hasBank&&active()<0&&set.size())info="Changing songs replaces your scenes. Save them first with Edit set  /  Use current.";
-            else if(active()+1<set.size())info="UP NEXT     /     "+set.songs()[size_t(active()+1)].title;
-            else info=set.size()?"End of set":"Use Edit set to add your first song.";
+            if(editing)info=uiText("Drop one .rift file up to 64 KB to copy its sound and scenes.",
+                                    "Перетащи один файл .rift до 64 КБ, чтобы скопировать звук и сцены.");
+            else if(hasBank&&set.size()&&bankChanged())info=uiText(
+                "Changing songs replaces your scenes. Save them in Scenes first.",
+                "Смена песни заменит сцены. Сначала сохрани их во вкладке «Сцены».");
+            else if(active()+1<set.size())info=uiText("UP NEXT     /     ","ДАЛЕЕ     /     ")+set.songs()[size_t(active()+1)].title;
+            else info=set.size()?uiText("End of set","Конец сет-листа"):uiText("Use Edit set to add your first song.","Открой «Править сет» для добавления песни.");
         }
-        text(g,{27,686,908,38},info,18,isError?Colour(0xffff8978):c.muted);
+        text(g,{27,686,discard.isVisible()?683.f:908.f,38},info,18,isError?Colour(0xffff8978):c.muted);
     }
 };
 }

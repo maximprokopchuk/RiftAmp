@@ -28,6 +28,16 @@ int main(){
         button->onClick();return true;
     };
     auto click=[&](String id){return press(view,id);};
+    auto label=[](Component& parent,String id){
+        auto* b=dynamic_cast<Button*>(parent.findChildWithID(id));
+        return b?b->getButtonText():String();
+    };
+    auto fits=[](Component& parent){
+        for(auto* child:parent.getChildren())if(child->isVisible()){
+            if(!parent.getLocalBounds().contains(child->getBounds())||child->getBounds().isEmpty())return false;
+        }
+        return true;
+    };
     auto slide=[](Component& parent,String id,double value){
         auto* s=dynamic_cast<Slider*>(parent.findChildWithID(id));
         if(!s||!s->isVisible())return false;
@@ -61,6 +71,13 @@ int main(){
         CHECK(click("powerOption1")&&bank.snapshot().tube==1);
         CHECK(capture("power-"+String(w)));
         CHECK(!click("micPage"));view.open(1);
+        CHECK(label(view,"micPage")==rift::uiText("Model","Модель"));
+        if(w==720){
+            view.setSize(720,480);mixer.setSize(720,480);
+            CHECK(fits(view)&&click("chooseCab")&&fits(view)&&click("closePower")&&view.isVisible());
+            CHECK(click("dualPage")&&fits(mixer)&&press(mixer,"openRoom")&&fits(view)&&click("micPage"));
+            view.setSize(w,h);mixer.setSize(w,h);
+        }
         CHECK(click("resetPower")&&click("chooseCab"));
         CHECK(capture("cab-gallery-"+String(w)));
         CHECK(view.keyPressed(KeyPress(KeyPress::escapeKey))&&view.isVisible());
@@ -117,6 +134,11 @@ int main(){
         CHECK(slide(mixer,"lowCut",92)&&p.read(rift::lowCut)==92);
         CHECK(slide(mixer,"cabBlend",47)&&std::abs(p.cabBlend->get()-47)<.01f);
         CHECK(press(mixer,"autoAlign")&&p.rig.setup().align);
+        const auto polarity=p.rig.status().inverted;
+        CHECK(press(mixer,"invertB")&&p.rig.status().inverted!=polarity);
+        CHECK(slide(mixer,"offsetIR",1.25)&&p.rig.setup().offsetMs==1.25);
+        CHECK(press(mixer,"resetPhase")&&!p.rig.status().inverted&&!p.rig.status().shift&&!p.rig.setup().align);
+        CHECK(press(mixer,"autoAlign"));
         CHECK(capture("cab-dual-"+String(w)));
         CHECK(press(mixer,"cabSwitch")&&!p.enabledBlock(rift::Route::Cabinet));
         CHECK(!dynamic_cast<TextButton*>(mixer.findChildWithID("enablePair"))->getToggleState());
@@ -132,6 +154,12 @@ int main(){
             CHECK(!p.rig.setup().dual&&p.rig.setup().singleIR&&p.rig.setup().a==3);
             CHECK(!click("micType2")&&slide(view,"lowCut",86));
             CHECK(capture("cab-wave-"+String(w)));
+            CHECK(click("singleCab")&&!p.rig.setup().singleIR&&!p.rig.setup().files[0].bytes.isEmpty());
+            CHECK(bank.snapshot().sameMics(saved)&&!p.enabledBlock(rift::Route::Cabinet));
+            CHECK(click("chooseCab"));
+            auto* embedded=dynamic_cast<ComboBox*>(view.findChildWithID("userIR"));CHECK(embedded);
+            embedded->setSelectedId(1,sendNotificationSync);
+            CHECK(p.rig.setup().singleIR&&!p.rig.setup().dual);
             MemoryOutputStream state;p.rig.write(state);
             MemoryInputStream input(state.getData(),state.getDataSize(),false);
             rift::ExternalRig restored;restored.restore(&input);
@@ -160,7 +188,17 @@ int main(){
         CHECK(click("singleCab")&&!p.rig.setup().dual&&p.rig.setup().b==2);
         CHECK(bank.snapshot().sameMics(saved)&&p.rig.setup().a==3&&!p.rig.setup().files[0].bytes.isEmpty());
         CHECK(p.configureRig({}));
-        mixer.open(0);CHECK(capture("amp-nam-"+String(w)));CHECK(press(mixer,"closeRig"));
+        mixer.open(0);CHECK(fits(mixer)&&capture("amp-nam-"+String(w)));
+        auto* shelf=mixer.findChildWithID("namLibrary");auto* web=mixer.findChildWithID("toneView");
+        CHECK(shelf&&web&&press(mixer,"myNAM")&&shelf->isVisible()&&fits(*shelf));
+        CHECK(capture("nam-shelf-"+String(w))&&press(*shelf,"browseTones")&&web->isVisible()&&fits(*web));
+        CHECK(capture("tone-entry-"+String(w)));
+        CHECK(press(*web,"Done")&&!web->isVisible()&&shelf->isVisible());
+        CHECK(press(*shelf,"closeLibrary")&&!shelf->isVisible()&&mixer.isVisible());
+        CHECK(press(mixer,"browseTones")&&web->isVisible()&&press(*web,"Done")&&mixer.isVisible());
+        CHECK(press(mixer,"closeRig"));
+        mixer.openLibrary();CHECK(press(*shelf,"closeLibrary")&&!mixer.isVisible());
+        mixer.openCatalog(false);CHECK(press(*web,"Done")&&!mixer.isVisible());
         set(Studio::Early,39);set(Studio::Size,7);
         set(Studio::Ambience,24);set(Studio::Damping,44);
         CHECK(click("roomPage"));CHECK(capture("room-"+String(w)));
@@ -203,5 +241,38 @@ int main(){
         view.open(1);
         CHECK(view.keyPressed(KeyPress(KeyPress::escapeKey))&&!view.isVisible());
     }
-    std::cout<<"Power controls, state, draggable mics and scalable renders OK\n";
+    // Reopening an editor preserves a session preview, without its account.
+    // An injected transport never leaves this process, even on regression.
+    {
+        auto setup=p.rig.setup();
+        const String data=R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.5]})";
+        setup.files[2]={"Preview",{data.toRawUTF8(),data.getNumBytesAsUTF8()},true,{15,1,"1","Test","Current"}};
+        setup.nam=true;CHECK(p.configureRig(setup));
+        auto fake=[](const rift::t3k::Request&)->rift::t3k::Reply{
+            const String reply=R"({"device_code":"test","user_code":"TEST-CODE","interval":600,"expires_in":600})";
+            return {200,{reply.toRawUTF8(),reply.getNumBytesAsUTF8()},{}};
+        };
+        auto wait=[](auto ready){
+            for(int n=0;n<50;n++){
+                Thread::sleep(20);Timer::callPendingTimersSynchronously();
+                if(ready())return true;
+            }
+            return false;
+        };
+        rift::ToneView demo(p,rift::t3k::Client(fake));demo.setSize(720,559);
+        bool signedOut=false,back=false,returned=false;
+        demo.onSignOut=[&]{signedOut=true;};demo.onBack=[&]{back=true;};demo.onReturnToAmp=[&]{returned=true;};
+        auto* key=dynamic_cast<TextEditor*>(demo.findChildWithID("clientId"));CHECK(key);
+        for(int close=0;close<2;++close){
+            demo.openFromLibrary(Colours::orange);key->setText("test-public");
+            CHECK(press(demo,"Connect")&&key->isEmpty());
+            CHECK(wait([&]{return demo.findChildWithID("Open activation page")->isVisible();}));
+            CHECK(press(demo,close?"Done":"Sign out"));
+            CHECK(wait([&]{return demo.findChildWithID("Connect")->isEnabled();}));
+            CHECK(!signedOut&&p.rig.currentTone().pack==15);
+        }
+        CHECK(back&&!returned&&!demo.isVisible());
+        demo.open(Colours::orange,false,true);CHECK(press(demo,"Done")&&returned);
+    }
+    std::cout<<"Cabinet sources, draggable mics, polarity, model navigation and offline sign-in cancellation OK\n";
 }

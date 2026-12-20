@@ -14,7 +14,7 @@ Download the raw files. In RIFT 0.18, open **Preset name → Import**, choose a 
 
 ## Shape the sound
 
-In [Signal graph](GRAPH.md), drag a block to change the order within a path. Copy it across paths to try variants. Both paths begin at IN and end at the mixer. Choose Simple to return to the original single path.
+In [Signal graph](GRAPH.md), drag a block to change the order within a path. Copy it across paths to try variants. Both paths begin at IN and end at the mixer. Choose Standard to return to the original single path.
 
 ![Drag-and-drop signal paths with the mixer](screens/rig/graph.png)
 
@@ -63,6 +63,6 @@ The [diagnostics](DIAGNOSTICS.md) screenshot uses a synthetic test signal. Measu
 
 1. Скачай [Pulse](examples/Pulse.rift) и [Pulse Room](examples/Pulse%20Room.rift). В RIFT 0.18 открой **Preset name → Import** и выбери файл. В **My tones** нажми на импортированный пресет. Для сравнения выключи NAM, второй кабинет и внешние IR.
 2. Зацикли рифф с приглушёнными нотами. Сравни Ironclad и Pulse. В **Master EQ** посмотри, как реагирует полоса на 155 Гц. Pulse Room добавит реакцию выходного каскада и короткие отражения комнаты. Сравни тихие и сильные удары. Выровняй громкость на слух ручкой Output.
-3. Открой [схему сигнала](GRAPH.ru.md). В Advanced перетащи блоки и подключи ветку B. Обе ветки получают общий вход и сходятся в микшере. Сохрани несколько вариантов в **Scenes**. Через **Stage → Edit set → Use current** перенеси их в [сет-лист](STAGE.md#концертный-режим).
+3. Открой [схему сигнала](GRAPH.ru.md). В разделе «Цепь» перетащи блоки и подключи ветку B. Обе ветки получают общий вход и сходятся в микшере. Сохрани несколько вариантов в **Scenes**. Через **Stage → Edit set → Use current** перенеси их в [сет-лист](STAGE.md#концертный-режим).
 4. Поставь 168 BPM и размер 4/4. Перетащи [DrumSong.mid](examples/DrumSong.mid) на дорожку программного инструмента с барабанами General MIDI. Чтобы сравнить со встроенной драм-машиной, заглуши дорожку с MIDI. В RIFT выбери **Drum song → Song → Follow DAW → Arm DAW**. Включи транспорт Logic и проверь сбивки при перемотке. Экспорт сохраняет текущий темп без карты его изменений.
 5. Если на одном фрагменте пропадает синхронность, открой [Diagnostics](DIAGNOSTICS.ru.md), нажми **Reset stats** и проиграй участок. Запиши размер блока, Reported latency и Over budget. Эти данные помогут отличить перегрузку от постоянной задержки. Для измерения полного пути от входа до выхода нужна отдельная проверка с интерфейсом.

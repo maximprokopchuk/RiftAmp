@@ -58,14 +58,16 @@ int main(){
     CHECK(!view.findChildWithID("A / B")&&!view.findChildWithID("Compare"));
     auto* undo=view.findChildWithID("Undo");auto* redo=view.findChildWithID("Redo");
     CHECK(undo&&redo&&!undo->isEnabled()&&!redo->isEnabled());
-    CHECK(click("Simple")&&!p.parallel.enabled());
+    auto standard=[&]{return click("Full chain")&&press(*graph,"standard")&&press(*graph,"done");};
+    CHECK(standard()&&!p.parallel.enabled());
+    CHECK(!view.findChildWithID("Simple")&&!view.findChildWithID("Advanced"));
     CHECK(click("Power")&&p.read(power)==0);
     CHECK(shot("bypass")&&click("Restore power")&&p.read(power)==1);
     CHECK(!view.findChildWithID("Restore power")->isVisible());
     const bool originalLanguage=uiRussian();
     p.setCurrentProgram(0);
     CHECK(click("section1")&&p.modernLead->get());
-    CHECK(click("Modern Lead")&&!p.modernLead->get());
+    CHECK(click("Classic")&&!p.modernLead->get());
     p.write(gain,3.8f,true);
     CHECK(click("Undo")&&p.modernLead->get()&&!undo->isEnabled());
     CHECK(click("Redo")&&!p.modernLead->get()&&std::abs(p.read(gain)-3.8f)<.01f);
@@ -98,10 +100,9 @@ int main(){
     CHECK(!q.razorStrike->get()&&q.modernLead->get());
     CHECK(q.recallScene(0)&&q.razorStrike->get());
     view.setSize(720,559);
-    CHECK(click("Advanced"));
-    graph->setVisible(false);
-    CHECK(click("block6")&&strike->isVisible());
-    for(auto name:{"Amp / NAM","Modern Lead","Response","Power amp","Iron","TONE3000","NAM library"}){
+    CHECK(click("Full chain")&&press(*graph,"advanced")&&press(*graph,"done"));
+    CHECK(click("section1")&&strike->isVisible());
+    for(auto name:{"Amp / NAM","Classic","Modern Lead","Response","Power amp","Amp bypass"}){
         auto* other=view.findChildWithID(name);
         CHECK(other&&!strike->getBounds().intersects(other->getBounds()));
     }
@@ -114,7 +115,7 @@ int main(){
     CHECK(view.createComponentSnapshot(view.getLocalBounds()).isValid());
     CHECK(strike->isVisible()&&strike->getToggleState());
     CHECK(click("Strike")&&!p.razorStrike->get());
-    CHECK(click("Strike")&&click("Simple"));
+    CHECK(click("Strike")&&standard());
     p.setCurrentProgram(0);
     CHECK(click("section1")&&!strike->isVisible()&&!p.razorStrike->get());
     for(int width:{720,990,1536}){
@@ -123,16 +124,23 @@ int main(){
             static_cast<Panel&>(view).setStyle(style);
             CHECK(click("section1")&&shot("amp-"+String(width)+"-"+String(style)));
             CHECK(!undo->getBounds().intersects(redo->getBounds()));
-            CHECK(!redo->getBounds().intersects(view.findChildWithID("Stage")->getBounds()));
-            CHECK(click("TONE3000")&&rig->isVisible());
+            CHECK(!redo->getBounds().intersects(view.findChildWithID("cal")->getBounds()));
+            CHECK(click("Amp / NAM")&&rig->isVisible()&&press(*rig,"browseTones"));
             auto* online=rig->findChildWithID("toneView");
-            CHECK(online&&online->isVisible()&&press(*online,"Done")&&!rig->isVisible());
+            CHECK(online&&online->isVisible()&&press(*online,"Done")&&rig->isVisible());
+            CHECK(press(*rig,"myNAM"));
+            auto* shelf=rig->findChildWithID("namLibrary");
+            CHECK(shelf&&shelf->isVisible()&&press(*shelf,"closeLibrary")&&rig->isVisible());
+            CHECK(press(*rig,"closeRig"));
             CHECK(click("section3")&&eqPage->isVisible());
+            CHECK(eqPage->getY()>0&&shot("eq-"+String(width)+"-"+String(style)));
             CHECK(press(*eqPage,"Graphic")&&!eqPage->isVisible());
             CHECK(click("Open master EQ")&&eqPage->isVisible());
             CHECK(press(*eqPage,"Close"));
             CHECK(click("section2")&&cab->isVisible());
+            CHECK(cab->getY()>0&&shot("cab-"+String(width)+"-"+String(style)));
             CHECK(press(*cab,"dualPage")&&rig->isVisible()&&!cab->isVisible());
+            CHECK(rig->getY()>0&&shot("dual-"+String(width)+"-"+String(style)));
             CHECK(press(*rig,"openRoom")&&cab->isVisible()&&!rig->isVisible());
             CHECK(press(*cab,"dualPage")&&press(*rig,"openMics"));
             CHECK(press(*cab,"closePower"));
@@ -144,22 +152,51 @@ int main(){
         CHECK(click("section4")&&click("Board")&&fx->isVisible());fx->setVisible(false);
         CHECK(click("effect10")&&fx->isVisible());fx->setVisible(false);
         CHECK(click("section1"));
-        for(auto id:{"Power amp","Iron","Response","NAM library","Drums","Scenes","Stage","cal","tune"}){
+        for(auto id:{"Power amp","Response","Drums","Scenes","cal","tune","Save preset","Presets"}){
             String key(id);
-            String panel=key=="Power amp"||key=="Iron"?"powerView":key=="Response"?"response":key=="NAM library"?"rigView":
-                         key=="Drums"?"drumEditor":key=="Scenes"?"sceneBank":key=="Stage"?"stage":key=="tune"?"tuner":"calibration";
+            String panel=key=="Power amp"?"powerView":key=="Response"?"response":
+                         key=="Drums"?"drumEditor":key=="Scenes"?"sceneBank":key=="tune"?"tuner":key=="cal"?"calibration":"library";
             auto* target=view.findChildWithID(panel);
             CHECK(target&&click(id)&&target->isVisible());
-            if(key=="NAM library")CHECK(target->findChildWithID("namLibrary")->isVisible());
+            if(key=="Power amp")CHECK(press(*target,"ironPage"));
+            if(key=="Scenes"){
+                CHECK(press(*target,"liveStage"));
+                auto* stage=view.findChildWithID("stage");CHECK(stage&&stage->isVisible());
+                CHECK(stage->keyPressed(KeyPress(KeyPress::escapeKey))&&!stage->isVisible());
+            }
             target->setVisible(false);
         }
-        CHECK(!view.findChildWithID("Full chain")->isVisible());
-        CHECK(click("Advanced")&&graph->isVisible()&&p.route().advanced);
-        CHECK(!p.parallel.enabled()&&press(*graph,"done")&&!graph->isVisible());
-        CHECK(click("Advanced")&&!graph->isVisible()&&p.route().advanced);
+        auto* lib=view.findChildWithID("library");
+        const auto start=p.getCurrentProgram();
+        CHECK(click("Next preset")&&p.getCurrentProgram()!=start&&lib->isVisible());
+        CHECK(lib->keyPressed(KeyPress(KeyPress::escapeKey))&&p.getCurrentProgram()==start);
+        CHECK(click("Previous preset")&&p.getCurrentProgram()!=start&&lib->isVisible());
+        CHECK(lib->keyPressed(KeyPress(KeyPress::escapeKey))&&p.getCurrentProgram()==start);
         auto* full=view.findChildWithID("Full chain");
+        CHECK(full->isVisible()&&!p.route().advanced);
+        MemoryBlock before,after;p.getStateInformation(before);
+        for(int page:{0,1,2,3,4,1}){
+            const auto key="section"+String(page);
+            auto* button=dynamic_cast<Button*>(view.findChildWithID(key));
+            CHECK(button&&view.getComponentAt(button->getBounds().getCentre())==button);
+            CHECK(click(key)&&button->getToggleState());
+            CHECK(view.getComponentAt(full->getBounds().getCentre())==full);
+            CHECK(click("Full chain")&&graph->isVisible()&&!p.route().advanced);
+            if(page==1)CHECK(shot("standard-"+String(width)));
+            CHECK(press(*graph,"done")&&button->getToggleState());
+            CHECK((page==2)==cab->isVisible()&&(page==3)==eqPage->isVisible());
+            CHECK(click(key)&&button->getToggleState());
+        }
+        CHECK(click("section2")&&press(*cab,"roomPage"));
+        CHECK(click("Full chain")&&press(*graph,"done")&&cab->isVisible());
+        CHECK(dynamic_cast<PowerView*>(cab)->currentTab()==2);
+        CHECK(press(*cab,"dualPage")&&click("Full chain")&&press(*graph,"done"));
+        CHECK(rig->isVisible()&&rig->getY()>0&&click("section1"));
+        p.getStateInformation(after);CHECK(before==after);
+        CHECK(click("Full chain")&&press(*graph,"advanced")&&p.route().advanced);
+        CHECK(!p.parallel.enabled()&&press(*graph,"done")&&!graph->isVisible());
+        CHECK(click("section1")&&!graph->isVisible()&&p.route().advanced);
         CHECK(click("Full chain")&&graph->isVisible());
-        CHECK(graph->getComponentAt(graph->getLocalPoint(&view,full->getBounds().getCentre()))==graph->findChildWithID("done"));
         auto onTop=[&](Component* panel){
             auto* at=view.getComponentAt(view.getLocalBounds().getCentre());
             return panel==at||panel->isParentOf(at);
@@ -167,13 +204,15 @@ int main(){
         CHECK(press(*graph,"master")&&eqPage->isVisible()&&onTop(eqPage));
         CHECK(press(*eqPage,"Close")&&onTop(graph));
         CHECK(press(*graph,"split")&&p.parallel.enabled());
-        CHECK(press(*graph,"mixer"));
+        CHECK(press(*graph,"mixer")&&shot("paths-"+String(width)));
+        CHECK(press(*graph,"done")&&shot("two-"+String(width)));
+        CHECK(click("Full chain")&&p.parallel.enabled()&&graph->isVisible());
         for(int i:{12,13,14,7,8,6,1,5,10}){
             CHECK(graph->isVisible()&&onTop(graph));
             graph->editBlock(0,i);
             if(i==8||i==6){
                 CHECK(!graph->isVisible()&&full->isVisible()&&full->getX()<view.getWidth()/8);
-                CHECK(!view.findChildWithID("Simple")->isVisible());
+                CHECK(!view.findChildWithID("section1")->isVisible());
                 if(i==8){
                     CHECK(click("Open master EQ")&&onTop(eqPage)&&press(*eqPage,"Close"));
                     CHECK(view.keyPressed(KeyPress(KeyPress::escapeKey)));
@@ -198,11 +237,34 @@ int main(){
         }
         CHECK(press(*graph,"split")&&!p.parallel.enabled());
         CHECK(press(*graph,"done")&&!graph->isVisible()&&shot("strip-"+String(width)));
-        CHECK(click("Simple")&&!p.route().advanced);
+        CHECK(standard()&&!p.route().advanced);
         CHECK(click("section1")&&click("Language")&&uiRussian()!=originalLanguage);
         CHECK(languageFile().loadFileAsString().trim()=="ru");
-        CHECK(shot("ru-"+String(width))&&click("section3"));
-        CHECK(press(*eqPage,"Language")&&uiRussian()==originalLanguage);
+        CHECK(shot("ru-"+String(width)));
+        if(width==990){
+            CHECK(click("section0")&&shot("ru-pedals")&&click("Catalog")&&shot("ru-effects"));
+            CHECK(press(*fx,"Close")&&click("section4")&&shot("ru-post"));
+            CHECK(click("section1")&&click("Amp / NAM")&&shot("ru-picker")&&press(*rig,"closeRig"));
+            CHECK(click("Full chain")&&shot("ru-chain")&&press(*graph,"edit")&&shot("ru-node"));
+            CHECK(click("Full chain")&&press(*graph,"split")&&shot("ru-mixer"));
+            CHECK(press(*graph,"mixer")&&shot("ru-paths")&&press(*graph,"split"));
+            CHECK(press(*graph,"standard")&&press(*graph,"done"));
+            CHECK(click("section2")&&shot("ru-cab")&&press(*cab,"dualPage")&&shot("ru-dual"));
+            CHECK(press(*rig,"openRoom")&&shot("ru-room"));
+            CHECK(click("section1")&&click("Drums")&&shot("ru-beats"));
+            view.findChildWithID("drumEditor")->setVisible(false);
+            CHECK(click("Scenes")&&shot("ru-scenes"));
+            CHECK(press(*view.findChildWithID("sceneBank"),"liveStage")&&shot("ru-stage"));
+            CHECK(press(*view.findChildWithID("stage"),"stageDone"));
+            CHECK(click("Presets")&&shot("ru-library")&&lib->keyPressed(KeyPress(KeyPress::escapeKey)));
+            CHECK(click("Save preset")&&shot("ru-save")&&lib->keyPressed(KeyPress(KeyPress::escapeKey)));
+        }
+        CHECK(click("section3")&&shot("ru-eq-"+String(width)));
+        if(width==990){
+            CHECK(press(*eqPage,"Graphic")&&shot("ru-graphic")&&click("Open master EQ"));
+            CHECK(press(*eqPage,"Dynamic EQ")&&shot("ru-dynamic")&&press(*eqPage,"Multiband")&&shot("ru-comp"));
+        }
+        CHECK(!eqPage->findChildWithID("Language")->isVisible()&&click("Language")&&uiRussian()==originalLanguage);
         CHECK(press(*eqPage,"Close"));
     }
     RigSetup setup;setup.nam=true;
@@ -217,7 +279,7 @@ int main(){
         view.setSize(width,roundToInt(width*1192./1536.));
         for(int style=0;style<3;++style){
             static_cast<Panel&>(view).setStyle(style);
-            for(auto name:{"Amp / NAM","TONE3000","NAM library"}){
+            for(auto name:{"Amp / NAM","Full chain"}){
                 auto* key=view.findChildWithID(name);
                 CHECK(key&&key->isVisible()&&!key->getBounds().intersects(deck->getBounds()));
                 CHECK(view.getComponentAt(key->getBounds().getCentre())==key);
@@ -227,10 +289,10 @@ int main(){
         }
     }
     static_cast<Panel&>(view).setStyle(0);view.setSize(990,768);
-    CHECK(click("Advanced")&&graph->isVisible());
+    CHECK(click("Full chain")&&press(*graph,"advanced")&&graph->isVisible());
     CHECK(shot("chain-nam"));
     CHECK(press(*graph,"external")&&rig->isVisible()&&press(*rig,"closeRig")&&graph->isVisible());
-    CHECK(press(*graph,"done")&&click("Simple"));
+    CHECK(press(*graph,"standard")&&press(*graph,"done"));
     CHECK(press(*deck,"Built-in amp")&&!p.rig.setup().nam&&click("section1")&&!deck->isVisible());
     std::cout<<"Unified controls in all skins, chain editors, shared language and preset compatibility OK\n";
 }

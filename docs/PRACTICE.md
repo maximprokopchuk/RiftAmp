@@ -4,7 +4,7 @@
 
 ![Practice controls](screens/next/practice.png)
 
-Open **PRACTICE** in the top bar. Choose your interface in **Audio Settings** and plug in headphones before enabling **MONITOR**. The backing track can play with monitoring off. Closing the practice panel leaves playback and recording running so you can switch amps and presets. Click **PRACTICE** or the recording timer to return.
+Open **Record DI / Looper / Backing** in the top bar. Choose your interface in **Audio Settings** and plug in headphones before enabling **MONITOR**. The backing track can play with monitoring off. Closing the practice panel leaves playback and recording running so you can switch amps and presets. Click **Record DI / Looper / Backing** or the recording timer to return.
 
 ## Learn a riff
 
