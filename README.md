@@ -4,13 +4,13 @@
 
 [Free signal chain and parallel routing](docs/GRAPH.md) · [Cabinets, NAM and playback quality](docs/RIG.md)
 
-> The new chain editor is available in the test branch. The release installer below still contains the original 0.23.0 Beta 1 editor.
+> Save a project copy and close RIFT and your DAW before updating. Older builds cannot read the new parallel sections.
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.23.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.24.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-## One workspace for editing and playing
+## One chain with parallel branches
 
-**RIFT 0.23.0 Beta 1** brings five amps, ten factory sounds and one workspace for playing and editing. Start with **01 Pressure** for heavy riffs or **02 Clear Water** for a dry clean tone. [Screenshot walkthrough in Russian](docs/WORKSPACE.ru.md).
+**RIFT 0.24.0 Beta 1** lets you insert an effect anywhere, repeat parallel sections and nest one split inside another. Try **01 Pressure → Chain → Strike → + Parallel**. Click **+** on the lower cable and add **Crown 80**. [Screenshots and examples](docs/GRAPH.md).
 
 ### Editing a rig
 
@@ -242,28 +242,28 @@ Start with **01 Pressure**. Try **08 Fast Lane** for more separation between fas
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.23.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.24.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.24.0-beta.1/RIFT-0.24.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.24.0-beta.1/RIFT-0.24.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.24.0-beta.1/RIFT-0.24.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.24.0-beta.1/RIFT-0.24.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.24.0-beta.1/RIFT-0.24.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.24.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.23.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.23.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.23.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.24.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.24.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.24.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 
