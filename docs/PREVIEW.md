@@ -42,13 +42,13 @@ Select **AMP → LEAD → RESPONSE**. All three controls default to 5.0 to prese
 
 ## Calibration
 
-**CAL** measures ten seconds of dry input. The screenshot uses a test signal. Preview the suggested gain before applying it to your instrument.
+**Calibrate** measures ten seconds of dry input. The screenshot uses a test signal. Preview the suggested gain before applying it to your instrument.
 
 ![Input calibration result for a test signal](screens/preview/cal-result.png)
 
 ## Tuner
 
-**TUNE** reads the dry guitar before the amp, transpose and drum machine. In the standalone app enable monitoring first.
+**Tuner** reads the dry guitar before the amp, transpose and drum machine. In the standalone app enable monitoring first.
 
 ![Chromatic tuner with an A2 test signal](screens/preview/tuner990.png)
 

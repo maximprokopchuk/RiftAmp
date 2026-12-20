@@ -2,7 +2,7 @@
 
 [Русский](MASTER_EQ.ru.md)
 
-Open **Simple → EQ** or **Advanced → Master EQ**. **EN / RU** changes the interface language. Click **Graphic** for the nine fixed frequencies in the guitar chain. **Master EQ / Draw** brings you back. Both stages can be active at the same time.
+Open **EQ** or **Chain → Master EQ**. **EN / RU** changes the interface language. Click **Graphic** for the nine fixed frequencies in the guitar chain. **Master EQ / Draw** brings you back. Both stages can be active at the same time.
 
 Master EQ is an optional final stage after the pedalboard and before the practice drum mix. It starts off. Open the panel to inspect the spectrum, then click **EQ off** to turn processing on. **EQ on** and **EQ off** control the equalizer, multiband compressor and output trim together. Closing the panel stops analysis and leaves the sound settings in place.
 

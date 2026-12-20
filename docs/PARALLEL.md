@@ -2,7 +2,7 @@
 
 [Signal chain](RIG.md) · [На русском](PARALLEL.ru.md)
 
-Open [Advanced](GRAPH.md) and click **+ Add path**. Lane B takes the same input and has its own native amp and effects. Select a block to edit it beneath the map.
+Open [Chain](GRAPH.md) and click **+ Add path**. Lane B takes the same input and has its own native amp and effects. Select a block to edit it beneath the map.
 
 ![Mixing the two paths](screens/ui/mixer.png)
 

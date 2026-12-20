@@ -2,7 +2,7 @@
 
 [Signal chain](RIG.md) · [Parallel amps](PARALLEL.md) · [На русском](GRAPH.ru.md)
 
-Click **Advanced**. The cable runs from **IN** to **OUT** and shows the active blocks. The effect bank below it holds the bypassed blocks of the selected path.
+Click **Chain**. The cable runs from **IN** to **OUT** and shows the active blocks. The effect bank below it holds the bypassed blocks of the selected path.
 
 ![Crown 80 and Forge 51 in parallel](screens/rig/graph.png)
 
@@ -10,7 +10,7 @@ Click **Advanced**. The cable runs from **IN** to **OUT** and shows the active b
 
 ## Build a two-amp sound
 
-1. Lower your monitor level. Select Crown 80 and Crunch. Open **Full chain** and click **+ Add path**. The first path is now A and the second is B.
+1. Lower your monitor level. Select Crown 80 and Crunch. Open **Chain** and click **+ Add path**. The first path is now A and the second is B.
 2. Select the amp in B and choose Forge 51 and Lead beneath the map. Open **Mixer**.
 3. Listen to Solo A and Solo B in turn. Match levels, then click the active solo again.
 4. Start with 36% B. At the centre of Blend both lanes contribute equally. Try **Invert B** if the mix loses low end. Pan affects stereo outputs only.
