@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 [[ "$APP_ID" == "Developer ID Application: "* && "$PKG_ID" == "Developer ID Installer: "* ]]
 [[ "$(uname)" == Darwin ]]
 out=build-out/app
-pkg="$out/RIFT-0.21.0-macOS.pkg"
-signed="$out/RIFT-0.21.0-macOS-signed.pkg"
+pkg="$out/RIFT-0.22.0-macOS.pkg"
+signed="$out/RIFT-0.22.0-macOS-signed.pkg"
 if [[ -f "$signed" || -d "$out/package-root" ]]; then
   echo 'Use a fresh working copy for signing. The existing output was preserved.' >&2
   exit 1

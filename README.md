@@ -4,11 +4,17 @@
 
 [Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
 
-**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.21.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
+**[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.22.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-## Branch experiment · Razor Strike
+## RIFT 0.22.0 Beta 1
 
-The 0.21 installers above predate this feature. For a Mac trial, run the app from this branch’s **macOS-bundles** archive. The PKG replaces the installed version.
+### One active tone
+
+- Use the arrows beside the preset name to undo and redo edits on the main panel. The previous whole-tone comparison and level matching have been removed. Before updating, save any temporary tone you want to keep.
+- Click a preset to listen. **Esc** restores the previous sound and scenes. **Save** updates an open user preset. **Save as** creates a copy.
+- In **Advanced**, use **Full chain** to reopen the map. Choose **+ Add path** to blend a second amp. The A and B labels appear when both paths are connected. Saved parallel rigs still load.
+
+### Razor Strike
 
 1. Choose **35 Dead Stop**, bypass any active NAM or TONE3000 capture and open **Amp**.
 2. Press **Strike** beside Razor. Match the volume by ear on the same loop. Listen for body after the pick and separation between successive muted notes.
@@ -17,8 +23,6 @@ The 0.21 installers above predate this feature. For a Mac trial, run the app fro
 Strike has its own attack and decay response. It applies only to Razor Lead on the main path, lane A. No NAM file is needed to play.
 
 ![Strike next to the Razor selector](docs/screens/rig/strike.png)
-
-## RIFT 0.21.0 Beta 1
 
 ### Razor amp
 
@@ -246,28 +250,28 @@ For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7
 
 ## Installation
 
-Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.21.0-beta.1). All presets and cabinet responses are built in.
+Close RIFT and your DAW before installing or updating. Pick **one** file from the [release assets](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.22.0-beta.1). All presets and cabinet responses are built in.
 
 | System | Download | Includes |
 |---|---|---|
-| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
-| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
-| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
-| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
+| macOS 11+, Apple silicon and Intel | [macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-macOS.pkg) | RIFT.app, Audio Unit for Logic Pro and VST3 |
+| Windows 10 or 11, x64 | [Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Windows-x64.exe) | Start menu app and system-wide VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Linux-amd64.deb) | Desktop app and system-wide VST3 |
+| Fedora and compatible systems, x86_64 | [RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Linux-x86_64.rpm) | Desktop app and system-wide VST3 |
+| Other Linux distributions, x86_64 | [TAR.GZ with install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Linux-x86_64.tar.gz) | App and VST3 for the current user |
 
 > **Beta signing status** · These installers have no trusted publisher signature. The Mac binaries have ad hoc signatures and have not been notarized by Apple. Your system may ask for confirmation or block the installer. Keep system protection enabled and verify the download before running it.
 
 <details>
 <summary>Check the installer with SHA-256</summary>
 
-Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
+Download [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/SHA256SUMS.txt) from the same release. In the folder containing the installer, run the command for your system.
 
 | Platform | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.21.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.21.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.21.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.22.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.22.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.22.0-Linux-*` |
 
 Check all 64 characters against the line for your download. Letter case does not matter. If the hashes differ, do not run the file.
 

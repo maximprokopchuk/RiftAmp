@@ -4,11 +4,17 @@
 
 [Цепочка эффектов, свои кабинеты, NAM и качество звука](docs/RIG.ru.md)
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.21.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.22.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
-## Эксперимент в этой ветке · Razor Strike
+## RIFT 0.22.0 Beta 1
 
-В установщиках 0.21 по ссылке выше этой кнопки пока нет. Для проверки на Mac открой приложение из архива **macOS-bundles** в сборке ветки. Пакет PKG заменит установленную версию.
+### Один активный звук
+
+- Стрелки у названия пресета отменяют и повторяют правки на главной панели. Сравнение двух вариантов пресета и выравнивание их громкости убраны. До обновления сохрани нужные временные настройки в старой версии.
+- Нажми на пресет для прослушивания. **Esc** вернёт исходный звук и сцены. **Сохранить** обновит открытый пользовательский пресет, **Сохранить как** создаст копию.
+- В расширенном режиме кнопка **Цепочка** возвращает к схеме. Нажми **+ Вторая цепь**, чтобы подмешать второй усилитель. Обозначения A и B появятся при подключении второй ветки. Сохранённые параллельные цепочки по-прежнему загружаются.
+
+### Razor Strike
 
 1. Загрузи **35 Dead Stop**, отключи активный NAM или TONE3000 и открой **Усилитель**.
 2. Нажми **Strike** рядом с Razor. Сравни на одной и той же записи, подровняв громкость по слуху. Послушай, как долго остаётся низ после удара и насколько отчётливо слышна следующая нота.
@@ -17,8 +23,6 @@
 Режим работает только на Razor Lead в основной ветке A. У него отдельная обработка атаки и затухания. Профиль NAM для игры не требуется.
 
 ![Кнопка Strike рядом с Razor](docs/screens/rig/strike.png)
-
-## RIFT 0.21.0 Beta 1
 
 ### Усилитель Razor
 
@@ -158,7 +162,7 @@ Modern подаёт на перегруз меньше затяжного бас
 
 ---
 
-**RIFT 0.21.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
+**RIFT 0.22.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
 
 RIFT обрабатывает гитару в реальном времени и работает с уже записанной чистой дорожкой. Внутри шесть усилителей с тремя каналами у каждого, шесть заводских кабинетов, девятиполосный эквалайзер и стереоэффекты. Усилитель открывается с пресетом **01 Tectonic Rhythm**.
 
@@ -250,28 +254,28 @@ RIFT каждые 20 мс измеряет более громкий из кан
 
 ## Установка
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.21.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.22.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
 
 | Система | Файл | Что установится |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.21.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.21.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Linux-amd64.deb) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/RIFT-0.21.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.22.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
+| Windows 10 или 11, x64 | [RIFT-0.22.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Linux-amd64.deb) | Приложение и системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/RIFT-0.22.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
 
 > **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
 <details>
 <summary>Как проверить установщик перед запуском</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.21.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
 
 | Система | Команда |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.21.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.21.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.21.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.22.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.22.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.22.0-Linux-*` |
 
 Сравни все 64 символа полученной суммы со строкой своего файла. Регистр букв не важен. Если суммы отличаются, не запускай установщик.
 
