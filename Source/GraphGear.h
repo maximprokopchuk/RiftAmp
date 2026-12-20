@@ -36,7 +36,7 @@ inline void hardware(Graphics& g,Box box,const ParallelState& s,int id,int cabin
         g.drawLine(x,y,x+d*.42f*std::sin(angle),y-d*.42f*std::cos(angle),d*.11f);
     };
     if(amp){
-        constexpr unsigned colours[]={0xffff9349,0xffcfb363,0xffaebac4,0xff7d9389,0xffd3a674,0xffff5140};
+        constexpr unsigned colours[]={0xffff9349,0xffcfb363,0xffaebac4,0xff7d9389,0xffd3a674,0xffff5140,0xffff853a};
         static_assert(std::size(colours)==headCount);
         const auto trim=file?Colour(0xff84e5cc):Colour(colours[s.head]);
         body({0,0,w,h},Colour(0xff312e2c),5);

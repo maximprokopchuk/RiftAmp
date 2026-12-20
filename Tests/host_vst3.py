@@ -2,7 +2,8 @@ from pedalboard import load_plugin
 import os, numpy as np
 x=load_plugin(os.path.abspath(os.getenv('RIFT_TEST_PLUGIN','build-out/linux/RIFT.vst3')))
 print(x, len(x.parameters),'reported parameters',flush=True)
-assert x.channel=='Lead' and x.power and len(x.parameters)>=52
+assert x.amp_model=='Strike' and x.channel=='Lead' and x.power and len(x.parameters)>=52
+x.amp_model='RIFT'
 for rate in (44100,48000,96000):
     for ch in [1,2]:
         inputs=np.tile((.065*np.sin(np.arange(rate//4)*2*np.pi*132/rate)).astype('float32'),(ch,1))
@@ -57,7 +58,7 @@ x.tight=8
 x.sensitivity=7.5
 x.string_noise=3
 y=load_plugin(os.path.abspath(os.getenv('RIFT_TEST_PLUGIN','build-out/linux/RIFT.vst3')))
-assert (y.tight, y.sensitivity, y.string_noise, y.input_calibration_db)==(5,5,5,0)
+assert (y.tight, y.sensitivity, y.string_noise, y.input_calibration_db)==(6.5,5.7,1.5,0)
 y.raw_state=x.raw_state
 np.testing.assert_allclose([y.tight, y.sensitivity, y.string_noise, y.input_calibration_db],
                            [8,7.5,3,6], atol=.011)
@@ -81,8 +82,8 @@ y.raw_state=x.raw_state
 assert abs(y.impact-6.5)<.055
 print('Impact recalled in a second VST3 instance')
 
-# Compare the six native circuits at the same knob positions in two instances.
-models=['RIFT','Crown 80','Caldera','Forge 51','Summit C','Razor']
+# Compare the five native circuits at the same knob positions in two instances.
+models=['RIFT','Crown 80','Caldera','Forge 51','Strike']
 assert x.amp_model=='RIFT' and x.parameters['amp_model'].valid_values==models
 rendered=[]
 for name in models:
@@ -96,7 +97,7 @@ for name in models:
     for other in rendered:
         assert np.max(np.abs(first-other))>.001
     rendered.append(first.copy())
-print('Six amp models, distinct renders and VST3 recall passed')
+print('Five amp models, distinct renders and VST3 recall passed')
 
 # These were added after all pre-existing parameter IDs.
 x.power_tube='KT88'
@@ -110,20 +111,20 @@ np.testing.assert_allclose([y.sag,y.dynamic_distance_cm,y.pedal_expression],[6.7
 np.testing.assert_allclose(x(inputs,48000,buffer_size=64),y(inputs,48000,buffer_size=64),atol=2.e-6)
 print('Power stage, virtual mics and pedal expression restored')
 
-# Strike is opt-in. The amp selector and program numbering have not changed.
-assert not x.razor_strike
-x.program='Dead Stop'
-# The host caches controller fields. Read the processor's saved values.
+assert not {'modern_lead','razor_strike'}.intersection(x.parameters)
+programs=x.parameters['program'].valid_values
+assert len(programs)==10 and programs[0]=='Pressure'
+for name in programs:
+    x.program=name
+    x.raw_state=x.raw_state
+    y.raw_state=x.raw_state
+    assert y.program==name and x.amp_model in models
+    np.testing.assert_allclose(x(inputs,48000,buffer_size=64),y(inputs,48000,buffer_size=64),atol=2.e-6)
+x.program='Pressure'
 x.raw_state=x.raw_state
-assert x.amp_model=='Razor' and not x.razor_strike
-regular=x(inputs,48000,buffer_size=64)
-x.razor_strike=True
-changed=x(inputs,48000,buffer_size=64)
-assert np.isfinite(changed).all() and np.max(np.abs(changed-regular))>.01
-y.raw_state=x.raw_state
-assert y.razor_strike and y.amp_model=='Razor'
-np.testing.assert_allclose(changed,y(inputs,48000,buffer_size=64),atol=2.e-6)
-x.program='Recoil'
-y.raw_state=x.raw_state
-assert not y.razor_strike and y.program=='Recoil' and y.amp_model=='Razor'
-print('Strike opt-in, audio and project recall passed')
+assert x.amp_model=='Strike'
+x.channel='Lead'
+lead=x(inputs,48000,buffer_size=64)
+x.channel='Clean'
+np.testing.assert_allclose(lead,x(inputs,48000,buffer_size=64),atol=2.e-6)
+print('Strike is a single-channel amp, all 10 programs recalled')

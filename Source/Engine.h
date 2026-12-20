@@ -290,13 +290,15 @@ class Engine {
     StrikeTiming strikeTiming;
     StrikeResponse emptyStrike;
     LeadInput emptyLead;
-    bool strikeEnabled=false;
+    bool strikeEnabled=false,focused=false;
+    StrikeResponse emptyFocused;
     bool modernEnabled=false,modernWasActive=false;
     float modernMix=0,modernStep=0;
     Head requestedHead=Head::Rift;
     struct ValveRate {
         HeadSettings head;
-        bool strike=false;
+        bool strike=false,focused=false;
+        float makeup=1;
         int multiplier=2;
         float dc=0,bite=0,roll=0,bright=0,sag=0,pre=0,trim=0,fuzz=0;
     } rateNow,rateBefore;
@@ -339,7 +341,7 @@ class Engine {
         // Original voicing assumes two valve ticks per host sample.
         const float scale=2.f/multiplier;
         rateNow.multiplier=multiplier;
-        rateNow.strike=strike;
+        rateNow.strike=strike;rateNow.focused=focused||requestedHead==Head::Strike;
         rateNow.head.prepare(requestedHead,sr*multiplier);
         rateNow.dc=coeff(13*scale);rateNow.bite=coeff(4100*scale);
         rateNow.roll=coeff(5800*scale);rateNow.bright=coeff(315*scale);
@@ -347,6 +349,14 @@ class Engine {
     }
     void updateTone(ValveRate& k,int model){
         k.head.update(v,model);
+        // Keep level compensation on the unboosted channel. A head change
+        // then leaves the output knob near unity relative to the other presets.
+        k.makeup=1;
+        if(k.focused && model!=2){
+            const float trim=model==0?(k.head.id==Head::Crown?16.f:10.f)
+                                      :(k.head.id==Head::Crown?11.f:0.f);
+            k.makeup=lin(trim*(1-v[boost])*std::clamp((8-v[gain])*.25f,0.f,1.f));
+        }
         k.head.power=powerCurve;
         if(powerCurve.advanced && k.head.iron.rate>0)
             k.head.iron.setRecovery(requestedPower.studio.recovery);
@@ -358,9 +368,11 @@ class Engine {
     void update(const Values& p,int n,float trimDb){
         // A fresh bounce starts at the selected rate. Coalesce later requests
         // during a transition so neither audible lane is reset mid-fade.
-        const bool useStrike=strikeEnabled&&requestedHead==Head::Razor&&p[channel]==2.f
+        const bool updated=focused||requestedHead==Head::Strike;
+        const bool useStrike=(updated||(strikeEnabled&&requestedHead==Head::Razor))
+            &&(p[channel]==2.f||requestedHead==Head::Strike)
             && !(external&&external->hasModel) && !(route.skipped&(1<<Route::Amplifier));
-        const bool switchingHead=requestedHead!=rateNow.head.id||useStrike!=rateNow.strike;
+        const bool switchingHead=requestedHead!=rateNow.head.id||useStrike!=rateNow.strike||updated!=rateNow.focused;
         if((requestedRate!=rateNow.multiplier || switchingHead) && !fadeLeft){
             if(!cold){
                 rateBefore=rateNow;
@@ -372,7 +384,6 @@ class Engine {
                         // An inactive voice must never play a suspended note
                         // or envelope when the player switches back to it.
                         if(rateNow.strike||useStrike){
-                            a.active.strike=emptyStrike;
                             a.active.lead=emptyLead;
                             a.active.modern=emptyModern;
                         }
@@ -386,12 +397,14 @@ class Engine {
                 fadeLeft=fadeLength;
             }
             configureRate(requestedRate,useStrike);
+            if(switchingHead)for(auto& a:amp)a.active.strike=updated?emptyFocused:emptyStrike;
         }
         const float k=cold?1:1-std::exp(-float(n)/(.009f*sr));
         for(int i=0;i<count;i++){
             const float target=std::isfinite(p[i])?std::clamp(p[i],spec[i].lo,spec[i].hi):spec[i].def;
             v[i]=(i==channel || i==cabType || i==transpose || std::abs(target-v[i])<.0001f)? target:mix(v[i],target,k);
         }
+        if(requestedHead==Head::Strike)v[channel]=2;
         updateReturns(p);
         if(cold)modernMix=modernEnabled?1.f:0.f;
         if(cold)echoSamples=sr*v[timeMs]*.001f;
@@ -466,8 +479,15 @@ class Engine {
     float amplify(ValvePath& path,float x,const ValveRate& k){
         const bool lead=int(v[channel])==2;
         if(lead&&k.strike){
-            x=path.strike.shape(x,strikeTiming,v);
-            x=path.strike.recover(runValves(path,x,k),v);
+            x=path.strike.shape(x,strikeTiming,v,k.focused);
+            if(k.focused){
+                // Balance drive into each distinct valve chain, not the dry DI,
+                // external models, gate detector or clean/crunch channels.
+                const float push=k.head.id==Head::Rift?1.15f:k.head.id==Head::Crown?1.38f:
+                                 k.head.id==Head::Caldera?1.65f:k.head.id==Head::Forge?1.85f:2.55f;
+                x*=push;
+            }
+            x=path.strike.recover(runValves(path,x,k),v,k.focused);
             for(auto& b:path.stack)x=b.tick(x);
             return path.outputVoice.tick(x);
         }
@@ -483,7 +503,7 @@ class Engine {
             x=modernMix>0?mix(original,path.modern.recover(x,v),modernMix):original;
         }
         for(auto& b:path.stack)x=b.tick(x);
-        return path.outputVoice.tick(x*transient);
+        return path.outputVoice.tick(x*transient)*k.makeup;
     }
     float cabinetBlock(Amp& a,float x,int c){
         float sum=0;
@@ -611,7 +631,7 @@ public:
         }
         emptyModern.prepare(sr);
         razorTiming.prepare(sr);
-        strikeTiming.prepare(sr);emptyStrike.prepare(sr);emptyLead.prepare(sr);
+        strikeTiming.prepare(sr);emptyStrike.prepare(sr);emptyFocused.prepare(sr,true);emptyLead.prepare(sr);
         for(auto& a:amp){
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
             a.active.strike=emptyStrike;
@@ -631,6 +651,8 @@ public:
     }
     void setModern(bool enabled) noexcept{modernEnabled=enabled;}
     bool modern()const noexcept{return modernEnabled;}
+    void setFocused(bool enabled) noexcept{focused=enabled;}
+    bool isFocused()const noexcept{return focused;}
     void setStrike(bool enabled) noexcept{strikeEnabled=enabled;}
     void setHead(int index) noexcept {
         requestedHead=index>=0&&index<headCount?Head(index):Head::Rift;

@@ -47,7 +47,7 @@ class StageView final:public Component,private LiveStyle,private ListBoxModel,pr
     void timerCallback()override{
         if(!isVisible())return;
         if(skin!=p.skin.load())style();
-        auto scene=p.activeScene(),head=p.ampModel->getIndex(),channelID=int(p.read(channel));
+        auto scene=p.activeScene(),head=p.currentHead(),channelID=int(p.read(channel));
         auto patch=p.patchName();
         const auto route=p.route();
         const bool bypass=p.read(power)<.5f||(route.advanced&&(route.skipped&(1<<Route::Amplifier)));
@@ -93,7 +93,7 @@ class StageView final:public Component,private LiveStyle,private ListBoxModel,pr
         const auto& row=set.songs()[size_t(selected)];
         if(title.getText()!=row.title)return true;
         if(row.program>=0)return choice!=row.program+1;
-        return choice!=numPresets+1||embedded.getDynamicObject()!=row.tone.getDynamicObject();
+        return choice!=factory::end+1||embedded.getDynamicObject()!=row.tone.getDynamicObject();
     }
     // Guard every navigation and list action that would rebuild the fields.
     bool canLeave(){
@@ -107,9 +107,9 @@ class StageView final:public Component,private LiveStyle,private ListBoxModel,pr
     void assign(const var& data){
         if(!Library::valid(data)||!Scenes::valid(data)){report(uiText("Cannot read this .rift sound.","Не удалось прочитать .rift. Проверь файл и размер до 64 КБ."),true);return;}
         embedded=data;
-        if(sound.indexOfItemId(numPresets+1)<0)sound.addItem("Snapshot",numPresets+1);
-        sound.changeItemText(numPresets+1,uiText("Saved tone   /   ","Копия звука   /   ")+data["name"].toString());
-        sound.setSelectedId(numPresets+1,dontSendNotification);
+        if(sound.indexOfItemId(factory::end+1)<0)sound.addItem("Snapshot",factory::end+1);
+        sound.changeItemText(factory::end+1,uiText("Saved tone   /   ","Копия звука   /   ")+data["name"].toString());
+        sound.setSelectedId(factory::end+1,dontSendNotification);
         if(title.getText().trim().isEmpty())title.setText(data["name"].toString(),false);
     }
     void select(int i){
@@ -119,15 +119,18 @@ class StageView final:public Component,private LiveStyle,private ListBoxModel,pr
         }else songs.deselectAllRows();
         if(editing){
             sound.clear(dontSendNotification);
-            for(int j=0;j<numPresets;j++)
-                sound.addItem(number(j+1)+"   "+presets[j]+"   /   "+headNames[presetHead(j)],j+1);
+            for(int j=0;j<factory::size;j++)
+                sound.addItem(number(j+1)+"   "+factory::bank[j].name+"   /   "+headNames[factory::head(j)],factory::first+j+1);
             embedded=var{};
-            if(selected<0){title.setText({},false);sound.setSelectedId(1,dontSendNotification);}
+            if(selected<0){title.setText({},false);sound.setSelectedId(factory::first+1,dontSendNotification);}
             else{
                 auto& row=set.songs()[size_t(i)];
                 title.setText(row.title,false);
                 if(row.program<0)assign(row.tone);
-                else sound.setSelectedId(row.program+1,dontSendNotification);
+                else {
+                    if(row.program<factory::first)sound.addItem(factory::name(row.program),row.program+1);
+                    sound.setSelectedId(row.program+1,dontSendNotification);
+                }
             }
         }
         buttons();
@@ -148,7 +151,7 @@ class StageView final:public Component,private LiveStyle,private ListBoxModel,pr
         if(!append&&!set.contains(selected))return;
         StageSet::Song song;
         song.title=title.getText().trim();
-        if(sound.getSelectedId()==numPresets+1)song.tone=embedded;
+        if(sound.getSelectedId()==factory::end+1)song.tone=embedded;
         else song.program=sound.getSelectedId()-1;
         if(song.title.isEmpty()&&sound.getSelectedId()>0)song.title=song.sound();
         const int to=append?set.size():selected;
@@ -196,8 +199,8 @@ class StageView final:public Component,private LiveStyle,private ListBoxModel,pr
         text(g,{54,8,width-78,28},row.title,21,marked?c.accent:c.fg);
         String caption=row.sound();
         if(row.program>=0){
-            String model=headNames[presetHead(row.program)];
-            caption=model+"   /   "+(row.title==caption?String(genres[row.program]):caption);
+            String model=headNames[factory::storedHead(row.program)];
+            caption=model+"   /   "+(row.title==caption?String(row.program<factory::first?genres[row.program]:factory::bank[row.program-factory::first].genre):caption);
         }else if(row.title==caption){
             int stored=0;
             if(auto* slots=row.tone["scenes"].getArray())for(auto& tone:*slots)stored+=tone.isObject()?1:0;
@@ -288,7 +291,7 @@ public:
         if(!set.contains(i))return false;
         const auto& song=set.songs()[size_t(i)];
         if(song.program>=0){
-            p.applyPreset(song.program,true);
+            p.applyStoredProgram(song.program,true);
             p.scenes.replace({});p.dirty();
         }
         else if(!p.recall(song.tone)){report(uiText("Sound unavailable. Previous song kept.","Звук недоступен. Осталась предыдущая песня."),true);return false;}
@@ -347,7 +350,7 @@ public:
             tile(g,{373,107,562,547},c.panel,c.edge);
             text(g,{400,127,400,40},selected>=0?uiText("EDIT SONG   /   ","ПРАВКА   /   ")+number(selected+1):uiText("NEW SONG","НОВАЯ ПЕСНЯ"),20,c.accent,true,Justification::centredLeft,.08f);
             text(g,{400,254,410,32},uiText("FACTORY OR SAVED TONE","ЗАВОДСКОЙ ИЛИ СВОЙ ПРЕСЕТ"),16,c.muted,true,Justification::centredLeft,.09f);
-            text(g,{400,477,508,35},sound.getSelectedId()==numPresets+1
+            text(g,{400,477,508,35},sound.getSelectedId()==factory::end+1
                  ?uiText("Snapshot excludes external NAM and IR files.","В копию не входят внешние файлы NAM и IR.")
                  :uiText("Factory songs clear the four scene slots.","Заводская песня очистит все четыре сцены."),17,c.muted,false);
             g.setColour(c.edge);g.drawLine(400,519,908,519);
@@ -371,7 +374,7 @@ public:
             String name=match?set.songs()[size_t(pos)].title:drawnPatch;
             text(g,{395,158,514,83},name,62,c.fg,true,Justification::centredLeft,-.035f);
             auto head=nam?"NAM":headNames[jlimit(0,headCount-1,drawnHead)];
-            text(g,{399,247,501,34},String(head)+"    /    "+channels[jlimit(0,2,drawnChannel)],24,c.accent);
+            text(g,{399,247,501,34},String(head)+(singleChannel(drawnHead)||nam?String():"    /    "+String(channels[jlimit(0,2,drawnChannel)])),24,c.accent);
             text(g,{399,287,508,39},match?uiText("Tone    /    ","Звук    /    ")+drawnPatch:uiText("Select a song to recall its sound.","Выбери песню для загрузки звука."),19,c.muted,false);
             text(g,{374,356,160,40},uiText("SCENES","СЦЕНЫ"),16,c.muted,true,Justification::centredLeft,.11f);
             if(!hasBank)

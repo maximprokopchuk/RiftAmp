@@ -2,7 +2,7 @@
 namespace rift {
 // A decorative wireframe, generated once per accent colour on the message thread.
 inline void Console::mountain(Graphics& g){
-    const auto model=tab==1?Head(proc.ampModel->getIndex()):Head::Rift;
+    const auto model=tab==1?Head(proc.currentHead()):Head::Rift;
     const int c=proc.skin.load()+int(model)*Theme::count;
     if(terrainColour!=c||!terrain.isValid()){
         terrainColour=c;
@@ -31,7 +31,7 @@ inline void Console::mountain(Graphics& g){
                         float w=(x-t-.045f*z)/(.055f+.055f*z);
                         h+=119/(1+w*w*w*w*w*w);
                     }
-                }else if(model==Head::Razor){
+                }else if(model==Head::Razor||model==Head::Strike){
                     h=0;
                     for(int t=-2;t<=2;t++){
                         const auto u=x-.5f-.125f*t-.09f*z;
@@ -114,7 +114,9 @@ inline void Console::vectorPanel(Graphics& g,const float* db){
         tab==0?"Stompbox":tab==3?"9 bands":"Time & space";
     if(tab==1&&art.custom())art.logo(g,{278,180,505,118},white,accent,true);
     else text(g,{275,167,574,131},title,112,white,true,-.042f,Justification::centredLeft);
-    if(tab==1||tab==2)for(int j=0;j<3;j++){
+    if(tab==1&&singleChannel(proc.currentHead())){
+        text(g,Box(285,312,554,65),"HIGH GAIN",24,grey,true,.06f,Justification::centredLeft);
+    }else if(tab==1||tab==2)for(int j=0;j<3;j++){
         Box b=optionArea(j);
         bool active=j==int(proc.read(tab==1?channel:cabType));
         rect(g,b,active?accent:Colour(0xff252a30),6);

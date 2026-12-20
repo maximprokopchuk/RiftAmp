@@ -2,8 +2,8 @@
 #include "AudioMath.h"
 
 namespace rift {
-// Host-rate side chain for Razor Lead. Keep a single envelope around the
-// cascade, so two independent release curves cannot hollow out the note.
+// Host-rate side chain for the new lead channels and saved Razor Strike tones.
+// Keep a single envelope so two release curves cannot hollow out the note.
 struct StrikeTiming {
     float bass,edge,air,trim,roll,rise,release,memory,relax,settle;
     void prepare(float rate){
@@ -17,7 +17,17 @@ struct StrikeResponse {
     One low,pick,air,trim,roll;
     Filter bottom,lowMid,upperMid,bite,rumble;
     float bass=0,body=0,edge=0,hiss=0,bed=0,detail=0,hit=0,rest=0,rub=0,touch=0;
-    void prepare(float rate){
+    void prepare(float rate,bool focused=false){
+        if(focused){
+            // Trim the sub-bass, keep the second and third harmonics of low E.
+            // These filters run after saturation, before the head's own stack.
+            rumble.design(rate,98,.71f,0,-1);
+            bottom.design(rate,118,.70f,2.2f);
+            lowMid.design(rate,257,.88f,1.5f);
+            upperMid.design(rate,1130,.88f,-4.8f);
+            bite.design(rate,4890,.72f,6.6f);
+            return;
+        }
         // Keep the low-string fundamental, clear the lower mids and
         // restore pick harmonics before the speaker rolls them off.
         rumble.design(rate,57,.74f,0,-1);
@@ -31,7 +41,7 @@ struct StrikeResponse {
         const auto level=std::abs(sample);
         value+=(level-value)*(level>value?k.rise:k.release);
     }
-    float shape(float x,const StrikeTiming& k,const Values& v){
+    float shape(float x,const StrikeTiming& k,const Values& v,bool focused=false){
         const float fundamental=low.lp(x,k.bass), pitched=air.lp(x,k.air);
         follow(bass,fundamental,k);
         follow(body,pitched-fundamental,k);
@@ -41,9 +51,12 @@ struct StrikeResponse {
         bed+=k.memory*(note-bed);detail+=k.memory*(edge-detail);
         // Friction has little pitched energy. Preserve a quiet finger tap
         // without boosting a high-frequency scrape between low notes.
-        const float scrape=unit((hiss/(note+.0001f)-.36f)*1.6f);
+        // On the new heads only reject sustained high-band dominance, with
+        // a bounded attenuation even at the top of the control.
+        const float scrape=focused?unit((hiss/(note+.00012f)-.62f)*1.35f)
+                                   :unit((hiss/(note+.0001f)-.36f)*1.6f);
         const float noise=v[stringNoise]*.1f;
-        const float rejection=noise<.7f?1.40f*noise:.98f+(noise-.7f)/15.f;
+        const float rejection=focused?.69f*noise:noise<.7f?1.40f*noise:.98f+(noise-.7f)/15.f;
         rub+=k.settle*(scrape*rejection-rub);
         const float finger=unit((body-edge*.83f)*680.f)/(1.f+95.f*note);
         touch+=k.settle*(finger*(1-scrape)-touch);
@@ -58,10 +71,10 @@ struct StrikeResponse {
         return (smooth+(lean-smooth)*(.94f-.82f*rub))*
                (2.1f+.54f*v[sensitivity]*touch)*(1.f-.97f*rub);
     }
-    float recover(float x,const Values& v){
+    float recover(float x,const Values& v,bool focused=false){
         const float tone=bite.tick(upperMid.tick(lowMid.tick(bottom.tick(rumble.tick(x)))));
-        const float attack=1.f+hit*(.12f+.039f*v[impact]);
-        const float stop=1.f-rest*(.18f+.043f*v[tightness]);
+        const float attack=1.f+hit*(focused?.023f*v[impact]:.12f+.039f*v[impact]);
+        const float stop=1.f-rest*(focused?.018f*v[tightness]:.18f+.043f*v[tightness]);
         return tone*attack*stop*(1.f-.98f*rub)*(1.f+.087f*v[sensitivity]*touch)*.89f;
     }
 };

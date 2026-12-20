@@ -47,7 +47,7 @@ int main(){
         assert(render(sr,input,true,2,64,true)==render(sr,input,false,2,64,true));
         for(int head=0;head<headCount;head++){
             auto a=render(sr,input,true,2,64,false,head);
-            assert(a!=render(sr,input,false,2,64,false,head));
+            assert((a==render(sr,input,false,2,64,false,head))==singleChannel(head));
             assert(a==render(sr,input,true,2,512,false,head));
             if(head==0)assert(a==render(sr,input,true,2,37));
         }

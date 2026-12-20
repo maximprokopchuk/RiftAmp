@@ -41,7 +41,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     NavKey language{"Language"},skinButton{"theme",NavKey::Gear},bypass{"Power",NavKey::Power},calibrate{"cal"},tunerButton{"tune"};
     NavKey routing{"Full chain",NavKey::Map};
     NavKey model{"Amp / NAM",NavKey::Choice},responseButton{"Response",NavKey::Link},powerButton{"Power amp",NavKey::Link};
-    NavKey classic{"Classic",NavKey::Mode},voice{"Modern Lead",NavKey::Mode},strike{"Strike",NavKey::Switch};
+
     NavKey ampSwitch{"Amp bypass",NavKey::Switch};
     NavKey masterButton{"Open master EQ",NavKey::Link},catalog{"Catalog",NavKey::Link},board{"Board",NavKey::Link};
     NavKey drums{"Drums",NavKey::Link},scenes{"Scenes",NavKey::Link};
@@ -168,11 +168,6 @@ class Panel final: public AudioProcessorEditor,private Timer {
         edit.parameter->endChangeGesture();
         updateRigBar();repaint();
     }
-    void toggleVoice(AudioParameterBool& param){
-        const float before=param.get()?1.f:0.f;
-        param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
-        remember(param,before);updateRigBar();
-    }
     void translate(){
         russian=uiRussian();
         saveTone.setButtonText(uiText("Save","Сохранить"));
@@ -184,8 +179,6 @@ class Panel final: public AudioProcessorEditor,private Timer {
         calibrate.setButtonText(uiText("Calibrate","Калибр."));tunerButton.setButtonText(uiText("Tuner","Тюнер"));
         calibrate.setTitle(uiText("Calibrate guitar input","Калибровка входа гитары"));
         calibrate.setTooltip(calibrate.getTitle());
-        voice.setButtonText("Modern");
-        classic.setTooltip(uiText("Original Lead response","Исходный отклик канала Lead"));
         undoTone.setTitle(uiText("Undo tone edit","Отменить правку звука"));
         redoTone.setTitle(uiText("Redo tone edit","Повторить правку звука"));
         undoTone.setTooltip(undoTone.getTitle());redoTone.setTooltip(redoTone.getTitle());
@@ -195,10 +188,6 @@ class Panel final: public AudioProcessorEditor,private Timer {
         skinButton.setTooltip(skinButton.getTitle());
         restorePower.setButtonText(uiText("RIFT OFF    ·    Clean guitar, drums muted    ·    Turn RIFT on",
                                           "RIFT ВЫКЛ    ·    Чистый вход, барабаны выключены    ·    Включить RIFT"));
-        voice.setTooltip(uiText("Native Lead channels. Modern adds weight to the attack and shortens low string resonance. Classic restores the 0.18 sound.",
-                               "Канал Lead встроенных усилителей. Modern подчёркивает атаку и укорачивает гул струн. Classic возвращает звук 0.18."));
-        strike.setTooltip(uiText("Razor Lead on the main path. Keep more body after the pick. Switch off to return to Modern or Classic.",
-                                 "Канал Lead усилителя Razor в основной ветке. Более плотный звук после удара. Выключи Strike для возврата к Modern или Classic."));
         responseButton.setButtonText(uiText("Response","Отклик"));
         powerButton.setButtonText(uiText("Power amp","Оконечник"));
 
@@ -219,7 +208,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void updateRigBar(){
         if(russian!=uiRussian())translate();
         const auto r=proc.route();
-        const auto program=proc.library.custom.load()?String("U"):String(proc.getCurrentProgram()+1).paddedLeft('0',2);
+        const auto program=proc.library.custom.load()?String("U"):proc.legacyTone()?String("–"):String(proc.getCurrentProgram()+1).paddedLeft('0',2);
         presetsMenu.setButtonText(program+"   "+proc.patchName());
         if(boardRevision!=proc.pedals.revision()){
             boardRevision=proc.pedals.revision();
@@ -234,17 +223,15 @@ class Panel final: public AudioProcessorEditor,private Timer {
             bypass.setTooltip(bypass.getTitle());
             bar.setVisible(powered);restorePower.setVisible(!powered);
         }
-        const bool modern=proc.modernLead->get();
-
         int mask=0;
         for(int i=0;i<12;i++)if(proc.enabledBlock(i))mask|=1<<i;
         const auto side=r.advanced?proc.parallel.settings():ParallelState{};
         const int paths=!side.on?0:side.solo?1+side.solo:side.blend>=100?4:side.blend<=0?5:1;
-        const bool lead=proc.read(channel)==2;
+
         if(highlight!=docked()||strip.route.pack()!=r.pack()||mask!=litBlocks||secondLane!=paths||
-           statusRevision!=proc.rig.revision.load()||shownHead!=proc.ampModel->getIndex()){
+           statusRevision!=proc.rig.revision.load()||shownHead!=proc.currentHead()){
             strip.route=r;litBlocks=mask;secondLane=paths;
-            shownHead=strip.head=proc.ampModel->getIndex();
+            shownHead=strip.head=proc.currentHead();
             statusRevision=proc.rig.revision.load();
             const auto s=proc.rig.setup();
             toneDeck.refresh(&s);
@@ -261,21 +248,13 @@ class Panel final: public AudioProcessorEditor,private Timer {
             arrangeNavigation();repaint();
         }
         toneDeck.refresh();
-        const bool nativeLead=lead&&!modelIsNam&&proc.enabledBlock(Route::Amplifier);
-        const bool inStrike=nativeLead&&shownHead==int(Head::Razor)&&proc.razorStrike->get();
-        strike.setEnabled(nativeLead);
-        strike.setToggleState(inStrike,dontSendNotification);
-        voice.setToggleState(modern&&!inStrike,dontSendNotification);
-        classic.setToggleState(!modern&&!inStrike,dontSendNotification);
-        const bool canVoice=(nativeLead&&!inStrike)||(side.on&&side.values[channel]==2&&side.active(Route::Amplifier));
-        voice.setEnabled(canVoice);classic.setEnabled(canVoice);
         refreshHistory();
         settings.refresh();
     }
     void installRig(){
         auto add=[this](NavKey& b){keys.push_back(&b);addAndMakeVisible(b);};
         for(auto* b:{&previous,&presetsMenu,&next,&saveTone,&undoTone,&redoTone,&calibrate,&tunerButton,&language,&skinButton,&bypass,
-                     &routing,&model,&classic,&voice,&strike,&responseButton,&powerButton,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
+                     &routing,&model,&responseButton,&powerButton,&ampSwitch,&masterButton,&catalog,&board,&drums,&scenes})add(*b);
         for(int i=0;i<5;i++){
             auto& key=section[i];key.face=NavKey::Section;key.index=sectionIds[i];key.lane=&strip;
             key.setComponentID("section"+String(i));key.onClick=[this,i]{selectSection(i);};add(key);
@@ -340,12 +319,6 @@ class Panel final: public AudioProcessorEditor,private Timer {
         scenes.onClick=[this]{sceneView.open();};
         routing.onClick=[this]{backToChain();};
         model.onClick=[this]{showPicker();};
-        strike.onClick=[this]{
-            if(proc.ampModel->getIndex()!=int(Head::Razor))return;
-            toggleVoice(*proc.razorStrike);
-        };
-        voice.onClick=[this]{if(!proc.modernLead->get())toggleVoice(*proc.modernLead);};
-        classic.onClick=[this]{if(proc.modernLead->get())toggleVoice(*proc.modernLead);};
         powerButton.onClick=[this]{showCab(0,false);};
         ampSwitch.onClick=[this]{if(proc.route().advanced)proc.toggleBlock(6);updateRigBar();};
         masterButton.onClick=[this]{showEq();};
@@ -547,7 +520,9 @@ class Panel final: public AudioProcessorEditor,private Timer {
             if(console.art.custom())console.art.plate(g,dx);
             auto select=center(768,847,618,43);
             g.setColour(tinted(0xff100f0e));g.fillRoundedRectangle(select,21);
-            for(int i=0;i<3;i++){
+            if(singleChannel(shownHead)){
+                label(g,select,"S T R I K E    /    H I G H   G A I N",22,amber);
+            }else for(int i=0;i<3;i++){
                 float cx=559+i*209.f;
                 if(i==int(val(channel)))light(g,cx-74,847,true,6);
                 label(g,center(cx,847,182,40),String(channels[i]).toUpperCase(),27,i==int(val(channel))?amber:textCol);
@@ -714,11 +689,7 @@ public:
             const int bottom=style==1?914:style==2?939:982;
             toneDeck.setBounds((Rect(0,244,1536,float(bottom-244))*scale()).toNearestInt());
         }
-        const bool razor=amp&&!modelIsNam&&shownHead==int(Head::Razor);
         const bool native=amp&&!capture;
-        const int voiceX=strip.route.advanced?376:498;
-        place(classic,voiceX,180,139,52,native);place(voice,voiceX+142,180,149,52,native);
-        place(strike,voiceX+303,180,132,52,razor&&!capture);
         place(responseButton,strip.route.advanced?849:1041,180,194,52,native);
         place(powerButton,strip.route.advanced?1056:1253,180,strip.route.advanced?216:260,52,native);
         place(ampSwitch,1307,180,210,52,amp&&strip.route.advanced);
@@ -744,8 +715,8 @@ public:
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{
         // A host can request a snapshot before the next timer tick. Keep the
-        // Razor-only controls, model label and face on the same head.
-        if(shownHead!=proc.ampModel->getIndex()||lastPower!=on(power)||highlight!=docked())updateRigBar();
+        // model label, channel controls and face on the same head.
+        if(shownHead!=proc.currentHead()||lastPower!=on(power)||highlight!=docked())updateRigBar();
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
         g.setImageResamplingQuality(Graphics::mediumResamplingQuality);
         g.setGradientFill(ColourGradient(tinted(0xff302c29),0,0,tinted(0xff141313),0,94,false));
@@ -767,8 +738,10 @@ public:
             label(g,{1280,99,220,65},uiText("Esc   Back","Esc   Назад"),24,dim);
         }
 
-        if(tab==1&&!toneDeck.hasCapture()&&!strip.route.advanced)
-            label(g,{357,180,136,52},"LEAD",21,dim);
+        if(tab==1&&!toneDeck.hasCapture()&&!strip.route.advanced){
+            const auto title=singleChannel(shownHead)?String("HIGH GAIN"):String(channels[int(val(channel))]).toUpperCase();
+            label(g,{357,180,189,52},title,21,dim);
+        }
         if(tab==1&&toneDeck.hasCapture()){
             g.setColour(textCol);g.setFont(FontOptions(25.f,Font::bold));
             g.drawText(toneDeck.modelName(),373,182,907,50,Justification::centredLeft);
@@ -809,13 +782,13 @@ public:
             if(auto option=console.optionAt(p);option>=0){change(tab==1?channel:cabType,option);return;}
             if(auto sw=console.switchAt(p);sw>=0){change(sw,!on(sw));return;}
         }else{
-            if(tab==1&&center(768,847,633,63).contains(p)){change(channel,int((p.x-452)/211));return;}
+            if(tab==1&&!singleChannel(shownHead)&&center(768,847,633,63).contains(p)){change(channel,int((p.x-452)/211));return;}
             if(tab==2&&center(432,800,620,85).contains(p)){change(cabType,(int(val(cabType))+(p.x<267?2:1))%3);return;}
             for(const auto& sw:switches)if(sw.box.contains(p)){change(sw.id,!on(sw.id));return;}
         }
         int id=hit(p);
         if(id<0)return;
-        if(e.getNumberOfClicks()>1||e.mods.isRightButtonDown()){change(id,preset(0)[id]);return;}
+        if(e.getNumberOfClicks()>1||e.mods.isRightButtonDown()){change(id,factory::tone(0)[id]);return;}
         hot=drag=id;auto* par=proc.pars[id];
         beforeDrag=par->getValue();dragGeneration=proc.library.generation.load();
         par->beginChangeGesture();

@@ -3,10 +3,18 @@
 
 namespace rift {
 // Index zero is the original RIFT circuit. These indices are saved in sessions.
-enum class Head { Rift, Crown, Caldera, Forge, Summit, Razor, Count };
+enum class Head { Rift, Crown, Caldera, Forge, Summit, Razor, Strike, Count };
 inline constexpr int headCount=int(Head::Count);
-inline constexpr const char* headNames[]={"RIFT","Crown 80","Caldera","Forge 51","Summit C","Razor"};
+inline constexpr const char* headNames[]={"RIFT","Crown 80","Caldera","Forge 51","Summit C","Razor","Strike"};
 static_assert(sizeof(headNames)/sizeof(*headNames)==headCount);
+// File IDs are append-only. The five visible choices have their own dense indices.
+inline constexpr int catalogue[]={0,1,2,3,int(Head::Strike)};
+inline constexpr int catalogueSize=int(std::size(catalogue));
+inline constexpr int catalogueIndex(int head){
+    for(int i=0;i<catalogueSize;i++)if(catalogue[i]==head)return i;
+    return -1;
+}
+inline constexpr bool singleChannel(int head){return head==int(Head::Strike);}
 
 // One coefficient set per oversampling lane. All nonlinear stages run at the
 // selected internal rate, including supply compression and interstage filters.
@@ -32,6 +40,7 @@ struct HeadSettings {
             case Head::Caldera: setup(62,  410, 46, 3650, 5800, 19,140);break;
             case Head::Forge:   setup(99, 735,122, 4960, 8800,  4, 38);break;
             case Head::Summit:  setup(75, 1560,132, 4090, 7200,  8, 63);break;
+            case Head::Strike:  setup(118,1050,158, 4920, 7650,1.3f,15);break;
             case Head::Razor:   setup(113,1080,171, 4780, 7650,1.3f,16);break;
             default:break;
         }
@@ -112,6 +121,7 @@ struct HeadStages {
                 }
                 return 1.15f*powerStage(y,k,master,.30f,1.2f);
             }
+            case Head::Strike:
             case Head::Razor:{
                 // Keep an unsquashed pick path in parallel with a pair of
                 // differently biased stages. Bass is limited between them,
@@ -163,6 +173,7 @@ inline void voiceStack(Filter (&f)[5],Head id,float sr,const Values& v,int ch){
             f[2].design(sr,750,.95f,-6.7f);
             f[3].design(sr,2200,1.1f,2.15f);
             f[4].design(sr,6600,.72f,1.65f*p+.8f);break;
+        case Head::Strike:
         case Head::Razor:
             f[0].design(sr,154,.91f,1.46f*b+.55f);
             f[1].design(sr,420,.82f,1.85f*m-3.85f);

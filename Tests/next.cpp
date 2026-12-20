@@ -6,7 +6,7 @@ int main(){
     ScopedJuceInitialiser_GUI gui;
     auto first=std::make_unique<Processor>();
     auto& p=*first;
-    p.applyPreset(23,true);
+    p.applyPreset(6,true);
     *p.pedalExpression=33;
     p.toneBookmark=(47001<<2)|1;
     auto route=p.route();route.advanced=true;
@@ -32,7 +32,7 @@ int main(){
                q.route().pack()==route.pack()&&s.on&&s.head==2&&s.panA==-73&&s.panB==43&&
                std::abs(q.powerStage.read(PowerParameters::Sag)-7.2f)<.01f&&q.pedalExpression->get()==33;
     };
-    CHECK(sound()&&q.toneBookmark.load()==p.toneBookmark.load()&&q.getCurrentProgram()==23);
+    CHECK(sound()&&q.toneBookmark.load()==p.toneBookmark.load()&&q.getCurrentProgram()==6);
     CHECK(!q.drumPlay->get()&&q.drums.phrase(0)==phrase&&q.drums.mixer().pack()==DrumMix::live().pack());
     MemoryBlock out;q.getStateInformation(out);CHECK(out==state);
     q.pedals.set({});q.parallel.configure({});q.setCurrentProgram(3);

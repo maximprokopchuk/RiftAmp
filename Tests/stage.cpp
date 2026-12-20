@@ -24,8 +24,8 @@ int main(){
     };
     view.setSize(990,768);view.open();
     CHECK(p.getCurrentProgram()==0&&!root.exists());
-    CHECK(view.step(1)&&p.getCurrentProgram()==8&&!view.step(-1));
-    CHECK(view.step(1)&&p.getCurrentProgram()==14);
+    CHECK(view.step(1)&&p.getCurrentProgram()==0&&!view.step(-1));
+    CHECK(view.step(1)&&p.getCurrentProgram()==1);
     auto* list=dynamic_cast<ListBox*>(view.findChildWithID("stageList"));
     auto* field=dynamic_cast<TextEditor*>(view.findChildWithID("stageTitle"));
     auto* menu=dynamic_cast<ComboBox*>(view.findChildWithID("stageSound"));
@@ -33,7 +33,7 @@ int main(){
     CHECK(press("Editset"));
     auto select=[&](int i){list->getModel()->returnKeyPressed(i);};
     const char* names[]={"Intro","Verse","Breakdown","Solo"};
-    int patches[]={11,25,26,28};
+    int patches[]={1,6,7,8};
     for(int i=0;i<4;i++){p.setCurrentProgram(patches[i]);CHECK(p.saveScene(i,names[i]));}
     CHECK(p.recallScene(1));
     File imported=root.getChildFile("Iron.rift");
@@ -44,7 +44,7 @@ int main(){
     CHECK(press("Updatesong"));
     CHECK(imported.deleteFile());
     field->setText("Afterglow");
-    menu->setSelectedId(13,sendNotificationSync);
+    menu->setSelectedId(factory::first+5,sendNotificationSync);
     CHECK(press("+Addsong")&&list->getModel()->getNumRows()==6);
     CHECK(press("Moveup")&&press("Movedown"));
     CHECK(press("Remove")&&list->getModel()->getNumRows()==5&&press("Undo"));
@@ -53,22 +53,22 @@ int main(){
     CHECK(capture(990,"stage-edit"));
     CHECK(press("Editset")&&view.playSong(2)&&p.patchName()=="Glass Horizon");
     CHECK(p.activeScene()==1&&p.hasScene(3));
-    CHECK(press("Scene3")&&p.activeScene()==2&&p.getCurrentProgram()==26);
+    CHECK(press("Scene3")&&p.activeScene()==2&&p.getCurrentProgram()==7);
     auto* activePad=dynamic_cast<TextButton*>(view.findChildWithID("stageScene3"));
     CHECK(activePad&&activePad->getToggleState()&&activePad->getButtonText()=="Breakdown");
     for(int w:{720,990,1536})CHECK(capture(w,"stage"));
     p.chooseSkin(1);view.open();
     CHECK(press("Scene4")&&p.patchName()=="Solo"&&capture(990,"stage-glacier"));
     p.chooseSkin(0);
-    CHECK(view.step(1)&&p.getCurrentProgram()==25&&!p.hasScene(3)&&!press("Scene3"));
+    CHECK(view.step(1)&&p.getCurrentProgram()==5&&!p.hasScene(3)&&!press("Scene3"));
     CHECK(capture(990,"stage-factory"));
     CHECK(view.step(-1)&&p.hasScene(3)&&p.activeScene()==1);
-    CHECK(view.playSong(5)&&p.getCurrentProgram()==12&&!view.step(1));
+    CHECK(view.playSong(5)&&p.getCurrentProgram()==4&&!view.step(1));
     CHECK(!view.playSong(6)&&!view.playSong(-1));
     StageView restored(p,root);
-    CHECK(restored.step(-1)&&p.getCurrentProgram()==12&&restored.playSong(2));
+    CHECK(restored.step(-1)&&p.getCurrentProgram()==4&&restored.playSong(2));
     CHECK(p.patchName()=="Glass Horizon"&&p.hasScene(0));
-    CHECK(p.recallScene(3)&&p.getCurrentProgram()==28);
+    CHECK(p.recallScene(3)&&p.getCurrentProgram()==8);
     CHECK(press("Editset")&&press("Usecurrent")&&press("Updatesong"));
     CHECK(press("Undo")&&press("Editset"));
     bool openedScenes=false;
@@ -103,5 +103,19 @@ int main(){
     CHECK(file.replaceWithText("{broken"));
     CHECK(!set.load()&&set.size()==6&&!set.commit(set.songs()));
     CHECK(file.loadFileAsString()=="{broken");
+    // Program 0 used to be Tectonic Rhythm. A mixed set must keep every
+    // old number, including the two retired circuits, alongside the new bank.
+    auto oldRoot=root.getChildFile("migration");
+    StageSet mixed(oldRoot);CHECK(mixed.load());
+    StageSet::Rows songs;
+    for(int id=0;id<factory::end;++id)songs.push_back({"Song "+String(id),id,{}});
+    CHECK(mixed.commit(songs));
+    StageView migrated(p,oldRoot);migrated.setSize(990,768);migrated.open();
+    for(int id=0;id<factory::end;++id){
+        CHECK(migrated.playSong(id));
+        CHECK(p.legacyTone()==(id<numPresets));
+        CHECK(p.patchName()==(id<numPresets?presets[id]:factory::bank[id-numPresets].name));
+        CHECK(p.currentHead()==(id<numPresets?presetHead(id):factory::head(id-numPresets)));
+    }
     std::cout<<"Set list editing, recall, scene bank, conflict and corruption checks passed\n";
 }

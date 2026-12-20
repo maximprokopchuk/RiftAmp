@@ -1,4 +1,5 @@
 #pragma once
+#include "Factory.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "GraphBlocks.h"
 #include "Theme.h"
@@ -79,7 +80,7 @@ class ParallelView final:public juce::Component,private juce::Timer,private Grap
     void copyMain(){
         for(int i=0;i<rift::count;i++)state.values[i]=proc.read(i);
         state.values[power]=1;
-        state.head=proc.ampModel->getIndex();
+        state.head=proc.currentHead();
         state.route=proc.route();state.route.advanced=true;
         submit();
     }
@@ -95,6 +96,8 @@ class ParallelView final:public juce::Component,private juce::Timer,private Grap
         blend.setValue(state.blend,quiet);
         blend.setEnabled(state.solo==0);
         head.setSelectedId(state.head+1,quiet);
+        if(catalogueIndex(state.head)<0)head.setText(headNames[state.head],quiet);
+        voice.setVisible(!singleChannel(state.head));
         voice.setSelectedId(1+int(state.values[channel]),quiet);
         cab.setSelectedId(1+int(state.values[cabType]),quiet);
         patch.setSelectedId(0,quiet);
@@ -120,7 +123,7 @@ class ParallelView final:public juce::Component,private juce::Timer,private Grap
             }
             control.setValue(state.values[id],quiet);
             // The Lead input controls only affect the high gain channel.
-            control.setEnabled(id<tightness||state.values[channel]==2);
+            control.setEnabled(id<tightness||singleChannel(state.head)||state.values[channel]==2);
         }
         repaint();
     }
@@ -202,7 +205,7 @@ class ParallelView final:public juce::Component,private juce::Timer,private Grap
             const auto name=ids[i]==lowCut?"Low cut":ids[i]==highCut?"High cut":spec[ids[i]].name;
             text(g,controlArea(i).withWidth(106),name,17,parameters[i].isEnabled()?ink:muted,false);
         }
-        if(selected==Route::Amplifier&&state.values[channel]!=2)
+        if(selected==Route::Amplifier&&!singleChannel(state.head)&&state.values[channel]!=2)
             text(g,controlArea(11),"Select Lead to adjust response.",16,muted,false);
         else if(selected==Route::Amplifier)
             text(g,controlArea(11),"Native amp  /  Lane B",16,muted,false);
@@ -234,17 +237,17 @@ public:
             addAndMakeVisible(c);
         }
         head.setComponentID("headB");voice.setComponentID("channelB");cab.setComponentID("cabB");patch.setComponentID("presetB");
-        for(int i=0;i<headCount;i++)head.addItem(headNames[i],i+1);
+        for(int i:catalogue)head.addItem(headNames[i],i+1);
         for(int i=0;i<3;i++){voice.addItem(channels[i],i+1);cab.addItem(cabs[i],i+1);}
         patch.setTextWhenNothingSelected("Load preset");
-        for(int i=0;i<numPresets;i++)patch.addItem(presets[i],i+1);
+        for(int i=0;i<factory::size;i++)patch.addItem(factory::bank[i].name,i+1);
         head.onChange=[this]{if(head.getSelectedId()){state.head=head.getSelectedId()-1;submit();}};
         voice.onChange=[this]{if(voice.getSelectedId()){state.values[channel]=float(voice.getSelectedId()-1);submit();}};
         cab.onChange=[this]{if(cab.getSelectedId()){state.values[cabType]=float(cab.getSelectedId()-1);submit();}};
         patch.onChange=[this]{
             if(patch.getSelectedId()){
                 const int index=patch.getSelectedId()-1;
-                state.values=preset(index);state.head=presetHead(index);
+                state.values=factory::tone(index);state.head=factory::head(index);
                 state.route={Route::standard,0,true};submit();
             }
         };

@@ -147,7 +147,7 @@ class PowerView final : public juce::Component,private juce::Timer {
         refresh(true);
     }
     void refresh(bool force){
-        const int head=proc.ampModel->getIndex(),cab=int(proc.read(rift::cabType));
+        const int head=proc.currentHead(),cab=int(proc.read(rift::cabType));
         const auto mix=proc.read(rift::mic);
         const bool off=!proc.enabledBlock(page==1||page==2?Route::Cabinet:Route::Amplifier);
         if(stamp!=proc.rig.revision.load()){

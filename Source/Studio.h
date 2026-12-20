@@ -90,7 +90,9 @@ inline void Console::studioPanel(Graphics& g,const float* db){
     studioMeter(g,0,db[0]);studioMeter(g,1,db[1]);
     if(tab==1&&art.custom())art.logo(g,{1047,118,316,78},black,print,true);
     else text(g,Box(969,136,470,55),tab==1?"CHANNEL":tab==2?String(cabs[int(proc.read(cabType))]).toUpperCase():String(descriptions[tab]).toUpperCase(),29,black,true,.14f);
-    if(tab==1||tab==2){
+    if(tab==1&&singleChannel(proc.currentHead())){
+        text(g,Box(971,191,468,94),"HIGH GAIN",40,print,true,.08f);
+    }else if(tab==1||tab==2){
         for(int i=0;i<3;i++)
             key(g,optionArea(i),String(tab==1?channels[i]:selection[i]).toUpperCase(),i==int(proc.read(tab==1?channel:cabType)));
     }else{

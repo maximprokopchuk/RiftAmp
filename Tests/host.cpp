@@ -30,13 +30,13 @@ int main(){
     p.prepareToPlay(48000,512);
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> data(2,512);
-    for(int i=0;i<rift::numPresets;i++){
+    for(int i=0;i<rift::factory::size;i++){
         p.setCurrentProgram(i);
-        auto state=rift::preset(i);
+        auto state=rift::factory::tone(i);
         for(int k=0;k<rift::count;k++)CHECK(std::abs(state[k]-p.read(k))<.003f);
         p.write(rift::gain,1.45f,true);
         juce::MemoryBlock mem;
-        p.getStateInformation(mem);p.applyPreset((i+1)%rift::numPresets,true);
+        p.getStateInformation(mem);p.applyPreset((i+1)%rift::factory::size,true);
         p.setStateInformation(mem.getData(),int(mem.getSize()));
         CHECK(p.getCurrentProgram()==i&&std::abs(p.read(rift::gain)-1.45f)<.001f);
         data.clear();data.setSample(0,0,.2f);p.processBlock(data,midi);
@@ -104,6 +104,8 @@ int main(){
             const bool vector=style==2;
             view.setStyle(style);
             p.setCurrentProgram(0);
+            p.selectHead(int(rift::Head::Rift)); // Three-channel face
+            p.write(rift::gain,6.4f,false);
             auto gesture=[&](float x,float y,float drag=0,int clicks=1){
                 // Hardware has a different face in each skin. Simulate gestures
                 // where the strip is actually drawn, below the common header.
@@ -137,7 +139,7 @@ int main(){
             p.write(rift::gain,1.2f,true);undo->onClick();
             CHECK(std::abs(p.read(rift::gain)-1.2f)<.01f);
             gesture(vector?360:170,655,0,2);
-            CHECK(std::abs(p.read(rift::gain)-6.4f)<.01f);
+            CHECK(std::abs(p.read(rift::gain)-rift::factory::tone(0)[rift::gain])<.01f);
             gesture(135,940,-36);CHECK(p.read(rift::input)>1);
             page(2);
             auto* cab=view.findChildWithID("powerView");CHECK(cab&&cab->isVisible());
@@ -216,9 +218,9 @@ int main(){
         stream.setPosition(0);stream.truncate();
         return juce::PNGImageFormat().writeImageToStream(im,stream);
     };
-    CHECK(!p.modernLead->get());
+    CHECK(!p.modernLead.load());
     p.setCurrentProgram(0);
-    CHECK(p.modernLead->get());
+    CHECK(!p.legacyTone());
     view.setTab(1);
     response->open();CHECK(capture("response"));response->setVisible(false);
     cal->open();CHECK(press("primary"));
@@ -313,23 +315,23 @@ int main(){
     auto headButton=[&](int i){
         return dynamic_cast<juce::TextButton*>(rack->findChildWithID("head"+juce::String(i)));
     };
-    for(int i=0;i<rift::headCount;++i){
+    for(int i:rift::catalogue){
         auto* button=headButton(i);
         CHECK(button&&button->isVisible()&&button->isEnabled());
         button->onClick();
-        CHECK(button->getToggleState()&&p.ampModel->getIndex()==i);
+        CHECK(button->getToggleState()&&p.currentHead()==i);
         juce::MemoryBlock saved;p.getStateInformation(saved);
         p.setCurrentProgram(0);
-        CHECK(p.ampModel->getIndex()==0);
+        CHECK(p.currentHead()==int(rift::Head::Strike));
         p.setStateInformation(saved.getData(),int(saved.getSize()));
-        CHECK(p.ampModel->getIndex()==i);
+        CHECK(p.currentHead()==i);
     }
     for(int style=0;style<3;++style){
         view.setStyle(style);
         for(int width:{720,990,1536}){
             view.setSize(width,juce::roundToInt(width*1192./1536.));
             rack->open(0);
-            for(int i=0;i<rift::headCount;++i)
+            for(int i:rift::catalogue)
                 CHECK(rack->getLocalBounds().contains(headButton(i)->getBounds()));
             if(style==0&&width==990)CHECK(capture("amp-models"));
         }
@@ -342,7 +344,7 @@ int main(){
     *p.ampModel=3;
     rack->refresh();CHECK(headButton(3)->getToggleState());
     rack->setVisible(false);
-    std::cout<<"Six native amps, UI selection, state, old projects and program changes OK\n";
+    std::cout<<"Five native amps, UI selection, state, old projects and program changes OK\n";
     CHECK(click("Full chain")&&routeChoice("advanced")&&flow->isVisible());
     CHECK(capture("chain-editor"));
     auto order=p.route();order.move(3,8);p.changeRoute(order);p.toggleBlock(rift::Route::Gate);
@@ -367,8 +369,8 @@ int main(){
     CHECK(captureKey("capture0")&&p.rig.setup().nam);
     CHECK(captureKey("forget0")&&!p.rig.setup().nam&&p.rig.setup().files[2].bytes.isEmpty());
     CHECK(fixture.existsAsFile()&&rack->loadFile(2,fixture));
-    CHECK(captureKey("Razor Lead + Strike")&&!p.rig.setup().nam&&p.razorStrike->get());
-    CHECK(captureKey("Razor Lead + Strike")&&!p.razorStrike->get());
+    CHECK(captureKey("head6")&&!p.rig.setup().nam&&p.currentHead()==int(rift::Head::Strike));
+    CHECK(!rack->findChildWithID("Razor Lead + Strike")&&!headButton(4)&&!headButton(5));
     headButton(3)->onClick();CHECK(captureKey("capture0")&&p.rig.setup().nam);
     // Session payload is independent of the original path.
     juce::MemoryBlock portable;p.getStateInformation(portable);
@@ -493,7 +495,7 @@ int main(){
         auto* web=dynamic_cast<juce::TextButton*>(gallery->findChildWithID("capture0"));
         CHECK(web&&web->isVisible()&&web->getToggleState()&&web->getButtonText()==active.model);
         CHECK(snapshot(panel,"amp-gallery"));
-        auto* head=dynamic_cast<juce::Button*>(gallery->findChildWithID("head5"));
+        auto* head=dynamic_cast<juce::Button*>(gallery->findChildWithID("head6"));
         CHECK(head&&head->isEnabled());head->onClick();CHECK(!audition.rig.setup().nam);
         web->onClick();CHECK(audition.rig.currentTone().pack==22);gallery->setVisible(false);
         CHECK(deck&&deck->isVisible()&&deck->getTitle().contains(active.model)&&deck->getTitle().contains("A2"));
@@ -616,7 +618,7 @@ int main(){
     rack->setVisible(false);
     p.setCurrentProgram(8);view.setTab(1);response->open();
     auto responseMatches=[&](int program){
-        auto v=rift::preset(program);
+        auto v=rift::factory::tone(program);
         for(int k=rift::power+1;k<rift::count;k++){
             auto* slider=dynamic_cast<juce::Slider*>(response->findChildWithID(rift::spec[k].key));
             if(!slider||std::abs(slider->getValue()-v[k])>.01f)return false;

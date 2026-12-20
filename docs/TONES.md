@@ -15,16 +15,20 @@ A preset contains sound controls, pedalboard, block routing, [parallel paths](PA
 
 ## Factory programs
 
-The [original nine presets](../README.md#presets) keep their numbers. Program Change starts at zero, one less than the displayed number.
+Standalone MIDI Program Change 0–9 selects 01–10. The set list stores stable program IDs separately. Check older controller assignments after upgrading.
 
-| Head | Programs in order | Styles in order |
-|---|---|---|
-| RIFT · 10–14 | Grid Divide, Cinder Fall, Glass Current, Afterimage, Ivory Tower | Djent, metalcore, clean, ambient, lead |
-| Crown 80 · 15–19 | Live Wire, Steel Mill, Red Cabinet, Blue Hour, Night Train | Hard rock, thrash, classic rock, blues, lead |
-| Caldera · 20–24 | Rift Valley, Ashen Wake, Heavy Water, Frost Choir, Sunken Bell | Alternative metal, death metal, doom, black metal, ambient |
-| Forge 51 · 25–29 | Fault Line, Piston, Black Alloy, Cut Glass, Velocity | Metalcore, djent, death metal, thrash, lead |
-| Summit C · 30–34 | Master Cut, Atlas, Silk Road, Warm Circuit, Last Light | Thrash, progressive, lead, fusion, clean |
-| Razor · 35–36 | Dead Stop, Recoil | Djent, thrash |
+| # | Preset | Amp | Sound |
+|---|---|---|---|
+| 01 | Pressure | Strike | Heavy palm-muted riffs, dry and forward |
+| 02 | Clear Water | RIFT | Dry clean for chords and picking |
+| 03 | Dotted Lights | Crown 80 | Clean repeats at 375 ms, a dotted eighth at 120 BPM |
+| 04 | Slow Tide | RIFT | Ambient clean with chorus and a long reverb |
+| 05 | Open Road | Crown 80 | Light breakup and a short room sound |
+| 06 | Hot Wire | Crown 80 | Boosted rock crunch |
+| 07 | Wide Awake | Caldera | Heavy open chords and a broad low end |
+| 08 | Fast Lane | Forge 51 | Fast thrash rhythm with tight stops |
+| 09 | Liquid Lead | Forge 51 | Singing lead, tapping and legato with delay |
+| 10 | Orbit | RIFT | Octave fuzz for single-note lines |
 
 ## Библиотека пресетов
 
@@ -37,4 +41,17 @@ The [original nine presets](../README.md#presets) keep their numbers. Program Ch
 
 В пресет входят регуляторы звука, дополнительный педалборд, порядок блоков, [параллельные цепочки](PARALLEL.ru.md), мастер-эквалайзер и до четырёх сцен. Заводской пресет заменяет основной усилитель и его настройки. Педалборд и параллельная цепь сохраняются. Питание, калибровка, барабаны, качество, внешние IR и NAM, закладка TONE3000, аудиоустройство и авторизация в файл не входят.
 
-[В таблице](#factory-programs) приведены номера и стили новых пресетов. Первые девять остались на прежних местах. Номера Program Change начинаются с нуля, поэтому для пресета 26 отправляй номер 25.
+В приложении команды MIDI Program Change 0–9 выбирают пресеты 01–10. Сет-лист хранит внутренние номера отдельно. После обновления проверь прежние назначения контроллера.
+
+| № | Пресет | Усилитель | Звук |
+|---|---|---|---|
+| 01 | Pressure | Strike | Сухой тяжёлый рифф с плотным палм-мьютом |
+| 02 | Clear Water | RIFT | Сухой чистый для аккордов и переборов |
+| 03 | Dotted Lights | Crown 80 | Чистый с дилеем 375 мс, восьмая с точкой при 120 BPM |
+| 04 | Slow Tide | RIFT | Атмосферный чистый с хорусом и длинной реверберацией |
+| 05 | Open Road | Crown 80 | Лёгкий перегруз и короткая реверберация |
+| 06 | Hot Wire | Crown 80 | Роковый кранч с бустом |
+| 07 | Wide Awake | Caldera | Тяжёлые открытые аккорды с широким низом |
+| 08 | Fast Lane | Forge 51 | Быстрые трэшевые риффы с резкими остановками |
+| 09 | Liquid Lead | Forge 51 | Певучее соло, тэппинг и легато с дилеем |
+| 10 | Orbit | RIFT | Октавный фузз для одноголосных партий |

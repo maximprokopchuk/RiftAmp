@@ -4,7 +4,7 @@
 namespace rift {
 struct Processor {
     ParallelRig parallel;
-    struct Choice {int getIndex()const{return 2;}} dummy,*ampModel=&dummy;
+    int currentHead()const{return 2;}
     Route chain{Route::standard,0,true};
     Route route()const{return chain;}
     float read(int i)const{return preset(3)[i];}
@@ -73,7 +73,7 @@ int main(){
         CHECK(click("Solo A")&&state().solo==1);
         CHECK(click("Solo A")&&state().solo==0);
         CHECK(click("Invert B")&&state().invert);
-        for(int i=0;i<numPresets;i++)CHECK(choose("presetB",i+1)&&state().values==preset(i));
+        for(int i=0;i<factory::size;i++)CHECK(choose("presetB",i+1)&&state().values==factory::tone(i)&&state().head==factory::head(i));
         CHECK(choose("headB",2)&&state().head==1);
         CHECK(choose("channelB",2)&&state().values[channel]==1);
         CHECK(choose("cabB",3)&&state().values[cabType]==2);

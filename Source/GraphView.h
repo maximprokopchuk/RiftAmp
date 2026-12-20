@@ -133,7 +133,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     }
     State snapshot()const{
         State s;
-        s[0].route=proc.route();s[0].head=proc.ampModel->getIndex();
+        s[0].route=proc.route();s[0].head=proc.currentHead();
         for(int i=0;i<rift::count;i++)s[0].values[i]=proc.read(i);
         s[1]=proc.parallel.settings();
         return s;
@@ -173,8 +173,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             if(p!=gesture)p->endChangeGesture();
         }
         if(s[0].head!=state[0].head){
-            auto* p=proc.ampModel;
-            p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(float(s[0].head)));p->endChangeGesture();
+            proc.selectHead(s[0].head);
         }
         if(s[0].route.pack()!=state[0].route.pack())proc.changeRoute(s[0].route);
         state=snapshot();sync();
@@ -385,13 +384,14 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         blend.setVisible(mixing);blend.setTitle(t("Blend","Баланс"));blend.setValue(b.blend,quiet);
         enable(blend,!b.solo);
         head.setVisible(!mixing&&block==Route::Amplifier&&!locked(lane,block));
-        voice.setVisible(head.isVisible());
+        voice.setVisible(head.isVisible()&&!singleChannel(current.head));
         cab.setVisible(!mixing&&block==Route::Cabinet&&!locked(lane,block)&&!(lane==0&&cabVoice));
         external.setVisible(!mixing&&bool(editExternal)&&(block==Route::Equalizer||
             (lane==0&&(block==Route::Amplifier||block==Route::Cabinet))));
         text(external,block==Route::Equalizer?t("Master","Мастер"):block==Route::Amplifier?t("Models","Модели"):"Dual / IR");
         if(block==Route::Amplifier)external.setTooltip(t("Browse amps, NAM files and TONE3000","Усилители, файлы NAM и TONE3000"));
         head.setSelectedId(current.head+1,quiet);
+        if(catalogueIndex(current.head)<0)head.setText(headNames[current.head],quiet);
         voice.setSelectedId(1+int(current.values[channel]),quiet);
         cab.setSelectedId(1+int(current.values[cabType]),quiet);
         const int count=parameterCount(block);
@@ -415,7 +415,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             d.tint(palette,lane);
             d.setValue(current.values[id],quiet);
             const bool available=!locked(lane,block)||(block==Route::Cabinet&&(!singleIR||id!=mic));
-            enable(d,available&&(id<tightness||current.values[channel]==2));
+            enable(d,available&&(id<tightness||singleChannel(current.head)||current.values[channel]==2));
         }
         resized();repaint();
     }
@@ -464,7 +464,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     }
     void combo(Combo& c,const char* id,int param,const char* const* names,int size){
         c.setComponentID(id);c.setJustificationType(Justify::centred);
-        for(int i=0;i<size;i++)c.addItem(names[i],i+1);
+        for(int i=0;i<size;i++)if(param>=0||catalogueIndex(i)>=0)c.addItem(names[i],i+1);
         c.onChange=[this,&c,param]{
             if(syncing||c.getSelectedId()<=0)return;
             auto s=state;
@@ -548,7 +548,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         const float y=header.getY();
         if(l==lane&&state.split())plate(g,header.withWidth(38).reduced(3),colour,colour,5);
         if(state.split())label(g,{65,y,38,36},l?"B":"A",21,l==lane?c.dark:colour);
-        String text=locked(l,Route::Amplifier)?"NAM":String(headNames[s.head])+" / "+channels[int(s.values[channel])];
+        String text=locked(l,Route::Amplifier)?"NAM":String(headNames[s.head])+(singleChannel(s.head)?String():" / "+String(channels[int(s.values[channel])]));
         if(!l&&online.pack)text="TONE3000  /  A"+String(online.architecture);
         if(!s.active(Route::Amplifier))text=uiText("Amp bypassed","Усилитель выкл.");
         label(g,{state.split()?110.f:65.f,y,state.split()?164.f:209.f,36},text,17,c.ink,Justify::centredLeft);
