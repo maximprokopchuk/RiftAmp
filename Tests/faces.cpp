@@ -20,7 +20,7 @@ int main(int argc,char**){
         for(int skin=0;skin<(argc>1?Theme::count:1);skin++){
             std::set<unsigned> hashes;
             unsigned original=0;
-            for(int index=0;index<headCount;index++){
+            for(int index=0;index<catalogueSize;index++){
                 *p->ampModel=index;
                 std::unique_ptr<Panel> view(static_cast<Panel*>(p->createEditor()));
                 view->setStyle(style);view->setSkin(skin);view->setTab(1);

@@ -9,10 +9,10 @@ public:
         int program=-1;
         var tone;
         String id=Uuid().toString();
-        String sound()const{return program<0?tone["name"].toString():String(presets[program]);}
+        String sound()const{return program<0?tone["name"].toString():String(factory::name(program));}
         bool valid()const{
             return title.length()<=48&&title.trim().isNotEmpty()&&!title.containsAnyOf("\r\n\t")
-                &&((isPositiveAndBelow(program,numPresets)&&tone.isVoid())||(program==-1&&Library::valid(tone)&&Scenes::valid(tone)));
+                &&((isPositiveAndBelow(program,factory::end)&&tone.isVoid())||(program==-1&&Library::valid(tone)&&Scenes::valid(tone)));
         }
     };
     using Rows=std::vector<Song>;
@@ -37,8 +37,7 @@ public:
         Rows candidate;
         if(!read(text))return fail("Cannot read the set list. Check Stage/setlist.json.");
         if(text.isEmpty()){
-            for(int i:{8,14,19,25,33})if(isPositiveAndBelow(i,numPresets))
-                candidate.push_back({presets[i],i,{}});
+            for(int i:{0,1,2,5,8})candidate.push_back({factory::bank[i].name,factory::first+i,{}});
         }else{
             auto data=JSON::parse(text);
             auto* array=data["songs"].getArray();

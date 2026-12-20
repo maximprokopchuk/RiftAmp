@@ -7,8 +7,8 @@ int main(){
     auto first=std::make_unique<Processor>(),second=std::make_unique<Processor>();
     auto& p=*first;auto& q=*second;
     CHECK(!p.hasScene(-1)&&!p.recallScene(0)&&!p.saveScene(4,"missing"));
-    const char* names[]={"Intro  /  Glass","Verse  /  Piston","Breakdown  /  Forge","Solo  /  Velocity"};
-    int patches[]={11,25,26,28};
+    const char* names[]={"Intro  /  Clean","Verse  /  Caldera","Breakdown  /  Forge","Solo  /  Lead"};
+    int patches[]={1,6,7,8};
     for(int i=0;i<4;i++){p.setCurrentProgram(patches[i]);CHECK(p.saveScene(i,names[i]));}
     *p.bpm=177;
     auto bank=JSON::parse(JSON::toString(p.patch("Set 01")));
@@ -18,19 +18,19 @@ int main(){
     MemoryBlock state;p.getStateInformation(state);q.clearScene(2);
     q.setStateInformation(state.getData(),int(state.getSize()));
     CHECK(q.activeScene()==1&&q.hasScene(2)&&q.bpm->get()==177);
-    CHECK(q.recallScene(2)&&q.getCurrentProgram()==26);
-    CHECK(q.modernLead->get());
+    CHECK(q.recallScene(2)&&q.getCurrentProgram()==7);
+    CHECK(!q.legacyTone()&&q.currentHead()==int(Head::Forge));
     q.setStateInformation(state.getData(),int(state.getSize())-3);
-    CHECK(q.hasScene(1)&&!q.modernLead->get()); // incomplete voice footer
+    CHECK(q.hasScene(1)&&!q.modernLead.load()); // incomplete voice footer
     q.setStateInformation(state.getData(),int(state.getSize())-5);
-    CHECK(q.hasScene(1)&&!q.modernLead->get()); // complete 0.18 scene bank
+    CHECK(q.hasScene(1)&&!q.modernLead.load()); // complete 0.18 scene bank
     q.setStateInformation(state.getData(),int(state.getSize())-8);CHECK(!q.hasScene(1));
     auto bad=bank.clone();bad.getDynamicObject()->setProperty("activeScene",9);CHECK(!p.recall(bad));
     CHECK(p.hasScene(1)&&p.hasScene(2));
     SceneView view(p);
     for(auto id:{"swap","match","resetMatch"})CHECK(!view.findChildWithID(id));
     auto* take=dynamic_cast<TextButton*>(view.findChildWithID("scene2"));CHECK(take);
-    take->onClick();CHECK(p.activeScene()==2&&p.getCurrentProgram()==26);
+    take->onClick();CHECK(p.activeScene()==2&&p.getCurrentProgram()==7);
     for(int w:{720,990,1536}){
         view.setSize(w,roundToInt(w*1192./1536.));view.open();
         auto image=view.createComponentSnapshot(view.getLocalBounds());

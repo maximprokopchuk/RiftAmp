@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.h"
+#include "Factory.h"
 #include <atomic>
 #include <mutex>
 
@@ -11,7 +12,7 @@ struct ParallelState {
     int solo=0; // 0 mix, 1 A, 2 B
     float blend=50,panA=0,panB=0;
     int head=int(Head::Forge);
-    Values values=preset(1);
+    Values values=factory::tone(7);
     Route route{Route::standard,0,true};
     static constexpr int effectSwitch[]={-1,-1,oct,phaser,fuzz,boost,-1,cabinet,eq,chorus,delay,reverb};
     bool active(int id)const noexcept{
@@ -174,6 +175,7 @@ public:
             }
         }
         other.setModern(primary.modern());
+        other.setFocused(primary.isFocused());
         other.setQuality(quality);other.setLowTune(lowTune);
         float bL[chunk],bR[chunk];
         for(int pos=0;pos<frames;pos+=chunk){

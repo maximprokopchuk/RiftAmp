@@ -8,14 +8,14 @@
 
 ## One workspace for editing and playing
 
-This branch previews the new navigation. The installers above contain 0.22.1 Beta 1, which uses the previous layout. [Screenshot walkthrough in Russian](docs/WORKSPACE.ru.md).
+This branch previews the new workspace, five amps and ten presets. The linked **0.22.1 Beta 1** installers still contain the previous interface and sounds. [Screenshot walkthrough in Russian](docs/WORKSPACE.ru.md).
 
 ### Editing a rig
 
 - **Chain** shows the current path without changing the sound. Click a block to adjust it under the map. Double-click or choose **Open** on the main path for the full editor. **Back to chain** or **Esc** returns to the selected block.
-- **Amp → model name** shows all six built-in amps, local NAM files and recent TONE3000 previews. Select any tile to switch. Removing a capture from the list leaves your original file on disk. Online sounds are temporary.
+- **Amp → model name** shows all five built-in amps, local NAM files and recent TONE3000 previews. Select any tile to switch. Removing a capture from the list leaves your original file on disk. Online sounds are temporary.
 - **Cab → Model → + IR WAV** loads one WAV directly. Click the cabinet name for the gallery and **My IRs**. In **Dual**, either slot can use any of the six cabinets or a WAV. The mixer is independent of the second guitar path.
-- **Gate** starts at its minimum of −90 dB (off) on all 36 factory presets. Projects keep their saved thresholds. The animated **ON / OFF** switch controls processing and drum sound.
+- **Gate** starts at its minimum of −90 dB (off) on all 10 factory presets. Projects keep their saved thresholds. The animated **ON / OFF** switch controls processing and drum sound.
 - **FX → + Add effect** now includes Flanger, Tremolo, Vibrato, Ring Mod, Bitcrusher, Auto-Wah and Octave Fuzz. Choose **PRE** or **POST**, then **Add**. Try Flanger at 50% Mix after the cab or Auto-Wah before drive.
 
 ![Single chain and controls for the selected block](docs/screens/rig/chain-editor.png)
@@ -26,11 +26,11 @@ This branch previews the new navigation. The installers above contain 0.22.1 Bet
 
 - In the standalone app, turn down your listening volume and enable **MONITOR**. The app starts with RIFT processing on, input monitoring off and drums stopped. A DAW still restores its own bypass setting.
 - **IN** shows the selected input even when monitoring is off. **GTR** measures the processed guitar before playback, loops and drums. **DI** replaces GTR when RIFT is bypassed. Use the orange **Turn RIFT on** button to restore processing and the drum controls.
-- If the electric guitar is audible through headphones with MONITOR off, check your interface's direct monitor mix and other apps monitoring the same input. If IN is active and GTR stays dark, check the selected channel, gate and output level. For a dry test, use **35 Dead Stop** in Standard with external models and extra pedals off.
+- If the electric guitar is audible through headphones with MONITOR off, check your interface's direct monitor mix and other apps monitoring the same input. If IN is active and GTR stays dark, check the selected channel, gate and output level. For a dry test, use **01 Pressure** in Standard with external models and extra pedals off.
 - Switching on delay or reverb and returning from a bypassed Transpose no longer bring back an earlier note. Monitor off fades the guitar return. Backing tracks, loops and drums keep playing independently.
-- **Amp → model name → Razor Lead + Strike** selects Razor and the Lead channel and engages Strike without changing the preset number. Press it again to turn off Strike.
+- Select **Amp → model name → Strike** for the single-channel high-gain head. Choose **01 Pressure** to load its matching boost, cabinet and EQ as well.
 
-![Razor Lead and Strike shortcut](docs/screens/rig/strike-selector.png)
+![Five native amps, including Strike](docs/screens/rig/strike-selector.png)
 ![Restore processing and drums after bypass](docs/screens/rig/restore-power.png)
 
 ### One active tone
@@ -39,29 +39,13 @@ This branch previews the new navigation. The installers above contain 0.22.1 Bet
 - Choose **Save → Save copy** to keep a variation. **Update preset** writes to the user preset you opened.
 - Choose **Chain → + Add path** to blend a second amp. The A and B labels appear when both paths are connected. Saved parallel rigs still load.
 
-### Razor Strike
+### Strike
 
-1. Choose **35 Dead Stop**, bypass any active NAM or TONE3000 capture and open **Amp**.
-2. Press **Strike** beside Razor. Match the volume by ear on the same loop. Listen for body after the pick and separation between successive muted notes.
-3. Switch Strike off to return to Modern or Classic. Factory preset changes turn Strike off. User presets, scenes and project state recall the switch.
+Load **01 Pressure**. If an external capture is active, pick **Strike** in the amp gallery. Play muted low notes, then open a chord. Listen for the separation between attacks and the body that remains after the pick.
 
-Strike has its own attack and decay response. It applies only to Razor Lead on the main path, lane A. No NAM file is needed to play.
+**Amp → Response** lets you adjust the feel. Raise Tight to reduce lows entering distortion. For quiet hammer-ons, try more Sensitivity before raising the gain. The gate starts off.
 
-![Strike next to the Razor selector](docs/screens/rig/strike.png)
-
-### Razor amp
-
-The sixth RIFT amp pairs a fast pick attack with a tight low end for palm-muted riffs. If a NAM or TONE3000 model is active, bypass it to hear Razor.
-
-![Razor with a brushed metal logo and backlit grille](docs/screens/rig/razor.png)
-
-Load **09 Ironclad** with **Modern** active. In **Amp**, click the model name to switch between **RIFT** and **Razor**. Match the perceived volume with **Output** and compare the pick attack and space between notes on the same loop.
-
-- **35 Dead Stop** accents the pick and damps low strings quickly. Leave **Tight** at 10 for the shortest response.
-- **36 Recoil** lets notes ring longer. Try it for riffs that mix palm mutes with open chords and tapping.
-- In **Amp → Response**, start with **Tight** at 7 and **Impact** at 3. Raise Tight first, then raise Impact. Keep your usual gate setting.
-
-Old sessions, scenes and presets recall the selected amp. Check existing **Amp model** automation if your DAW stores normalized values from 0 to 1. The selector now has six positions. Save a copy of your project before trying this build.
+![Strike with its own face and seven controls](docs/screens/rig/strike.png)
 
 ### TONE3000 on the Amp page
 
@@ -71,15 +55,9 @@ For Amp + Cab models, try switching off RIFT Cab. Pinning saves a pack and its A
 
 <img src="Assets/Icon/rift-256.png" align="right" width="92" alt="New RIFT app icon">
 
-### Try Modern Lead in an existing project
+### Opening an older project
 
-Open **Amp → Lead** and choose **Modern** or **Classic**. The selected voicing lights up. Disable Strike first on Razor. Sessions predating Modern keep Classic. Factory selections start in Modern.
-
-1. Loop a palm-muted riff on **01 Tectonic Rhythm**. Toggle Modern and Classic and adjust **Output** to compare at the same perceived volume.
-2. Try **09 Ironclad** for heavy rhythm or **26 Piston** for staccato playing. In **Amp → Response**, raise **Tight** to shorten the bass tail or **Impact** to emphasize the start of each note.
-3. Check taps and slides. Raise **Sensitivity** to bring out quiet notes or **String Noise** to soften string friction. Start both at 5.
-
-Modern trims sustained lows before distortion and reinforces the first low cycles of a note before the cabinet. It adds no lookahead and keeps your original gate setting. One switch controls all native Lead channels across paths A and B. Clean, Crunch and imported NAM models are unaffected.
+Saved projects, scenes and user presets retain their original circuits, including Summit C and Razor. Keep a copy before choosing another amp or factory program. The new bank maps MIDI Program Change 0–9 to presets 01–10. Check existing controller mappings and DAW automation for amp selection and the retired voice switches.
 
 ### Finding your way around
 
@@ -149,11 +127,11 @@ One installer includes the standalone app and plug-ins. Close RIFT and your DAW 
 
 ### Edit and save a tone
 
-1. Choose **09 Ironclad**. Adjust Gain. Use the curved arrows beside the preset name to undo or redo edits on the main panel.
+1. Choose **01 Pressure**. Adjust Gain. Use the curved arrows beside the preset name to undo or redo edits on the main panel.
 2. Click **Save → Save copy** to create a file under **My tones**. **Update preset** updates the current user file. Factory presets are protected.
 3. Click a row in the [library](docs/TONES.md) to listen. Press **Esc** to restore the previous tone and scenes or **Apply** to keep your choice.
 
-Open the preset name to search **36 factory tones**. Try **26 Piston** for tight rhythm guitar or **29 Velocity** for tapping. The original nine program numbers stay in place.
+Search the **10 factory tones** by name, style or amp. Try **08 Fast Lane** for fast riffs or **09 Liquid Lead** for tapping.
 
 ![Preset browser with search, amp filter, favourites and local tones](docs/screens/next/library.png)
 
@@ -185,34 +163,25 @@ Open [Practice](docs/PRACTICE.md) for WAV backing tracks with separate speed and
 
 ---
 
-RIFT has six amp models, three channels per head, six factory cabinets, a nine-band EQ and stereo effects. The built-in drums include twelve grooves and a metronome.
+The new bank pairs five amp models with six factory cabinets, a nine-band EQ and stereo effects. The drums include twelve grooves and a metronome.
 
 ![RIFT amp head with seven knobs and the drum controls below the input strip](docs/screens/amp.png)
 
 *The screenshots show the standalone app and the plug-in editor on Linux. Window controls, menus and device names vary across systems.*
 
-## Six amp models
+## Five amp models
 
-Select a preset first, then open **Amp → model name**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp → model name** below the tabs. Click it to switch again. Select any built-in amp to switch back from a NAM capture.
+Open **Amp → model name** to change the head while keeping the pedals and cabinet. Selecting a built-in amp also returns from a NAM capture. RIFT, Crown 80, Caldera and Forge 51 have Clean, Crunch and Lead channels. Strike has one high-gain signal path.
 
-![Six native amp choices in the Amp and NAM window](docs/screens/rig/amp-models.png)
+| Amp | What to try |
+|---|---|
+| RIFT | Alternate between dry picking and spacious chorus with Clear Water and Slow Tide. |
+| Crown 80 | Use Open Road for light breakup or Hot Wire for a sharper boosted crunch. |
+| Caldera | Start on Wide Awake and reduce Bass if open chords overlap. |
+| Forge 51 | Compare fast downstrokes on Fast Lane with quieter legato on Liquid Lead. |
+| Strike | Try Pressure with short stops between muted chords. Adjust Tight and Sensitivity by ear. |
 
-| Model | Tonal reference | Starting point |
-|---|---|---|
-| RIFT | Original 0.14 circuit | Select **09 Ironclad** for heavy rhythm. |
-| Crown 80 | Marshall JCM800 | Try Crunch with Boost off for open chords and a bright attack. |
-| Caldera | Mesa/Boogie Dual Rectifier | Try Lead for broad lows and scooped mids. Use a boost for faster riffs. |
-| Forge 51 | Peavey 5150 | Select Lead on a low-tuned guitar. Adjust Depth for the weight of the palm mute. |
-| Summit C | Mesa/Boogie Mark IIC+ | Start with Bass at 3. Bass, Mid and Treble feed the clipping stages before a fixed five-band contour. |
-| Razor | Original RIFT circuit | Try Lead with **35 Dead Stop** for short palm mutes. |
-
-These are independently designed sounds. The references describe tonal goals only. Accuracy against physical amps has not been measured. All six heads work on Clean, Crunch and Lead. Live and offline oversampling apply to each head. **Amp model** supports automation. Changes crossfade for 6 ms without lookahead. Projects remember the head, while sessions from before 0.15 and the first nine factory presets select RIFT. An active NAM capture takes priority over the built-in amp. [Previous installers for 0.16](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.16.0-beta.1)
-
-## What’s new in 0.14
-
-**09 Ironclad** is a factory Lead preset for heavy rhythm guitar. Select it from the preset menu and open **Amp → Lead → Response**. **Impact** emphasizes pick attacks and reduces sustained bass between notes. Try 8 instead of 5 for a sharper attack. The first eight presets and older projects use 0.
-
-![Ironclad with all four Lead response controls](docs/screens/rig/ironclad.png)
+### TONE3000 connection
 
 [<img src="Assets/Tone3000.png" width="172" alt="TONE3000">](https://www.tone3000.com/)
 
@@ -260,18 +229,14 @@ RIFT measures the louder channel in 20 ms windows and uses the 90th percentile o
 
 ## Lead response
 
-Choose **Amp → Lead → Response**. Each control runs from 0 to 10. In **Classic**, set Tight, Sensitivity and String Noise to 5 and Impact to 0 for the original 0.11 response.
+Choose **Amp → Response** on Strike or on the Lead channel of another amp. Each control runs from 0 to 10.
 
 - **Tight** — Reduce low end before distortion for tighter palm mutes.
 - **Sensitivity** — Lift quiet notes for tapping and legato without changing the gate.
 - **String Noise** — Reduce string rub. Set to 0 to turn suppression off.
 - **Impact** shapes attack and bass sustain after clipping. It leaves the gate threshold unchanged.
 
-For a tight rhythm sound, try **01 Tectonic Rhythm** with Tight 8, Sensitivity 7.5 and String Noise 7. Double-click any of these controls to reset it.
-
-![Lead response](docs/screens/preview/response.png)
-
-**Upgrading from 0.11** preserves the previous response in Classic at 0 dB calibration and 5/5/5/0. The installer replaces the previous version. The [0.11 installer](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.11.0-beta.1) remains available for rollback. For projects from 0.10 or earlier, bounce critical Lead and drum parts first because 0.11 changed their sound.
+Start with **01 Pressure**. Try **08 Fast Lane** for more separation between fast notes and **09 Liquid Lead** for sustained notes with repeats.
 
 ## Installation
 
@@ -307,7 +272,7 @@ Check all 64 characters against the line for your download. Letter case does not
 1. Open the PKG and choose **Continue → Install**. Confirm in the system dialog.
 2. Start Logic Pro and create a guitar audio track.
 3. In an **Audio FX** slot, select **Audio Units → Rift Audio → RIFT**. Choose **Mono → Stereo** for one guitar input and stereo effects when available.
-4. Play a few notes using **01 Tectonic Rhythm** and check the L/R meters.
+4. Play a few notes using **01 Pressure** and check the L/R meters.
 
 The app goes to `/Applications/RIFT.app`. The two plug-ins go to the following locations.
 
@@ -402,28 +367,29 @@ Choose **Tuner** at the top and play one string, muting the rest. Enable Monitor
 - Set your DAW to use the interface. On Windows, try its ASIO driver in the DAW if available.
 - Select the correct mono input. Enable **I** in Logic or arm the track and enable **Record Monitoring** in REAPER.
 - Play the loudest part and adjust the interface gain for dry peaks around −12 to −6 dBFS.
-- Insert RIFT, select **01 Tectonic Rhythm** and balance **Output** against the rest of the session.
+- Insert RIFT, select **01 Pressure** and balance **Output** against the rest of the session.
 
 To keep a clean DI for reamping, record the track input with RIFT in an insert slot. In REAPER, choose *Record: input*. In Logic, record the input to an audio track and keep the plug-in on the channel strip. To print the amp sound, bounce or render with RIFT enabled.
 
 <a id="presets"></a>
 ## Factory presets
 
-The table below covers the first nine programs. See the [25 additional presets by amp and genre](docs/TONES.md#factory-programs). Use the arrows to switch programs. Save edits in the library before switching.
-
-| # | Preset | Channel | Starting point |
+| # | Preset | Amp | Sound |
 |---|---|---|---|
-| 01 | Tectonic Rhythm | Lead | Palm-muted riffs with overdrive |
-| 02 | Tidal Force | Lead | More low end, scooped mids and a vintage 4×12 |
-| 03 | Obsidian Lead | Lead | Mid-forward solos with delay and reverb |
-| 04 | Glass Shoals | Clean | Arpeggios through an open 2×12 with chorus and reverb |
-| 05 | Ash & Iron | Crunch | Dynamic chords with overdrive off |
-| 06 | Low Tide | Lead | Heavy riffs transposed down two semitones |
-| 07 | Orbital Fuzz | Crunch | Fuzz, low octave and a slow phaser |
-| 08 | Polar Lights | Clean | Long ambient lines with chorus, delay and reverb |
-| 09 | Ironclad | Lead | Fast palm-muted riffs with a pronounced attack |
+| 01 | Pressure | Strike | Heavy palm-muted riffs, dry and forward |
+| 02 | Clear Water | RIFT | Dry clean for chords and picking |
+| 03 | Dotted Lights | Crown 80 | Clean repeats at 375 ms, a dotted eighth at 120 BPM |
+| 04 | Slow Tide | RIFT | Ambient clean with chorus and a long reverb |
+| 05 | Open Road | Crown 80 | Light breakup and a short room sound |
+| 06 | Hot Wire | Crown 80 | Boosted rock crunch |
+| 07 | Wide Awake | Caldera | Heavy open chords and a broad low end |
+| 08 | Fast Lane | Forge 51 | Fast thrash rhythm with tight stops |
+| 09 | Liquid Lead | Forge 51 | Singing lead, tapping and legato with delay |
+| 10 | Orbit | RIFT | Octave fuzz for single-note lines |
 
-**Compare the same phrase** · [Dry DI](docs/audio/dry.mp3) · [Tectonic Rhythm](docs/audio/rhythm.mp3) · [Obsidian Lead](docs/audio/lead.mp3) · [Glass Shoals](docs/audio/clean.mp3)
+Use the arrows to audition sounds. **Apply** keeps the selection and **Esc** restores the starting tone. [Save a copy](docs/TONES.md) before switching to keep your edits.
+
+**Audio archive · earlier bank** · [Dry DI](docs/audio/dry.mp3) · [Tectonic Rhythm](docs/audio/rhythm.mp3) · [Obsidian Lead](docs/audio/lead.mp3) · [Glass Shoals](docs/audio/clean.mp3)
 
 These examples use a synthesized guitar phrase with peak levels matched for comparison. On GitHub, choose **Download raw file** if the MP3 does not play inline.
 
@@ -464,7 +430,7 @@ Click a footswitch to toggle the pedal. An orange light indicates an active effe
 
 ### 2. Amp
 
-On the [amp panel](docs/screens/amp.png), select **Clean**, **Crunch** or **Lead**. Channel changes leave the knobs in place.
+RIFT, Crown 80, Caldera and Forge 51 offer **Clean**, **Crunch** and **Lead**. Switching channels keeps the knob settings. Strike opens directly on its only channel.
 
 | Knob | What to listen for |
 |---|---|

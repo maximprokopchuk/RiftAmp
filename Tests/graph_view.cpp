@@ -160,8 +160,8 @@ int main(){
         CHECK(click("undo")&&std::abs(p.read(gain)-7.5)<.001f);
         tap(node(1,6));
         CHECK(set("B-tightness",8)&&set("B-impact",5.5));
-        CHECK(std::abs(laneB().values[tightness]-8)<.001f&&std::abs(p.read(tightness)-5)<.001f);
-        CHECK(click("undo")&&laneB().values[impact]==0);
+        CHECK(std::abs(laneB().values[tightness]-8)<.001f&&std::abs(p.read(tightness)-factory::tone(0)[tightness])<.001f);
+        CHECK(click("undo")&&laneB().values[impact]==factory::tone(7)[impact]);
         CHECK(click("redo")&&laneB().values[impact]==5.5f);
         drag(node(1,8),spot(1,2));
         CHECK(strip(1).index(8)==2&&p.route().order==Route::standard);
@@ -177,7 +177,7 @@ int main(){
         view.editBlock={};view.open();
         CHECK(click("reset")&&laneB().route.order==Route::standard);
         tap(node(0,7));
-        CHECK(choose("cabinet",3)&&p.read(cabType)==2&&laneB().values[cabType]==1);
+        CHECK(choose("cabinet",3)&&p.read(cabType)==2&&laneB().values[cabType]==factory::tone(7)[cabType]);
         drag(node(0,6),spot(1,2));
         CHECK(laneB().head==1&&laneB().values[channel]==1&&strip(1).index(6)==2);
         CHECK(std::abs(laneB().values[gain]-7.5)<.001f&&p.route().order==Route::standard);

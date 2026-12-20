@@ -17,6 +17,31 @@
 extern "C" const unsigned char riftArtBegin[], riftArtEnd[];
 namespace rift {
 using namespace juce;
+// New selections use five contiguous host choices. A pre-bank session can
+// still play its stored circuit until the musician selects another amp.
+class AmpChoice final: public AudioParameterChoice {
+    std::atomic<int> restored{-1};
+    void valueChanged(int) override {restored=-1;}
+    static StringArray labels(){
+        StringArray names;
+        for(int i:catalogue)names.add(headNames[i]);
+        return names;
+    }
+public:
+    AmpChoice& operator=(int choice){AudioParameterChoice::operator=(choice);return *this;}
+    AmpChoice():AudioParameterChoice(ParameterID("ampModel",7),"Amp model",labels(),catalogueIndex(factory::head(0))){}
+    int head()const noexcept{
+        const int old=restored.load();
+        return old>=0?old:catalogue[getIndex()];
+    }
+    void select(int id,bool notify){
+        const int choice=catalogueIndex(id);
+        const float value=convertTo0to1(float(jmax(0,choice)));
+        if(notify){beginChangeGesture();setValueNotifyingHost(value);endChangeGesture();}
+        else static_cast<RangedAudioParameter*>(this)->setValue(value);
+        restored=choice<0?id:-1;
+    }
+};
 class Processor final: public AudioProcessor {
 public:
     static constexpr int legacyCount=power+1;
@@ -46,18 +71,23 @@ public:
 
     String patchName(){
         if(library.custom.load())return library.userName;
-        return presets[getCurrentProgram()];
+        return factory::name(program.load());
     }
     // Portable snapshots are created on the message thread.
     var patch(String name,bool includeBank=true){
         var result(new DynamicObject),values(new DynamicObject);
         result.getDynamicObject()->setProperty("name",name.trim().substring(0,48));
         result.getDynamicObject()->setProperty("format","RIFT-1");
-        result.getDynamicObject()->setProperty("program",getCurrentProgram());
+        result.getDynamicObject()->setProperty("program",program.load());
         result.getDynamicObject()->setProperty("ampChoices",headCount);
         result.getDynamicObject()->setProperty("custom",library.custom.load());
         for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p))
             if(Library::sound(par->getParameterID()))values.getDynamicObject()->setProperty(par->getParameterID(),double(par->getValue()));
+        values.getDynamicObject()->setProperty("ampModel",double(currentHead())/(headCount-1));
+        if(legacyTone()){
+            values.getDynamicObject()->setProperty("modernLead",modernLead.load()?1:0);
+            values.getDynamicObject()->setProperty("razorStrike",razorStrike.load()?1:0);
+        }
         result.getDynamicObject()->setProperty("values",values);
         result.getDynamicObject()->setProperty("order",String::toHexString((int64)route().pack()));
         MemoryOutputStream extra;
@@ -94,17 +124,16 @@ public:
         masterEq.set(eq);
         pedals.set(board,true);parallel.configure(lane);
         auto* values=data["values"].getDynamicObject();
-        // Old portable patches, including scenes, reproduce the pre-0.19 voice.
-        if(!values->hasProperty("modernLead"))*modernLead=false;
-        if(!values->hasProperty("razorStrike"))*razorStrike=false;
+        modernLead=float(data["values"]["modernLead"])>.5f;
+        razorStrike=float(data["values"]["razorStrike"])>.5f;
+        ampModel->select(Library::modelIndex(data),true);
         if(!values->hasProperty("micTypeA"))powerStage.studio.reset(true);
         program=int(data["program"]);
         for(auto* p:getParameters())if(auto* par=dynamic_cast<RangedAudioParameter*>(p)){
             auto key=par->getParameterID();
-            if(!Library::sound(key)||!values->hasProperty(key))continue;
+            if(key=="ampModel"||!Library::sound(key)||!values->hasProperty(key))continue;
             par->beginChangeGesture();
-            par->setValueNotifyingHost(key=="ampModel"?par->convertTo0to1(float(Library::modelIndex(data))):
-                                       float(values->getProperty(key)));
+            par->setValueNotifyingHost(float(values->getProperty(key)));
             par->endChangeGesture();
         }
         if(replaceBank)scenes.replace(data);
@@ -122,8 +151,16 @@ public:
     AudioParameterFloat* cabBlend=nullptr;
     AudioParameterChoice *liveQuality=nullptr,*bounceQuality=nullptr;
     AudioParameterBool* lowTune=nullptr;
-    AudioParameterChoice* ampModel=nullptr;
-    AudioParameterBool *modernLead=nullptr,*razorStrike=nullptr;
+    AmpChoice* ampModel=nullptr;
+    // Read-only compatibility data, never selectable as modes.
+    std::atomic<bool> modernLead{false},razorStrike{false};
+    int currentHead()const noexcept{return ampModel->head();}
+    bool legacyTone()const noexcept{return program.load()<factory::first;}
+    void selectHead(int head){
+        SwitchFade::Edit edit(transitions);
+        if(legacyTone()&&catalogueIndex(head)>=0)program=factory::first;
+        ampModel->select(head,true);
+    }
     static constexpr int strikeTag=0x53545231; // STR1, optional after MOD1
     static constexpr int modernTag=0x4d4f4431; // MOD1, appended after 0.18 scenes
     std::atomic<std::uint64_t> flow{Route{}.pack()};
@@ -194,7 +231,7 @@ private:
         PowerSettings power;
         unsigned epoch=0;
         int head=0,quality=2;
-        bool low=false,offline=false,modern=false,strike=false;
+        bool low=false,offline=false,focused=false,modern=false,strike=false;
         float expression=1,blend=0;
         std::uint64_t routing=0;
     } playing;
@@ -215,8 +252,10 @@ private:
                 next.values[i]=mapped[i];
             }else next.values[i]=read(i);
         }
-        next.epoch=epoch;next.head=ampModel->getIndex();
-        next.modern=modernLead->get();next.strike=razorStrike->get();
+        next.epoch=epoch;next.head=currentHead();
+        next.focused=!legacyTone();
+        next.modern=!next.focused&&modernLead.load();
+        next.strike=!next.focused&&razorStrike.load();
         next.offline=isNonRealtime();
         next.quality=1<<(next.offline?bounceQuality:liveQuality)->getIndex();
         next.low=lowTune->get();next.power=powerStage.snapshot();
@@ -226,18 +265,18 @@ private:
         playing=next;cold=false;
     }
 public:
-    std::atomic<int> program{0};
+    std::atomic<int> program{factory::first};
     std::atomic<float> peaks[2]{};
     Processor():AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true)
                                               .withOutput("Output",AudioChannelSet::stereo(),true)){
-        const auto init=preset(0);
+        const auto init=factory::tone(0);
         for(int i=0;i<rift::count;i++){
             const auto& s=spec[i];
             ParameterID id(s.key,i<legacyCount?1:(i==impact?6:4));
             if(i==channel || i==cabType)
                 pars[i]=new AudioParameterChoice(id,s.name,i==channel?StringArray(channels,3):StringArray(cabs,3),int(init[i]));
             else if(s.lo==0&&s.hi==1)
-                pars[i]=new AudioParameterBool(id,s.name,s.def>.5f);
+                pars[i]=new AudioParameterBool(id,s.name,init[i]>.5f);
             else
                 pars[i]=continuous[i]=new AudioParameterFloat(id,s.name,NormalisableRange<float>(s.lo,s.hi,s.step),init[i],
                        AudioParameterFloatAttributes().withLabel(s.unit));
@@ -260,48 +299,38 @@ public:
         addParameter(bounceQuality=new AudioParameterChoice(ParameterID("offlineQuality",5),"Offline quality",choices,1));
         addParameter(lowTune=new AudioParameterBool(ParameterID("lowTune",5),"Low Tune",false));
         addParameter(pars[impact]);
-        addParameter(ampModel=new AudioParameterChoice(ParameterID("ampModel",7),"Amp model",
-            StringArray(headNames,headCount),0));
+        addParameter(ampModel=new AmpChoice());
         powerStage.attach(*this);
         addParameter(pedalExpression=new AudioParameterFloat(ParameterID("pedalExpression",8),"Pedal expression",
             NormalisableRange<float>(0,100,.1f),100.f));
         powerStage.studio.attach(*this);
-        addParameter(modernLead=new AudioParameterBool(ParameterID("modernLead",10),"Modern Lead",true));
-        addParameter(razorStrike=new AudioParameterBool(ParameterID("razorStrike",11),"Razor Strike",false));
     }
     const String getName()const override{return "RIFT";}
     bool acceptsMidi()const override{return false;}
     bool producesMidi()const override{return false;}
     bool isMidiEffect()const override{return false;}
     double getTailLengthSeconds()const override{return 15;}
-    int getNumPrograms()override{return numPresets;}
-    int getCurrentProgram()override{return program.load();}
-    const String getProgramName(int i)override{return isPositiveAndBelow(i,numPresets)?presets[i]:"";}
+    int getNumPrograms()override{return factory::size;}
+    int getCurrentProgram()override{return jmax(0,program.load()-factory::first);}
+    const String getProgramName(int i)override{return isPositiveAndBelow(i,factory::size)?factory::bank[i].name:"";}
     void changeProgramName(int,const String&)override{}
-    float read(int i)const{return pars[i]->convertFrom0to1(pars[i]->getValue());}
+    float read(int i)const{return i==channel&&singleChannel(currentHead())?2.f:pars[i]->convertFrom0to1(pars[i]->getValue());}
     void write(int i,float value,bool send){
         float normalized=pars[i]->convertTo0to1(value);
         if(send)pars[i]->setValueNotifyingHost(normalized);
         else pars[i]->setValue(normalized);
     }
     void applyPreset(int p,bool send){
-        if(!isPositiveAndBelow(p,numPresets))return;
+        if(isPositiveAndBelow(p,factory::size))applyStoredProgram(factory::first+p,send);
+    }
+    void applyStoredProgram(int id,bool send){
+        if(!isPositiveAndBelow(id,factory::end))return;
         SwitchFade::Edit edit(transitions);
-        library.custom=false;program=p;scenes.select(-1);++library.generation;
+        library.custom=false;program=id;scenes.select(-1);++library.generation;
         powerStage.reset(send);
-        if(send){
-            modernLead->beginChangeGesture();modernLead->setValueNotifyingHost(1.f);modernLead->endChangeGesture();
-        }else static_cast<RangedAudioParameter*>(modernLead)->setValue(1.f);
-        if(send){
-            razorStrike->beginChangeGesture();razorStrike->setValueNotifyingHost(0.f);razorStrike->endChangeGesture();
-        }else static_cast<RangedAudioParameter*>(razorStrike)->setValue(0.f);
-        auto settings=preset(p);
-        const float modelIndex=ampModel->convertTo0to1(float(presetHead(p)));
-        if(send){
-            ampModel->beginChangeGesture();
-            ampModel->setValueNotifyingHost(modelIndex);
-            ampModel->endChangeGesture();
-        }else static_cast<RangedAudioParameter*>(ampModel)->setValue(modelIndex);
+        modernLead=id<factory::first;razorStrike=false;
+        const auto settings=id<factory::first?preset(id):factory::tone(id-factory::first);
+        ampModel->select(factory::storedHead(id),send);
         for(int i=0;i<rift::count;i++){
             if(i==power)continue;
             if(send)pars[i]->beginChangeGesture();
@@ -334,6 +363,7 @@ public:
         tuner.push(audio.getReadPointer(0),mono?nullptr:audio.getReadPointer(1),audio.getNumSamples());
         readControls();
         const auto& v=playing.values;
+        engine.setFocused(playing.focused);
         engine.setModern(playing.modern);
         engine.setStrike(playing.strike);
         engine.setHead(playing.head);
@@ -388,21 +418,21 @@ public:
         rig.write(stream);
         // Keep all 0.14 offsets intact, including the variable-size rig.
         stream.writeInt(0x48454144);
-        stream.writeInt(ampModel->getIndex());
+        stream.writeInt(currentHead());
         stream.writeInt(0x54334b31);stream.writeInt64(toneBookmark.load());
         stream.writeInt(0x584e5431);
         stream.writeFloat(pedalExpression->get());
         powerStage.write(stream);pedals.write(stream);parallel.write(stream);drums.write(stream);
         drums.writeSong(stream);powerStage.studio.write(stream);masterEq.write(stream);scenes.write(stream);
-        stream.writeInt(modernTag);stream.writeBool(modernLead->get());
-        if(razorStrike->get())stream.writeInt(strikeTag);
+        stream.writeInt(modernTag);stream.writeBool(modernLead.load());
+        if(razorStrike.load())stream.writeInt(strikeTag);
     }
     void setStateInformation(const void* data,int n)override{
         if(!data || n<8+4*legacyCount)return;
         MemoryInputStream stream(data,size_t(n),false);
         if(stream.readInt()!=0x52465431)return;
         int idx=stream.readInt();
-        if(!isPositiveAndBelow(idx,numPresets))return;
+        if(!isPositiveAndBelow(idx,factory::end))return;
         Values v;
         for(int i=0;i<legacyCount;i++){
             v[i]=stream.readFloat();if(!std::isfinite(v[i])||v[i]<0||v[i]>1)return;
@@ -441,7 +471,7 @@ public:
         rig.restore(extraRig?&stream:nullptr);syncLatency();
         const bool hasHead=extraRig&&stream.getNumBytesRemaining()>=8&&stream.readInt()==0x48454144;
         const int index=hasHead?stream.readInt():0;
-        *ampModel=isPositiveAndBelow(index,headCount)?index:0;
+        ampModel->select(isPositiveAndBelow(index,headCount)?index:0,false);
         library.custom=false;program=idx;
         toneBookmark=0;
         if(hasHead&&stream.getNumBytesRemaining()>=12&&stream.readInt()==0x54334b31){
@@ -454,8 +484,8 @@ public:
         powerStage.restore(ext);pedals.restore(ext);parallel.restore(ext);drums.restore(ext);
         drums.restoreSong(ext);powerStage.studio.restore(ext);masterEq.restore(ext);scenes.restore(ext);
         const bool voice=ext&&stream.getNumBytesRemaining()>=5&&stream.readInt()==modernTag;
-        *modernLead=voice&&stream.readByte()==1;
-        *razorStrike=voice&&stream.getNumBytesRemaining()>=4&&stream.readInt()==strikeTag;
+        modernLead=voice&&stream.readByte()==1;
+        razorStrike=voice&&stream.getNumBytesRemaining()>=4&&stream.readInt()==strikeTag;
         ++library.generation;
         for(int i=0;i<rift::count;i++)pars[i]->setValueNotifyingHost(v[i]);
     }

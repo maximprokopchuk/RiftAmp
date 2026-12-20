@@ -1,4 +1,5 @@
 #include "../Source/Engine.h"
+#include "../Source/Factory.h"
 #include <cassert>
 #include <cstdio>
 
@@ -35,6 +36,37 @@ Block render(int head,int rate,int quality,int ch,float drive=.04f,bool nam=fals
     return block;
 }
 
+// Attack followed by a low, damped string, then a soft fretted note.
+// Probe the factory signal path with an original synthetic DI at two block sizes.
+void articulation(int rate,int block){
+    for(int id:catalogue){
+        Engine engine;engine.prepare(rate);engine.setHead(id);engine.setFocused(true);
+        const auto v=factory::tone(0);
+        std::array<float,256> data{};
+        double energy[4]={};int samples[4]={};
+        for(int start=0;start<rate;start+=block){
+            for(int i=0;i<block;i++){
+                const float t=float(start+i)/rate;
+                data[i]=t<.22f ? .043f*std::exp(-t/.043f)*(std::sin(2*pi*73*t)
+                    +.45f*std::sin(2*pi*219*t)+.21f*std::sin(2*pi*1533*t))
+                    : t>=.3f && t<.5f ? .0015f*std::sin(2*pi*659*t) : 0;
+            }
+            engine.process(data.data(),nullptr,block,v);
+            for(int i=0;i<block;i++){
+                const float t=float(start+i)/rate;
+                assert(std::isfinite(data[i]));
+                const int w=t<.035f?0:t>=.070f&&t<.155f?1:t>=.35f&&t<.47f?2:t>=.90f?3:-1;
+                if(w>=0){energy[w]+=data[i]*data[i];samples[w]++;}
+            }
+        }
+        for(int i=0;i<4;i++)energy[i]=std::sqrt(energy[i]/samples[i]);
+        std::printf("%d %d %d: body %.1f dB soft %.1f dB tail %.6f\n",rate,block,id,
+                    20*std::log10(energy[1]/energy[0]),20*std::log10(energy[2]/energy[0]),energy[3]);
+        assert(energy[0]>.001 && energy[1]>.40*energy[0] && energy[1]<2.5*energy[0]);
+        assert(energy[2]>.10*energy[0] && energy[3]<.0001);
+    }
+}
+
 void switches(int rate){
     Engine e;e.prepare(rate);
     auto v=preset(8);
@@ -69,6 +101,7 @@ void switches(int rate){
 int main(){
     for(int sr:{32000,44100,48000,96000,192000}){
         switches(sr);
+        for(int block:{64,251})articulation(sr,block);
         for(int q:{1,2,4})for(int ch=0;ch<3;ch++){
             std::array<Block,headCount> result;
             for(int i=0;i<headCount;++i){
@@ -76,7 +109,7 @@ int main(){
                 for(int j=0;j<i;++j)assert(result[j]!=result[i]);
             }
         }
-        std::printf("%d Hz, 6 heads x 3 channels x 3 quality modes and simultaneous changes OK\n",sr);
+        std::printf("%d Hz, 5 current + 2 stored heads x 3 channel settings x 3 quality modes and simultaneous changes OK\n",sr);
     }
     const auto reference=render(0,48000,2,2);
     assert(reference==render(-1,48000,2,2)&&reference==render(headCount,48000,2,2));

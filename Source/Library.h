@@ -1,4 +1,5 @@
 #pragma once
+#include "Factory.h"
 namespace rift {
 // A portable patch contains only bounded, normalised sound parameters.
 // Hardware, calibration, transport and third-party audio stay with the session.
@@ -34,7 +35,7 @@ struct Library {
         if(data.hasProperty("ampChoices")&&(!data["ampChoices"].isInt()||
            int(data["ampChoices"])<2||int(data["ampChoices"])>headCount))return false;
         if(!data.isObject()||data["format"].toString()!="RIFT-1"||!data["program"].isInt()
-           ||!juce::isPositiveAndBelow(int(data["program"]),numPresets))return false;
+           ||!juce::isPositiveAndBelow(int(data["program"]),factory::end))return false;
         const auto name=data["name"].toString();
         if(!data["name"].isString()||name.trim().isEmpty()||name.length()>48||name.containsAnyOf("\r\n\t"))return false;
         auto* values=data["values"].getDynamicObject();

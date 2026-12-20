@@ -152,7 +152,7 @@ class LibraryView final:public Component,private ListBoxModel {
         list.deselectAllRows();list.updateContent();list.scrollToEnsureRowIsOnscreen(0);
         for(int i=0;i<getNumRows();i++){
             auto& e=shown[size_t(i)];
-            if(proc.library.custom?(hasSource()&&e.file==proc.library.source.file):e.id==proc.getCurrentProgram()){
+            if(proc.library.custom?(hasSource()&&e.file==proc.library.source.file):!proc.legacyTone()&&e.id==proc.getCurrentProgram()){
                 list.selectRow(i);break;
             }
         }
@@ -162,7 +162,10 @@ class LibraryView final:public Component,private ListBoxModel {
         all.clear();stars.clear();
         auto f=root.getChildFile("favourites.txt");
         if(f.getSize()<131072)f.readLines(stars);
-        for(int i=0;i<numPresets;++i)all.push_back({i,"F"+String(i),presets[i],genres[i],presetHead(i),{}});
+        for(int i=0;i<factory::size;++i){
+            const auto& item=factory::bank[i];
+            all.push_back({i,"F"+String(factory::first+i),item.name,item.genre,factory::head(i),{}});
+        }
         auto files=root.findChildFiles(File::findFiles,false,"*.rift");
         for(auto& file:files){
             auto data=Library::parse(file);
@@ -243,7 +246,7 @@ public:
         query.onTextChange=[this]{filter();};
         name.setTextToShowWhenEmpty("Name this sound",Colours::grey);
         amp.addItem(uiText("All amps","Все усилители"),1);
-        for(int i=0;i<headCount;++i)amp.addItem(headNames[i],i+2);
+        for(int i:catalogue)amp.addItem(headNames[i],i+2);
         amp.setSelectedId(1,dontSendNotification);
         amp.onChange=[this]{filter();};addAndMakeVisible(amp);
         list.setRowHeight(39);list.setComponentID("tones");addAndMakeVisible(list);
@@ -259,7 +262,7 @@ public:
     void auditionFactory(int index){
         begin(false);
         group=0;filter();
-        choose((index%numPresets+numPresets)%numPresets,false);
+        choose((index%factory::size+factory::size)%factory::size,false);
     }
 private:
     void begin(bool saveOnly){

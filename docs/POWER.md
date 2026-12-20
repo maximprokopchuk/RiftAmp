@@ -1,6 +1,6 @@
 # Power and microphone controls
 
-**Power amp** changes the output stage on the RIFT, Crown 80, Caldera, Forge 51 and Summit C heads. To hear the changes, use a native head and enable the amp block. A loaded NAM capture keeps its own response while active.
+**Power amp** changes the output stage on the RIFT, Crown 80, Caldera, Forge 51 and Strike heads. To hear the changes, use a native head and enable the amp block. A loaded NAM capture keeps its own response while active.
 
 ![Tube response and power controls](screens/next/power.png)
 

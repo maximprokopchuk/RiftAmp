@@ -7,7 +7,7 @@ class LeadResponse final: public Component {
     std::array<Slider,rows> controls;
     std::array<std::unique_ptr<SliderParameterAttachment>,rows> links;
     TextButton close{"Done"},reset{"Reset"},lead{"Use Lead"};
-    enum class Mode { bypassed,nam,otherChannel,strike,modern,classic };
+    enum class Mode { bypassed,nam,otherChannel,active };
     Mode mode=Mode::otherChannel;
     Mode responseMode()const{
         if(!proc.enabledBlock(Route::Amplifier))return Mode::bypassed;
@@ -15,17 +15,14 @@ class LeadResponse final: public Component {
         // copying the model and cabinet files on every editor timer tick.
         if(proc.rig.status().modelRate>0)return Mode::nam;
         if(proc.read(channel)!=2)return Mode::otherChannel;
-        if(proc.ampModel->getIndex()==int(Head::Razor)&&proc.razorStrike->get())return Mode::strike;
-        return proc.modernLead->get()?Mode::modern:Mode::classic;
+        return Mode::active;
     }
     String description()const{
         switch(mode){
             case Mode::bypassed:return uiText("Turn on the amp on path A to use Lead.","Включи усилитель в пути A для работы с Lead.");
             case Mode::nam:return uiText("NAM is active. Select a built-in amp to use Lead.","Активна NAM. Для Lead выбери встроенный усилитель.");
             case Mode::otherChannel:return uiText("Select Lead to hear these controls.","Выбери канал Lead, чтобы услышать изменения.");
-            case Mode::strike:return uiText("Razor Lead · Strike adds attack and tightens the low end.","Razor Lead · Strike усиливает атаку и укорачивает бас.");
-            case Mode::modern:return uiText("Modern · Tight controls the bass tail. Impact adds attack.","Modern · Tight укорачивает бас. Impact усиливает атаку.");
-            case Mode::classic:return uiText("Classic · Original response at 5 / 5 / 5 / 0.","Classic · Исходный отклик 5 / 5 / 5 / 0.");
+            case Mode::active:return uiText("Tight controls the low end. Impact adds pick attack.","Tight собирает низ. Impact подчёркивает атаку медиатора.");
         }
         return {};
     }
@@ -84,7 +81,7 @@ public:
     void refresh(){
         const auto next=responseMode();
         if(mode!=next){mode=next;repaint();}
-        const bool active=mode==Mode::strike||mode==Mode::modern||mode==Mode::classic;
+        const bool active=mode==Mode::active;
         lead.setVisible(mode==Mode::otherChannel);
         reset.setEnabled(active);
         for(int i=0;i<rows;++i){

@@ -8,25 +8,25 @@ int main(){
     auto& p=*owner;
     auto root=File::getCurrentWorkingDirectory().getChildFile("build-out/test-presets").getChildFile(Uuid().toString());
     auto file=root.getChildFile("example.rift");
-    REQUIRE(p.getNumPrograms()==36);
-    for(int i=0;i<36;i++){
+    REQUIRE(p.getNumPrograms()==10);
+    for(int i=0;i<rift::factory::size;i++){
         p.applyPreset(i,true);
-        REQUIRE(p.ampModel->getIndex()==rift::presetHead(i));
+        REQUIRE(p.currentHead()==rift::factory::head(i));
         auto data=p.patch("Take "+String(i));
         REQUIRE(rift::Library::save(file,data));
         p.setCurrentProgram(1);
         auto loaded=rift::Library::parse(file);
         REQUIRE(p.recall(loaded));
-        REQUIRE(p.ampModel->getIndex()==rift::presetHead(i)&&p.patchName()=="Take "+String(i));
-        for(int k=0;k<rift::count;++k)REQUIRE(std::abs(p.read(k)-rift::preset(i)[k])<.006f);
+        REQUIRE(p.currentHead()==rift::factory::head(i)&&p.patchName()=="Take "+String(i));
+        for(int k=0;k<rift::count;++k)REQUIRE(std::abs(p.read(k)-rift::factory::tone(i)[k])<.006f);
     }
     for(int i=0;i<5;i++){
         auto legacy=p.patch("Old five-way selector");
         legacy.getDynamicObject()->removeProperty("ampChoices");
         legacy["values"].getDynamicObject()->setProperty("ampModel",i/4.);
-        REQUIRE(p.recall(legacy)&&p.ampModel->getIndex()==i);
+        REQUIRE(p.recall(legacy)&&p.currentHead()==i);
         REQUIRE(rift::Library::modelIndex(legacy)==i);
-        legacy.getDynamicObject()->setProperty("ampChoices",7);
+        legacy.getDynamicObject()->setProperty("ampChoices",8);
         REQUIRE(!p.recall(legacy));
     }
     auto corrupt=p.patch("Corrupt");corrupt["values"].getDynamicObject()->setProperty("gain",4.0);
@@ -39,7 +39,7 @@ int main(){
     REQUIRE(list&&search);
     for(int width:{720,990,1536}){
         lib.setSize(width,roundToInt(width*1192./1536.));lib.open();
-        REQUIRE(list->getModel()->getNumRows()==36);
+        REQUIRE(list->getModel()->getNumRows()==10);
         auto shot=lib.createComponentSnapshot(lib.getLocalBounds());
         auto out=File::getCurrentWorkingDirectory().getChildFile("build-out/library"+String(width)+".png");
         FileOutputStream stream(out);stream.setPosition(0);stream.truncate();
@@ -58,7 +58,7 @@ int main(){
     list->getModel()->listBoxItemClicked(0,star);REQUIRE(list->getModel()->getNumRows()==0);
     factory->onClick();
     search->setText("Thrash",false);search->onTextChange();
-    REQUIRE(list->getModel()->getNumRows()>=3);
+    REQUIRE(list->getModel()->getNumRows()==1);
     auto* save=dynamic_cast<TextButton*>(lib.findChildWithID("Save"));
     auto* copy=dynamic_cast<TextButton*>(lib.findChildWithID("Save as"));
     auto* name=dynamic_cast<TextEditor*>(lib.findChildWithID("toneName"));
@@ -107,9 +107,9 @@ int main(){
     auto* savePage=dynamic_cast<TextButton*>(lib.findChildWithID("Save preset"));
     REQUIRE(audition&&cancel&&savePage);
     lib.auditionFactory(-1);
-    REQUIRE(p.getCurrentProgram()==35&&done->isEnabled()&&list->getSelectedRow()==35);
+    REQUIRE(p.getCurrentProgram()==9&&done->isEnabled()&&list->getSelectedRow()==9);
     cancel->onClick();REQUIRE(!lib.isVisible()&&p.getCurrentProgram()==6);
-    lib.auditionFactory(36);
+    lib.auditionFactory(10);
     REQUIRE(p.getCurrentProgram()==0&&done->isEnabled());done->onClick();
     REQUIRE(!lib.isVisible()&&p.getCurrentProgram()==0);
     lib.open();list->selectRow(2);audition->onClick();
@@ -131,5 +131,5 @@ int main(){
     lib.openSave();REQUIRE(save->isEnabled());
     p.setCurrentProgram(3);copy->onClick();REQUIRE(lib.isVisible()&&!p.library.custom);
     cancel->onClick();rift::uiChoice().store(false);
-    std::cout<<"36 patches across six heads, safe import, user bank, Save as, preview rollback, filters, three layouts OK\n";
+    std::cout<<"10 patches across five heads, safe import, user bank, Save as, preview rollback, filters, three layouts OK\n";
 }

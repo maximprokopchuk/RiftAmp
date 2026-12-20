@@ -74,7 +74,8 @@ struct IronModel {
             {.48f,61,9.0f,.77f, 93,4.1f}, // Caldera
             {.41f,22,2.1f,.46f,128,3.2f}, // Forge
             {.53f,31,3.2f,.53f, 86,2.9f}, // Summit
-            {.48f,13,1.1f,.27f,113,2.7f}  // Razor
+            {.48f,13,1.1f,.27f,113,2.7f}, // Razor
+            {.50f,12,1.0f,.26f,116,2.7f}  // Strike
         };
         auto& c=circuits[head];
         rate=sampleRate;recoveryMs=0;
@@ -141,7 +142,7 @@ struct OutputVoice {
             if(engaged)*this={};
             return;
         }
-        constexpr float peaks[]={96,111,85,104,89,102};
+        constexpr float peaks[]={96,111,85,104,89,102,105};
         cone.design(rate,peaks[model],1.28f,p.resonanceDb);
         edge.design(rate,1870,.81f,p.edgeDb);
         body.design(rate,220,.72f,p.bodyDb);

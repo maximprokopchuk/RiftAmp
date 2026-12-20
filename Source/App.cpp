@@ -372,14 +372,14 @@ public:
         settings.midiSelect.onClick=[this]{foot.open();};
         foot.action=[this](int cc,int value){
             auto& p=live.proc;
-            if(cc==-1){if(isPositiveAndBelow(value,numPresets))p.applyPreset(value,true);return;}
+            if(cc==-1){if(isPositiveAndBelow(value,factory::size))p.applyPreset(value,true);return;}
             if(cc==11){p.pedalExpression->setValueNotifyingHost(value/127.f);return;}
             if(cc>=20&&cc<=23){
                 constexpr int ids[]={Route::Drive,Route::Delay,Route::Reverb,Route::Chorus};
                 p.toggleBlock(ids[cc-20]);return;
             }
             if(cc==24)*p.drumPlay=!p.drumPlay->get();
-            if(cc==26||cc==27)p.applyPreset((p.getCurrentProgram()+numPresets+(cc==26?-1:1))%numPresets,true);
+            if(cc==26||cc==27)p.applyPreset((p.getCurrentProgram()+factory::size+(cc==26?-1:1))%factory::size,true);
             if(cc>=31&&cc<=34)p.recallScene(cc-31);
             if(cc==35||cc==36)panel.songFromController(cc==35?-1:1);
             if(cc==37||cc==38){
@@ -602,16 +602,16 @@ static bool checkMonitor(){
     // must keep bypass, while a standalone restart waits for explicit Monitor.
     auto io=std::make_unique<LiveIO>();
     auto& p=io->proc;
-    p.applyPreset(34,false);p.write(power,0,false);
+    p.applyPreset(0,false);p.write(power,0,false);
     MemoryBlock state;p.getStateInformation(state);
     p.write(power,1,false);p.setStateInformation(state.getData(),int(state.getSize()));
     if(p.read(power)!=0)return false;
     io->restore(state);
-    if(io->monitor||p.read(power)!=1||p.getCurrentProgram()!=34)return false;
+    if(io->monitor||p.read(power)!=1||p.getCurrentProgram()!=0)return false;
     constexpr int n=127;
     float in[n],l[n],r[n];float* out[]={l,r};
     for(int rate:{44100,48000,96000}){
-        p.applyPreset(34,false);*p.drumPlay=false;
+        p.applyPreset(0,false);*p.drumPlay=false;
         io->start(rate,64);
         std::fill_n(in,n,.08f);
         io->render(in,out,2,n);
@@ -619,17 +619,18 @@ static bool checkMonitor(){
         io->render(in,out,2,n);
         if(io->inputPeak.exchange(0)<.07f||io->guitarPeak.exchange(0)!=0)return false;
         io->monitor=true;
-        float delta=0;
+        double xx=0,yy=0,xy=0;
         for(int b=0;b<35;b++){
             for(int i=0;i<n;i++)in[i]=.08f*std::sin((i+b*n)*.09f);
             io->render(in,out,2,n);
             for(int i=0;i<n;i++){
                 if(l[i]!=r[i])return false;
-                delta=jmax(delta,std::abs(l[i]-in[i]));
+                if(b>=5){xx+=in[i]*in[i];yy+=l[i]*l[i];xy+=in[i]*l[i];}
             }
         }
-        if(delta<.1f||io->guitarPeak.exchange(0)<.05f)return false;
-        p.applyPreset(2,false); // audible echo and reverb
+        // A muted or gain-only dry path must fail even at a different preset level.
+        if(io->guitarPeak.exchange(0)<.04f||!(yy>0 && xy*xy<.995*xx*yy))return false;
+        p.applyPreset(8,false); // audible echo and reverb
         for(int i=0;i<50;i++)io->render(in,out,2,n);
         io->monitor=false;
         std::fill_n(in,n,0.f);

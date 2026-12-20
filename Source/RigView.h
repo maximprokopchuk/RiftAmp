@@ -92,16 +92,11 @@ class RigView final:public Component {
         if(nam)change([](RigSetup& s){s.nam=false;});
         return !nam;
     }
-    CabButton razorLead{"Razor Lead + Strike"};
-    bool strikeSelected() const {
-        return !nam&&proc.ampModel->getIndex()==int(Head::Razor)&&
-               proc.read(channel)==2&&proc.razorStrike->get();
-    }
     int selected=-1;
     void refreshHead(){
-        selected=proc.ampModel->getIndex();
-        razorLead.setToggleState(strikeSelected(),dontSendNotification);
-        for(int i=0;i<headCount;++i){
+        selected=proc.currentHead();
+
+        for(int i:catalogue){
             heads[i].setToggleState(!nam&&i==selected,dontSendNotification);
         }
         repaint();
@@ -264,41 +259,18 @@ public:
                 });
             };
         }
-        for(int i=0;i<headCount;++i){
+        for(int i:catalogue){
             auto& button=heads[i];
             button.head=i;button.setTitle(headNames[i]);
             button.setComponentID("head"+String(i));
             button.setButtonText(headNames[i]);
             button.onClick=[this,i]{
                 if(!useNative())return;
-                auto& choice=*proc.ampModel;
-                choice.beginChangeGesture();
-                choice.setValueNotifyingHost(choice.convertTo0to1(float(i)));
-                choice.endChangeGesture();
+                proc.selectHead(i);
                 refreshHead();
             };
             addAndMakeVisible(button);
         }
-        // A shortcut to the existing host parameters. No new head index
-        // and no preset load that might overwrite the player's other edits.
-        addAndMakeVisible(razorLead);
-        razorLead.setComponentID("Razor Lead + Strike");
-        razorLead.onClick=[this]{
-            if(!useNative())return;
-            SwitchFade::Edit edit(proc.transitions);
-            auto set=[](RangedAudioParameter& par,float value){
-                const float norm=par.convertTo0to1(value);
-                if(par.getValue()==norm)return;
-                par.beginChangeGesture();par.setValueNotifyingHost(norm);par.endChangeGesture();
-            };
-            const bool wasOn=strikeSelected();
-            if(!wasOn){
-                set(*proc.ampModel,float(Head::Razor));
-                set(*proc.pars[channel],2.f);
-            }
-            set(*proc.razorStrike,wasOn?0.f:1.f);
-            refreshHead();
-        };
         loadModel.setComponentID("addNAM");libraryButton.setComponentID("myNAM");
         prev.arrow=-1;next.arrow=1;
         prev.setComponentID("previousCaptures");next.setComponentID("nextCaptures");
@@ -423,7 +395,7 @@ public:
         if(!isVisible())catalog.dismiss();
     }
     void refresh(){
-        if(isVisible()&&(selected!=proc.ampModel->getIndex()||razorLead.getToggleState()!=strikeSelected()))refreshHead();
+        if(isVisible()&&(selected!=proc.currentHead()))refreshHead();
         if(isVisible()&&(globalOff!=(proc.read(rift::power)<.5f)||russian!=uiRussian()
             ||ampBypass!=toneBypass(proc)||laneMuted!=CabArt::laneMuted(proc))){labels();repaint();}
         if(isVisible()&&(stamp!=proc.rig.revision.load()||bookmark!=proc.toneBookmark.load()||switchCab.getToggleState()!=proc.enabledBlock(Route::Cabinet)))sync();
@@ -451,8 +423,10 @@ public:
         put(loadModel,0,209,240,134,38);
         put(prev,0,29,240,39,38);put(next,0,76,240,39,38);
         prev.setVisible(page==0&&choices.size()>3);next.setVisible(prev.isVisible());
-        for(int i=0;i<headCount;++i)put(heads[i],0,29+(i%3)*214,69+83*(i/3),206,76);
-        put(razorLead,0,349,20,208,40);
+        for(int i=0;i<catalogueSize;++i){
+            const int w=i<3?206:313;
+            put(heads[catalogue[i]],0,29+(i%3)*(w+8),69+83*(i/3),w,76);
+        }
         for(int i=0;i<3;++i){
             int x=29+i*214;
             put(imports[i],0,x,289,206,79);put(forget[i],0,x+121,295,79,31);
@@ -534,10 +508,11 @@ public:
             static constexpr const char* hints[]={
                 "Original RIFT amp. Choose Clean, Crunch or Lead on the Amp page.",
                 "British crunch with a bright attack. Roll back Gain for open chords.",
-                "Deep lows, scooped mids and a slower recovery. Try a boost for tighter riffs.",
+                "Full low mids and a rounded attack for heavy chords.",
                 "Focused lows and forward mids. Try Lead for fast palm mutes.",
                 "Bass, Mid and Treble feed the gain stages. Start with Bass at 3 for clarity.",
-                "Use Strike on Razor Lead for a harder attack and shorter low end."
+                "Razor (saved session).",
+                "Strike pairs a fast pick attack with a sustained low midrange."
             };
             static constexpr const char* ruHints[]={
                 "Усилитель RIFT. Выбери Clean, Crunch или Lead на панели усилителя.",
@@ -545,7 +520,8 @@ public:
                 "Глубокий низ, мягкая середина. Добавь буст для собранных риффов.",
                 "Упругий низ и выразительная середина. Попробуй Lead для быстрых риффов.",
                 "Эквалайзер стоит перед перегрузом. Начни с Bass на 3 для ясности.",
-                "Для сухой атаки и короткого баса включи Razor Lead + Strike."
+                "Razor из сохранённого проекта.",
+                "Strike даёт быструю атаку и плотную нижнюю середину."
             };
             static_assert(std::size(hints)==headCount&&std::size(ruHints)==headCount);
             title(uiText("Amp models","Модели усилителей"),29,24,308,24,true);
@@ -563,9 +539,9 @@ public:
                 uiText("Turn off Cab for a capture that includes a speaker.","Если кабинет уже записан в модели, отключи его здесь."),182,385,480,16);
             title(nam?(online?uiText("TONE3000 preview for this session only.","Модель TONE3000 доступна только в этом сеансе."):
                 uiText("Local NAM included in the project.","Локальная NAM сохранена в проекте.")):
-                uiText(hints[proc.ampModel->getIndex()],ruHints[proc.ampModel->getIndex()]),29,421,632,16);
+                uiText(hints[proc.currentHead()],ruHints[proc.currentHead()]),29,421,632,16);
             if(message.isEmpty()){
-                auto name=nam?(online&&tone.model.isNotEmpty()?tone.model:names[2]):String(headNames[proc.ampModel->getIndex()]);
+                auto name=nam?(online&&tone.model.isNotEmpty()?tone.model:names[2]):String(headNames[proc.currentHead()]);
                 title((ampBypass.isEmpty()?uiText("Active","Звучит"):ampBypass)+"   /   "+name,29,449,632,16,true);
             }
         }else{

@@ -102,7 +102,7 @@ class HeadArt {
             }
             return shade(tint(0xff34373a),.65f+.2f*grain+.43f*y/5.f+glow*.28f);
         }
-        if(head==Head::Razor){
+        if((head==Head::Razor||head==Head::Strike)){
             // Mirrored banks of bevelled slits with a backlit steel mesh.
             const float dx=std::abs(u)+.45f*v;
             const float slit=std::fmod(dx+80.f,40.f);
@@ -136,7 +136,7 @@ class HeadArt {
         insert=Image(Image::RGB,width,height,false,SoftwareImageType{});
         Image::BitmapData pixels(insert,Image::BitmapData::writeOnly);
         const auto plate=tint(head==Head::Crown?0xffdbb56e:head==Head::Caldera?0xff353639:
-                              head==Head::Forge?0xff202123:head==Head::Razor?0xff22252a:0xff312823);
+                              head==Head::Forge?0xff202123:(head==Head::Razor||head==Head::Strike)?0xff22252a:0xff312823);
         for(int j=0;j<height;j++){
             float v=std::min(j,262-j);
             float brush=noise(34,j)*.09f;
@@ -191,8 +191,8 @@ public:
             Path number=word("51",{150,-58,164,116},false,-.035f,-.2f);
             polygon(number,{{104,56},{125,-56},{135,-56},{114,56}});
             raised(g,number,detail,detail.darker(.58f),flat);
-        }else if(head==Head::Razor){
-            p=word("RAZOR",{-279,-55,558,110},false,.016f,-.27f);
+        }else if((head==Head::Razor||head==Head::Strike)){
+            p=word(head==Head::Strike?"STRIKE":"RAZOR",{-279,-55,558,110},false,.016f,-.27f);
             Path blade;
             polygon(blade,{{-302,69},{239,69},{-267,85}});
             polygon(blade,{{302,-69},{-239,-69},{267,-85}});
@@ -233,7 +233,7 @@ public:
                     for(float y:{298.f,501.f})bolt(g,x,y,x*y);
                 }
             }
-            if(head==Head::Razor){
+            if((head==Head::Razor||head==Head::Strike)){
                 Path shield;
                 polygon(shield,{{359,272},{1177,272},{1060,529},{476,529}});
                 g.setColour(tint(0xff090a0d));g.fillPath(shield);
@@ -252,8 +252,8 @@ public:
                 g.strokePath(bevel(b.reduced(8)),PathStrokeType(2.f));
                 for(float x:{b.getX()+29,b.getRight()-29})bolt(g,x,399,x);
             }
-            auto bounds=head==Head::Razor?Box(473,315,590,158):crown?Box(421,294,694,202):forge?Box(512,308,512,182):summit?Box(543,334,450,122):Box(410,303,716,183);
-            logo(g,bounds,tint(crown?0xffffe3a8:0xfff2ede1),head==Head::Razor?accent:summit?tint(0xffffce7e):tint(0xffff7232),false);
+            auto bounds=(head==Head::Razor||head==Head::Strike)?Box(473,315,590,158):crown?Box(421,294,694,202):forge?Box(512,308,512,182):summit?Box(543,334,450,122):Box(410,303,716,183);
+            logo(g,bounds,tint(crown?0xffffe3a8:0xfff2ede1),(head==Head::Razor||head==Head::Strike)?accent:summit?tint(0xffffce7e):tint(0xffff7232),false);
             auto ink=tint(crown?0xff271d12:0xfff7eddc);
             for(float y:{538.f,743.f}){
                 g.setColour(crown?ink:forge?accent:edge);
@@ -289,7 +289,7 @@ public:
         if(!cap.isValid()){
             cap=Image(Image::ARGB,116,116,true,SoftwareImageType{});
             Image::BitmapData pixels(cap,Image::BitmapData::writeOnly);
-            const auto black=tint(0xff272628),bright=tint(head==Head::Razor?0xff484b51:crown?0xffe6c27b:summit?0xffffedc5:forge?0xff3e3d40:0xffd7d5cf);
+            const auto black=tint(0xff272628),bright=tint((head==Head::Razor||head==Head::Strike)?0xff484b51:crown?0xffe6c27b:summit?0xffffedc5:forge?0xff3e3d40:0xffd7d5cf);
             for(int j=0;j<116;j++)for(int i=0;i<116;i++){
                 float u=i-57.5f,v=j-57.5f,r=std::sqrt(u*u+v*v);
                 if(r>=56)continue;
@@ -317,7 +317,7 @@ public:
             g.setColour(Colour(0x92000000));g.fillPath(fin,AffineTransform::translation(2,4));
             g.setGradientFill(ColourGradient(tint(0xffc7aa77),-16,0,tint(0xfffff8dd),7,0,false));g.fillPath(fin);
             g.setColour(tint(0xff4b321f));g.fillRoundedRectangle(-2,-51,4,36,1);
-        }else if(head==Head::Razor){
+        }else if((head==Head::Razor||head==Head::Strike)){
             g.setColour(palette().accent);
             Path blade;polygon(blade,{{-5,-53},{5,-53},{2,-6},{-2,-6}});g.fillPath(blade);
         }else if(crown){

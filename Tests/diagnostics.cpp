@@ -11,7 +11,7 @@ int main(){
     using Clock=std::chrono::steady_clock;
     MidiBuffer midi;
     std::uint64_t hash=14695981039346656037ull;
-    for(int presetIndex=0;presetIndex<numPresets;++presetIndex){
+    for(int presetIndex=0;presetIndex<factory::size;++presetIndex){
         p.applyPreset(presetIndex,false);
         p.prepareToPlay(48000,64);
         AudioBuffer<float> block(2,64);
@@ -49,7 +49,7 @@ int main(){
     // Compare each first guitar sample after a switch with its predecessor.
     // The bridge must hand back the incoming signal after exactly 3 ms.
     for(int sr:{44100,48000,96000}){
-        p.applyPreset(0,false);p.prepareToPlay(sr,64);
+        p.applyPreset(7,false);p.prepareToPlay(sr,64); // Forge 51 supports channel changes.
         AudioBuffer<float> block(2,64);
         float previous[2]{};
         int pos=0;
