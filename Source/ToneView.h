@@ -2,9 +2,20 @@
 #include "ToneClient.h"
 #include "ToneStatus.h"
 namespace rift {
+// Only the chain owns a pending edit. The browser owns one shared sign-in
+// and delivers the selected preview to that edit after a successful download.
+struct ToneDestination {
+    int existing=-1;
+    bool replace=false;
+    String label;
+    std::function<String(const RigFile&)> apply;
+    explicit operator bool()const{return bool(apply);}
+};
+
 class ToneView final : public Component,private Timer,private Thread {
     Processor& proc;
     t3k::Client client;
+    ToneDestination destination;
     t3k::Job job;
     t3k::Result result;
     std::atomic<bool> ready{false};
@@ -132,19 +143,32 @@ class ToneView final : public Component,private Timer,private Thread {
         request(t3k::Variants,true);
     }
     void updateTone(){
-        const auto stamp=proc.rig.revision.load();
-        const auto off=toneBypass(proc);
+        const int slot=destination?destination.existing:0;
+        auto& source=proc.source(jmax(0,slot));
+        const auto stamp=source.revision.load();
+        const auto off=destination?String():toneBypass(proc);
         const auto cab=proc.enabledBlock(Route::Cabinet);
         if(stamp==revision&&off==bypass&&cabinetOn==cab)return;
-        if(stamp!=revision)current=proc.rig.currentTone();
+        if(stamp!=revision)current=slot<0?OnlineTone{}:source.currentTone();
         revision=stamp;bypass=off;cabinetOn=cab;
         resized();repaint();
     }
     void clearPreview(){
-        auto s=proc.rig.setup();
-        if(s.files[2].online){
-            s.files[2]={};s.nam=false;proc.configureRig(s);
+        // A preview can live on any amp, including an unused slot after a
+        // deletion. Leave local files, cabinets and unrelated blocks alone.
+        auto graph=proc.matrix.snapshot();
+        bool changed=false;
+        for(int slot=0;slot<Flow::maxBanks;slot++){
+            auto& source=proc.source(slot);
+            auto s=source.setup();
+            if(!s.files[2].online)continue;
+            s.files[2]={};s.nam=false;
+            if(!source.configure(s))continue;
+            const int i=graph.find(FlowNode::Native,slot,Route::Amplifier);
+            if(i>=0&&graph.nodes[i].external){graph.nodes[i].external=false;changed=true;}
         }
+        if(changed)proc.matrix.set(graph);
+        proc.dirty();
     }
     void finish(t3k::Result r,bool automatic){
         const auto wasConnected=connected;
@@ -181,7 +205,7 @@ class ToneView final : public Component,private Timer,private Thread {
             if(r.action==t3k::Poll||r.action==t3k::List){
                 packs=std::move(r.packs);selected=-1;pages=r.pages;
                 if(packs.empty())notice=uiText("No results. Try another query, category or NAM architecture.","Ничего не найдено. Измени запрос, раздел или архитектуру NAM.");
-                else if(!current.pack)notice=uiText("Select a pack to view its models. Choose Load model to download.",
+                else if(!current.pack&&!destination)notice=uiText("Select a pack to view its models. Choose Load model to download.",
                                                      "Открой набор, выбери модель и нажми «Загрузить».");
             }else if(r.action==t3k::Variants){
                 architecture.setSelectedId(r.architecture,dontSendNotification);
@@ -190,12 +214,21 @@ class ToneView final : public Component,private Timer,private Thread {
             }else if(r.action==t3k::Download&&detail()){
                 auto& pack=packs[size_t(selected)];
                 auto& capture=variants[size_t(models.getSelectedId()-1)];
-                auto s=proc.rig.setup();
-                s.nam=true;
-                s.files[2]={r.modelName+"  /  @"+pack.creator+"  /  A"+String(arch()),std::move(r.file),true,
-                            {pack.id,arch(),capture.key,pack.title,r.modelName,pack.creator,pack.gear,pack.license,pack.cover}};
-                if(!proc.configureRig(s))notice=proc.rig.status().error;
-                else if(onPreview)onPreview(s.files[2]);
+                RigFile file{r.modelName+"  /  @"+pack.creator+"  /  A"+String(arch()),std::move(r.file),true,
+                             {pack.id,arch(),capture.key,pack.title,r.modelName,pack.creator,pack.gear,pack.license,pack.cover}};
+                if(destination){
+                    notice=destination.apply(file);
+                    if(notice.isEmpty()){
+                        if(onPreview)onPreview(file);
+                        close.onClick();
+                        return;
+                    }
+                }else{
+                    auto s=proc.rig.setup();
+                    s.nam=true;s.files[2]=std::move(file);
+                    if(!proc.configureRig(s))notice=proc.rig.status().error;
+                    else if(onPreview)onPreview(s.files[2]);
+                }
                 updateTone();
             }
         }else if(r.action==t3k::Variants&&r.noModels){
@@ -223,13 +256,13 @@ class ToneView final : public Component,private Timer,private Thread {
         request(t3k::Logout);
     }
     void hide(){
-        key.clear();
+        destination={};key.clear();
         setVisible(false);
         if(busy)cancelPending=true;
         if(!connected&&!busy&&code.isNotEmpty())cancelLogin();
     }
 public:
-    std::function<void()> onSignOut,onReturnToAmp,onBack;
+    std::function<void()> onSignOut,onReturnToAmp,onBack,onReturnToChain;
     std::function<void(const RigFile&)> onPreview;
     explicit ToneView(Processor& p,t3k::Client api=t3k::Client{}):Thread("RIFT catalog"),proc(p),client(std::move(api)){
         setComponentID("toneView");setWantsKeyboardFocus(true);
@@ -237,11 +270,13 @@ public:
             b->setComponentID(b->getButtonText());addAndMakeVisible(b);
         }
         close.onClick=[this]{
+            const bool chain=bool(destination);
             hide();
-            if(direct){if(onReturnToAmp)onReturnToAmp();}
+            if(chain){if(onReturnToChain)onReturnToChain();}
+            else if(direct){if(onReturnToAmp)onReturnToAmp();}
             else if(onBack)onBack();
         };
-        play.onClick=[this]{hide();if(onReturnToAmp)onReturnToAmp();};
+        play.onClick=[this]{if(destination)close.onClick();else{hide();if(onReturnToAmp)onReturnToAmp();}};
         site.onClick=[] {URL("https://www.tone3000.com/").launchInDefaultBrowser();};
         settings.onClick=[] {URL("https://www.tone3000.com/settings").launchInDefaultBrowser();};
         login.onClick=[this]{if(!busy)request(t3k::Login);};
@@ -313,17 +348,20 @@ public:
         startTimer(100);
     }
     ~ToneView()override{stopTimer();signalThreadShouldExit();waitForThreadToExit(-1);}
+    bool signedIn()const{return connected;}
     void dismiss(){if(isVisible())hide();}
     void openFromLibrary(Colour colour){
         open(colour);
         close.setButtonText(uiText("< Library","К библиотеке"));
     }
-    void open(Colour colour,bool focusLoaded=false,bool fromAmp=false){
+    void open(Colour colour,bool focusLoaded=false,bool fromAmp=false,ToneDestination target={}){
+        destination=std::move(target);revision=-1;
         direct=fromAmp;accent=colour;
+        if(!busy&&code.isEmpty())notice.clear();
         updateTone();
-        close.setButtonText(direct?uiText("< Amp","К усилителю"):uiText("< Models","К моделям"));
+        close.setButtonText(destination?uiText("‹  Chain","‹  К цепи"):direct?uiText("< Amp","К усилителю"):uiText("< Models","К моделям"));
         login.setButtonText(uiText("Connect","Подключить"));
-        settings.setButtonText(uiText("Get client ID","Получить ID"));
+        settings.setButtonText(uiText("Get public ID","Получить ID"));
         activate.setButtonText(uiText("Open activation page","Открыть страницу активации"));
         site.setButtonText(uiText("Browse TONE3000","Сайт TONE3000"));
         search.setButtonText(uiText("Search","Найти"));
@@ -336,7 +374,7 @@ public:
                               uiText("Created","Мои наборы"),uiText("Trending","Популярное"),uiText("Latest","Новинки")},1);
         category.setSelectedId(cat,dontSendNotification);
         back.setButtonText(uiText("Back","Назад"));
-        play.setButtonText(uiText("Go to Amp","К усилителю"));
+        play.setButtonText(destination?uiText("Back to chain","К цепи"):uiText("Go to Amp","К усилителю"));
         filter.setTextToShowWhenEmpty(uiText("Filter models by name","Поиск по названию модели"),Colours::lightgrey);
         architecture.setTooltip(uiText("NAM architecture. A pack may offer just one version.",
                                        "Архитектура NAM. В наборе может быть только одна версия."));
@@ -372,8 +410,8 @@ public:
         };
         bool start=!connected&&code.isEmpty(),pending=!connected&&!start,list=connected&&!detail();
         put(close,true,560,16,117);put(site,true,428,16,124);
-        put(key,start,58,277,385,40);put(login,start,452,277,181,40);
-        put(settings,start,58,338,158);put(activate,pending,223,314,254,42);
+        put(key,start,58,296,392,40);put(login,start,460,296,181,40);
+        put(settings,start,58,179,164,42);put(activate,pending,223,314,254,42);
         logout.setButtonText(pending?uiText("Cancel","Отмена"):uiText("Sign out","Выйти"));put(logout,connected||pending,328,16,92);
         logout.setTooltip(pending?uiText("Cancel sign-in and keep the current sound.","Отменить подключение и сохранить текущий звук."):
                                   uiText("Sign out and unload online previews.","Выйти и выгрузить онлайн-модели."));
@@ -404,7 +442,9 @@ public:
             !variants.empty()?uiText("Nothing matches this filter","Нет совпадений"):
             empty?uiText("No models available","Нет доступных моделей"):uiText("Could not fetch models","Не удалось получить список"));
         put(models,detail(),24,383,468,40,chosen);
-        load.setButtonText(busy&&chosen?uiText("Loading...","Загружаем..."):uiText("Load model","Загрузить"));
+        load.setButtonText(busy&&chosen?uiText("Loading...","Загружаем..."):
+             !destination?uiText("Load model","Загрузить"):destination.replace?uiText("Replace block","Заменить блок"):
+             uiText("Add to chain","Добавить в цепь"));
         put(load,detail()&&!active&&(chosen||busy),504,383,172,40,chosen&&!active);
         put(play,detail()&&active,504,383,172,40);
         recover.setButtonText(!variants.empty()?uiText("Clear filter","Сбросить фильтр"):
@@ -429,13 +469,15 @@ public:
         picture(logo,24,17,159,30);
         g.setColour(Colour(0xff48423d));g.fillRect(b.getX(),b.getY()+63,b.getWidth(),1);
         if(!connected&&code.isEmpty()){
-            title(uiText("RIFT   /   ONLINE MODELS","RIFT   /   ОНЛАЙН-МОДЕЛИ"),58,103,570,25,16,true);
-            title(uiText("Connect to TONE3000","Подключиться к TONE3000"),58,134,585,46,34);
-            title(uiText("Enter your public client ID. Choose Connect, then confirm the code in your browser to browse and try NAM models.",
-                         "Введи публичный ID и нажми «Подключить». Подтверди код в браузере, чтобы выбрать и послушать модели NAM."),58,187,565,72,18,false,3);
-            title(uiText("Use only a publishable key. Never enter a secret.","Вводи только публичный ключ. Секретный ключ не нужен."),230,335,410,40,16,false,2);
-            title(uiText("Codes and tokens stay out of projects. Reconnect after closing the editor.",
-                         "Код и токен не сохраняются в проекте. После закрытия окна редактора подключись заново."),58,393,578,53,16,false,2);
+            title(destination?destination.label:uiText("RIFT   /   ONLINE MODELS","RIFT   /   ОНЛАЙН-МОДЕЛИ"),58,82,583,25,16,true);
+            title(uiText("Connect to TONE3000","Подключиться к TONE3000"),58,111,585,46,34);
+            title(uiText("Copy the Publishable Key (client_id) from your TONE3000 settings. Keep the Secret Key private.",
+                         "В настройках TONE3000 скопируй Publishable Key (client_id). Secret Key оставь при себе."),236,164,405,72,17,false,3);
+            title(uiText("Paste the public ID below, then choose Connect.","Вставь публичный ID и нажми «Подключить»."),58,249,583,34,18);
+            title(uiText("Confirm the code in your browser. The catalog will open here.",
+                         "Подтверди код в браузере. Каталог откроется здесь."),58,349,583,49,17,false,2);
+            title(uiText("Access lasts until you close the editor. Your project stores no sign-in details.",
+                         "Вход действует до закрытия редактора. Данные входа в проект не записываются."),58,400,583,47,15,false,2);
         }else if(!connected){
             title(uiText("CONNECT THIS SESSION","ПОДКЛЮЧЕНИЕ"),84,101,510,37,18,true);
             title(uiText("Open www.tone3000.com/activate and confirm this code.","Подтверди код на www.tone3000.com/activate"),84,151,534,42,19);
@@ -451,7 +493,7 @@ public:
                 auto& p=packs[size_t(selected)];
                 const auto bookmark=proc.toneBookmark.load();
                 const bool pinned=bookmark==ref();
-                title(pinned?uiText("Pinned to this project. Sound is temporary.","Набор закреплён. Звук только на время сессии."):
+                title(destination?destination.label:pinned?uiText("Pinned to this project. Sound is temporary.","Набор закреплён. Звук только на время сессии."):
                       bookmark?uiText("Pinning replaces your project bookmark.","Новый набор заменит закладку в проекте."):
                                uiText("Pin a pack to find it again in this project.","Закрепи набор, чтобы вернуться к нему в проекте."),128,76,396,35,15);
                 artwork(g,{b.getX()+24,b.getY()+121,92,92},p.cover,p.title,false);
@@ -471,10 +513,10 @@ public:
                     g.drawFittedText(text,b.getX()+25,b.getY()+433,650,26,Justification::centredLeft,1,.85f);
                 };
                 if(loaded()){
-                    const bool on=bypass.isEmpty();
+                    const bool on=!destination&&bypass.isEmpty();
                     line((on?uiText("Active","Активна"):uiText("Loaded","Загружена"))+String("    /    A")+String(arch())+"    /    "+
-                         (on?uiText("Ready to play","Можно играть"):bypass),on?Colour(0xff82e2b0):accent);
-                    title(toneCabHint(current.includesCab(),cabinetOn),24,459,652,24,15,current.includesCab()&&cabinetOn);
+                         (destination?destination.label:on?uiText("Ready to play","Можно играть"):bypass),on?Colour(0xff82e2b0):accent);
+                    title(toneCabHint(current.includesCab(),!destination&&cabinetOn),24,459,652,24,15,!destination&&current.includesCab()&&cabinetOn);
                     title(uiText("Session only. Load the model again after reopening your project.",
                                  "После открытия проекта модель нужно загрузить заново."),24,483,652,24,15);
                 }else if(!models.getSelectedId()){
@@ -482,16 +524,20 @@ public:
                 }else{
                     line(uiText("Lower the monitor volume before loading.","Убавь громкость перед загрузкой."),accent);
                     title(current.pack?uiText("Current model   /   ","Сейчас загружена   /   ")+current.model:
+                          destination?uiText("Session only. Load this model again when you reopen the project.",
+                                             "Только на время сессии. При открытии проекта загрузи модель заново.") :
                           uiText("Loading replaces the amp model in this session.","Загрузка заменит модель усилителя в этой сессии."),24,459,652,24,15);
                     const bool withCab=p.gear=="amp-cab"||p.gear=="full-rig";
-                    title(withCab?toneCabHint(true,cabinetOn):
+                    if(withCab||!destination)title(withCab?toneCabHint(true,!destination&&cabinetOn):
                         uiText("Reload the model when you reopen the project.","При открытии проекта загрузи модель заново."),
                         24,483,652,24,15);
                 }
                 return;
             }
         }
-        title(notice,24,457,652,50,16,true,2);
+        if(destination&&connected&&!detail()&&!busy&&!current.pack&&packs.size()&&notice.isEmpty())
+            title(destination.label,24,457,652,50,16,true,2);
+        else title(notice,24,457,652,50,16,true,2);
     }
 };
 }

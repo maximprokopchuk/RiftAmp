@@ -19,6 +19,7 @@ class FlowInspector final : public juce::Component {
     std::array<int,6> target{};
     bool mixing=false,syncing=false,staleDrag=false;
     String message;
+    OnlineTone current;
 
     // Match the nearest enclosing split's colours, including nested arms.
     static int pathSide(const Flow& flow,int selected){
@@ -173,7 +174,8 @@ public:
             invert[i].onClick=[this,i]{if(mixing)submit(6+i,invert[i].getToggleState()?0.f:1.f);};
         }
     }
-    void update(const Flow& flow,int selected,const graph::Palette& palette){
+    void update(const Flow& flow,int selected,const graph::Palette& palette,const OnlineTone& tone={},bool missing=false){
+        current=tone;
         const juce::ScopedValueSetter<bool> guard(syncing,true);
         colours=palette;
         selector=-1;mixing=false;used=0;message.clear();
@@ -187,6 +189,8 @@ public:
             else if(node.kind==FlowNode::PedalFX)pedal(node.pedal);
             else mixer(flow,node.slot);
         }else message=uiText("Select a block to edit its controls","Выбери блок для настройки");
+        if(missing)message=uiText("Choose TONE3000 to reconnect or Replace to open a local NAM file.",
+                                  "Выбери TONE3000 для повторного входа или «Замена» для открытия файла NAM.");
         // A preset can replace the selected block without changing its index.
         if(dragging>=0&&target!=previous)staleDrag=true;
         for(int i=0;i<11;i++)knobs[i].setVisible(i<used);
@@ -231,6 +235,21 @@ public:
         if(mixing){
             auto centre=bounds.withSizeKeepingCentre(bounds.getWidth()*.193f,bounds.getHeight()*.93f);
             g.setColour(colours.dark);g.fillRoundedRectangle(centre,7);
+        }
+        if(current.pack){
+            g.addTransform(juce::AffineTransform::scale(bounds.getWidth()/940.f,bounds.getHeight()/174.f));
+            const bool image=current.cover.isValid();
+            if(image)g.drawImage(current.cover,Box(16,14,146,146),juce::RectanglePlacement::centred);
+            const float left=image?184.f:22.f;
+            auto line=[&](float y,const String& text,float sz,bool bold=false){
+                graph::label(g,{left,y,920.f-left,30},text,sz,bold?colours.ink:colours.muted,juce::Justification::centredLeft,bold);
+            };
+            line(13,current.model,23,true);
+            line(50,current.title+"    /    @"+current.creator,18);
+            line(86,current.includesCab()?toneCabHint(true,false):uiText("Use EQ to shape this model.","Для настройки тембра используй EQ."),17);
+            line(124,uiText("Session only. Load this model again when you reopen the project.",
+                            "Только на время сессии. При открытии проекта загрузи модель заново."),16);
+            return;
         }
         if(message.isNotEmpty())
             graph::label(g,bounds.reduced(15,0),message,bounds.getHeight()*.12f,colours.muted);

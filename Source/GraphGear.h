@@ -9,7 +9,7 @@ namespace rift::graph {
 // Hardware thumbnails share the live amplifier, speaker and EQ settings of
 // the selected path. Keep the hardware colours independent of theme tint.
 inline void hardware(Graphics& g,Box box,const ParallelState& s,int id,int cabinetVoice=0,
-                     bool file=false){
+                     bool file=false,const juce::Image& badge={}){
     Graphics::ScopedSaveState save(g);
     g.setOpacity(1.f);
     const bool amp=id==Route::Amplifier,cab=id==Route::Cabinet,eq=id==Route::Equalizer;
@@ -44,7 +44,9 @@ inline void hardware(Graphics& g,Box box,const ParallelState& s,int id,int cabin
         for(int i=0;i<30;i++){
             g.setColour(trim.withAlpha(.16f));g.drawLine(6+3*i,5,6+3*i,26,.8f);
         }
-        label(g,{8,5,84,20},file?"NAM":headNames[s.head],14,silver);
+        if(badge.isValid()){
+            g.setOpacity(1.f);g.drawImage(badge,Box(10,6,80,19),juce::RectanglePlacement::centred);
+        }else label(g,{8,5,84,20},file?"NAM":headNames[s.head],14,silver);
         plate(g,{4,30,92,11},trim.darker(.25f),black,2);
         for(int i=0;i<7;i++)dial(11+12*i,35,6,(s.values[gain+i]-5.f)*.42f);
         g.setColour(Colour(0xffffefae));g.fillEllipse(87,33,4,4);

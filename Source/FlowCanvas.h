@@ -1,6 +1,7 @@
 #pragma once
 #include "Flow.h"
 #include "GraphGear.h"
+#include "ToneStatus.h"
 #include "PedalGuide.h"
 #include <functional>
 #include <vector>
@@ -16,6 +17,12 @@ class FlowCanvas final : public juce::Component {
     using String=graph::String;
     using Graphics=graph::Graphics;
     static constexpr float step=150,space=42,port=52,arm=102,junction=72;
+    std::array<String,Flow::maxBanks> models;
+    juce::Image brand=toneLogo();
+    bool online(const FlowNode& n)const{
+        return n.kind==FlowNode::Native&&n.block==Route::Amplifier&&n.external&&models[n.slot].isNotEmpty();
+    }
+    String nodeName(const FlowNode& n)const{return online(n)?"TONE3000":title(n,flow);}
     struct Row {
         int end=0,items=0;
         float width=space,height=step;
@@ -173,6 +180,7 @@ class FlowCanvas final : public juce::Component {
         setMouseCursor(juce::MouseCursor::NormalCursor);repaint();
     }
 public:
+    void setOnlineModel(int slot,String name){models[slot]=std::move(name);}
     static String title(const FlowNode& n,const Flow& data){
         if(n.kind==FlowNode::Split)return uiText("Split ","Сплит ")+String(n.slot+1);
         if(n.kind==FlowNode::Mix)return uiText("Mix ","Микс ")+String(n.slot+1);
@@ -288,11 +296,11 @@ private:
         if(dim)g.beginTransparencyLayer(.42f);
         if(fork(n))drawJunction(g,p,n.kind==FlowNode::Split,c);
         else if(n.kind==FlowNode::PedalFX)drawPedal(g,p,n.pedal);
-        else hardware(g,centre(p,b.getWidth()-6,80),flow.banks[n.slot],n.block,flow.voices[n.slot],n.external);
+        else hardware(g,centre(p,b.getWidth()-6,80),flow.banks[n.slot],n.block,flow.voices[n.slot],n.external,online(n)?brand:juce::Image{});
         if(dim)g.endTransparencyLayer();
         const float dy=fork(n)?39.f:54.f;
-        label(g,centre(p.translated(0,dy),b.getWidth()-2,22),title(n,flow),17.5f,current?c:colours.ink);
-        label(g,centre(p.translated(0,dy+18),b.getWidth()-3,18),detail(n),14.5f,colours.muted);
+        label(g,centre(p.translated(0,dy),b.getWidth()-2,22),nodeName(n),17.5f,current?c:colours.ink);
+        label(g,centre(p.translated(0,dy+18),b.getWidth()-3,18),online(n)?models[n.slot]:detail(n),14.5f,colours.muted);
     }
     void drawGap(Graphics& g,int i)const{
         using namespace graph;
@@ -390,7 +398,7 @@ public:
             const auto area=viewport()?viewport()->getViewArea().toFloat()/zoom:getLocalBounds().toFloat()/zoom;
             auto badge=centre(pointer.translated(0,pointer.y<area.getY()+60?40.f:-40.f),124,31).constrainedWithin(area);
             plate(g,badge,colours.panel,c,7,1.5f);
-            label(g,badge.reduced(4,0),title(flow.nodes[pressed],flow),17,c);
+            label(g,badge.reduced(4,0),nodeName(flow.nodes[pressed]),17,c);
         }
     }
     void mouseMove(const juce::MouseEvent& e)override{

@@ -1,5 +1,6 @@
 #pragma once
 #include "GraphGear.h"
+#include "ToneStatus.h"
 #include "PedalGuide.h"
 #include <array>
 #include <functional>
@@ -15,18 +16,20 @@ class FlowPicker final : public juce::Component {
     using C=graph::Colour;
 public:
     static constexpr int amps=pedalGuide::groups,cabs=amps+1;
-    std::function<void()> cancel,split;
+    std::function<void()> cancel,split,tone;
+    std::function<bool()> connected;
     std::function<void(int,int)> native;
     std::function<void(Pedal::Type)> pedal;
 
 private:
     struct Choice {
         int group=-1,block=-1,model=0,entry=-1;
-        bool parallel=false;
+        bool parallel=false,online=false;
     };
     struct Tile final : juce::TextButton {
         Choice choice;
         S detail;
+        juce::Image brand;
         graph::Palette colours;
         float scale=1;
 
@@ -44,6 +47,9 @@ private:
             }
         }
         void drawIcon(G& g,Box b)const{
+            if(choice.online){
+                g.setOpacity(1.f);g.drawImage(brand,b,juce::RectanglePlacement::centred);return;
+            }
             if(choice.parallel){drawBranch(g,b);return;}
             if(choice.block>=0){
                 ParallelState state;
@@ -87,13 +93,20 @@ private:
             graph::plate(g,b,fill,hasKeyboardFocus(false)?colours.ink:
                          over||down||choice.parallel?accent:colours.edge,8,1.3f);
             b.reduce(8,0);
+            if(choice.group<0&&choice.block==Route::Amplifier&&choice.model>=0){
+                auto art=b.removeFromTop(b.getHeight()-50.f).reduced(3,5);
+                drawIcon(g,art);
+                graph::label(g,b.removeFromTop(24),getButtonText(),19,colours.ink);
+                graph::label(g,b,detail,15,colours.muted,J::centred,false);
+                return;
+            }
             const bool compact=browse||choice.parallel||choice.block==Route::Equalizer;
             const float art=compact?(choice.entry>=0?51.f:63.f):
                 (choice.block==Route::Amplifier?107.f:choice.block==Route::Cabinet?91.f:66.f);
             auto icon=b.removeFromLeft(art).reduced(2,7);
             drawIcon(g,icon.withSizeKeepingCentre(icon.getWidth(),std::min(icon.getHeight(),compact?62.f:85.f)));
             b.removeFromLeft(7);
-            if(browse){
+            if(browse||choice.online||choice.model<0){
                 auto p=b.removeFromRight(14).getCentre();
                 juce::Path arrow;
                 arrow.startNewSubPath(p.x-2,p.y-5);arrow.lineTo(p.x+3,p.y);arrow.lineTo(p.x-2,p.y+5);
@@ -128,13 +141,14 @@ private:
     void add(Choice item,const S& id,const S& name,const S& detail,const S& tip={}){
         auto& t=tiles[used++];
         t.choice=item;t.colours=palette;t.detail=detail;
+        if(item.online&&!t.brand.isValid())t.brand=toneLogo();
         t.setComponentID(id);t.setButtonText(name);t.setTitle(name+"  "+detail);
-        t.setTooltip(tip.isEmpty()?name+"  "+detail:tip);
+        t.setTooltip(tip);
         t.setVisible(true);t.repaint();
     }
     void types(){
         add({amps,Route::Amplifier,int(Head::Strike)},"flowAmps",familyName(amps),
-            S(catalogueSize)+uiText(" amps + NAM"," моделей + NAM"));
+            S(catalogueSize)+uiText(" amps · NAM · TONE3000"," усил. · NAM · TONE3000"));
         add({cabs,Route::Cabinet},"flowCabs",familyName(cabs),uiText("6 cabs + IR","6 моделей + IR"));
         add({-1,Route::Equalizer},"flowNative8",uiText("Graphic EQ","Эквалайзер"),uiText("9 bands","9 полос"));
         if(!replacing)add({-1,-1,0,-1,true},"flowSplit",uiText("+ Parallel","+ Параллель"),
@@ -159,7 +173,11 @@ private:
             for(int id:catalogue)
                 add({-1,Route::Amplifier,id},"flowAmp"+S(id),headNames[id],
                     singleChannel(id)?uiText("High gain","Хай-гейн"):"Clean / Crunch / Lead");
-            add({-1,Route::Amplifier,-1},"flowNAM","NAM",uiText("Choose a model…","Выбрать модель…"));
+            add({-1,Route::Amplifier,-1},"flowNAM",uiText("NAM file","Файл NAM"),
+                uiText("Open a local .nam file","Выбрать .nam на компьютере"));
+            add({-1,Route::Amplifier,-1,-1,false,true},"flowTONE3000","TONE3000",
+                connected&&connected()?uiText("Browse online models","Открыть онлайн-каталог"):
+                                       uiText("Connect and browse models","Войти и выбрать модель"));
         }else if(current==cabs){
             for(int id=0;id<6;++id)
                 add({-1,Route::Cabinet,id},"flowCab"+S(id),CabArt::name(id),uiText("Built-in cabinet","Встроенный кабинет"));
@@ -188,6 +206,7 @@ private:
         if(i>=used)return;
         const auto item=tiles[i].choice;
         if(item.group>=0)showPage(item.group);
+        else if(item.online){if(tone)tone();}
         else if(item.parallel){if(split)split();}
         else if(item.block>=0){if(native)native(item.block,item.model);}
         else if(pedal)pedal(Pedal::Type(pedalGuide::entries[item.entry].type));
@@ -242,7 +261,12 @@ public:
         }else{
             back.setBounds((area.removeFromTop(39).withWidth(142)*u).toNearestInt());
             area.removeFromTop(gap);
-            grid(area,0,used,used==4?2:std::min(used,3));
+            if(current==amps){
+                auto sources=area.removeFromBottom(90);
+                area.removeFromBottom(gap);
+                grid(area,0,catalogueSize,catalogueSize);
+                grid(sources,catalogueSize,2,2);
+            }else grid(area,0,used,used==4?2:std::min(used,3));
         }
     }
     bool keyPressed(const juce::KeyPress& key)override{
