@@ -4,11 +4,11 @@
 
 [Цепочка эффектов, свои кабинеты, NAM и качество звука](docs/RIG.ru.md)
 
-**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.22.1-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
+**[Скачать установщики](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.23.0-beta.1)** · [Без DAW](#standalone) · [Барабаны](#drums) · [Первый звук](#start) · [Пресеты и звук](#presets) · [Управление](#controls) · [Решение проблем](#help) · [Сборка](docs/BUILD.md)
 
 ## Общая панель для игры и настройки звука
 
-В этой ветке можно попробовать новый интерфейс, пять усилителей и десять пресетов. В установщиках **0.22.1 Beta 1** выше остались прежний интерфейс и звуки. [Обзор экранов](docs/WORKSPACE.ru.md).
+В **RIFT 0.23.0 Beta 1** пять усилителей, десять заводских звуков и единая панель для игры и настройки. Начни с **01 Pressure** для тяжёлых риффов или **02 Clear Water** для сухого чистого звука. [Обзор экранов](docs/WORKSPACE.ru.md).
 
 ### Как настроить звук
 
@@ -165,11 +165,11 @@
 
 ---
 
-**RIFT 0.22.1 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
+**RIFT 0.23.0 Beta 1** работает как самостоятельное приложение и как эффект для DAW. Они устанавливаются вместе. Обе версии включают драм-машину с 12 ритмами и метрономом.
 
 В новой версии пять моделей усилителей, шесть заводских кабинетов, девятиполосный эквалайзер и стереоэффекты. При первом запуске выбран **01 Pressure**.
 
-![Окно RIFT на вкладке AMP. Чёрная голова усилителя с рисунком лавы, семь ручек и переключатель каналов.](docs/screens/amp.png)
+![Окно RIFT на вкладке AMP. Одноканальный Strike с семью ручками.](docs/screens/amp.png)
 
 *Снимки в руководстве сделаны в приложении и в редакторе плагина на тестовой системе Linux. Рамка окна и меню самой DAW могут выглядеть иначе.*
 
@@ -244,28 +244,28 @@ RIFT каждые 20 мс измеряет более громкий из кан
 
 ## Установка
 
-Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.22.1-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
+Выбери один файл в разделе **Assets** на [странице релиза](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.23.0-beta.1). Архивы Source code нужны для разработки. Закрой RIFT и DAW перед установкой и обновлением.
 
 | Система | Файл | Что установится |
 |---|---|---|
-| macOS 11+, Apple Silicon или Intel | [RIFT-0.22.1-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.1-beta.1/RIFT-0.22.1-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
-| Windows 10 или 11, x64 | [RIFT-0.22.1-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.1-beta.1/RIFT-0.22.1-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
-| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.1-beta.1/RIFT-0.22.1-Linux-amd64.deb) | Приложение и системный VST3 |
-| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.1-beta.1/RIFT-0.22.1-Linux-x86_64.rpm) | Приложение и системный VST3 |
-| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.1-beta.1/RIFT-0.22.1-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
+| macOS 11+, Apple Silicon или Intel | [RIFT-0.23.0-macOS.pkg](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-macOS.pkg) | Приложение RIFT, AU для Logic Pro и VST3 |
+| Windows 10 или 11, x64 | [RIFT-0.23.0-Windows-x64.exe](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Windows-x64.exe) | Приложение в меню «Пуск» и VST3 |
+| Debian, Ubuntu, Mint, x86_64 | [Пакет DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Linux-amd64.deb) | Приложение и системный VST3 |
+| Fedora и совместимые системы, x86_64 | [Пакет RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Linux-x86_64.rpm) | Приложение и системный VST3 |
+| Другие дистрибутивы Linux, x86_64 | [Архив с install.sh](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/RIFT-0.23.0-Linux-x86_64.tar.gz) | Приложение и VST3 для текущего пользователя |
 
 > **Бета-версия.** Установщики не подписаны доверенным сертификатом издателя. Плагины Mac используют локальную подпись ad hoc. Нотариализации Apple нет. Система может запросить дополнительное подтверждение или заблокировать запуск. Перед запуском сверь SHA-256 с файлом `SHA256SUMS.txt` в релизе. Оставь защиту системы включённой.
 
 <details>
 <summary>Как проверить установщик перед запуском</summary>
 
-Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.22.1-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
+Скачай [SHA256SUMS.txt](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.23.0-beta.1/SHA256SUMS.txt) из того же релиза. Открой терминал в папке с установщиком и выполни команду для своей системы.
 
 | Система | Команда |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.22.1-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.22.1-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.22.1-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.23.0-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.23.0-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.23.0-Linux-*` |
 
 Сравни все 64 символа полученной суммы со строкой своего файла. Регистр букв не важен. Если суммы отличаются, не запускай установщик.
 
