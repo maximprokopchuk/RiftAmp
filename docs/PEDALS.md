@@ -1,5 +1,7 @@
 # Pedalboard
 
+> For the test branch, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
+
 Open **Chain** and choose a type under the cable, or click **All models**. Click the input or output above the cable to open that section. When the section is empty, the picker shows only pedals you can put there. **Pedals → + Add effect** and **FX → + Add effect** also open the catalog with input or output preselected.
 
 ![All 38 effects grouped by family](screens/ui/catalog.png)

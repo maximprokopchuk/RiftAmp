@@ -26,6 +26,15 @@ int main(){
     CHECK(!nested.split(Flow::maxDepth,Flow::maxDepth));
     for(int i=Flow::maxDepth;i<Flow::maxSplits;i++)CHECK(nested.split(0,0));
     CHECK(!nested.split(0,0));
+    Flow boundaries;boundaries.active=true;
+    CHECK(boundaries.addBlock(0,Route::Drive)&&boundaries.addBlock(1,Route::Amplifier));
+    CHECK(boundaries.split(1,2)&&boundaries.addBlock(boundaries.count,Route::Cabinet,5));
+    CHECK(boundaries.move(1,0)==0&&boundaries.move(4,6)==5&&boundaries.valid());
+    CHECK(boundaries.move(5,2)==-1&&boundaries.move(0,5)==-1);
+    auto top=boundaries,bottom=boundaries;
+    CHECK(top.join(0,1)&&top.count==2&&top.nodes[0].block==Route::Drive);
+    CHECK(bottom.join(0,2)&&bottom.count==1&&bottom.voices[0]==3);
+    CHECK(!bottom.addBlock(0,Route::Cabinet,6)&&!bottom.addBlock(0,Route::Amplifier,headCount));
     auto owner=std::make_unique<Processor>();
     auto& p=*owner;
     p.prepareToPlay(48000,64);
@@ -96,5 +105,27 @@ int main(){
         }
     }
     CHECK(peak(p)>.00001f);
+    // Compare the actual NAM transient on the left with its parallel dry
+    // reference on the right, across host rates and callback boundaries.
+    auto latency=original;latency.count=0;
+    CHECK(latency.addBlock(0,Route::Amplifier,-1)&&latency.split(0,1));
+    latency.mixers[0].panA=-100;latency.mixers[0].panB=100;
+    CHECK(p.rig.configure(setup)&&p.applyFlow(latency));
+    for(double rate:{44100.,48000.,88200.,96000.}){
+        p.prepareToPlay(rate,64);
+        AudioBuffer<float> data(2,512);data.clear();
+        for(int ch=0;ch<2;ch++)data.setSample(ch,61,.125f);
+        p.processGuitar(data);
+        int maximum[2]{};
+        for(int c=0;c<2;++c){
+            for(int i=1;i<512;++i)
+                if(std::abs(data.getSample(c,i))>std::abs(data.getSample(c,maximum[c])))maximum[c]=i;
+            CHECK(std::abs(data.getSample(c,maximum[c]))>.0001f);
+        }
+        std::cout<<int(rate)<<" Hz: NAM / dry peak at "<<maximum[0]<<" / "<<maximum[1]<<", PDC "<<p.getLatencySamples()<<std::endl;
+        CHECK(maximum[1]==61+p.getLatencySamples()&&std::abs(maximum[0]-maximum[1])<=1);
+    }
+    p.applyPreset(0,false);
+    CHECK(p.getLatencySamples()==p.rig.latency.load()&&!p.matrix.active());
     std::cout<<"Nested, repeated and dry branches, polarity null, solo, pan, 29 movable effects, session NAM latency and recall OK\n";
 }
