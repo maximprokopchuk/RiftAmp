@@ -16,7 +16,7 @@ struct Spec {const char* key; const char* name; float lo,hi,def,step; const char
 #define KNOB(key,label,def) {#key,label,0,10,def,0.01f,""}
 #define BAND(key,label) {#key,label,-12,12,0,0.1f,"dB"}
 inline constexpr Spec spec[] = {
-    {"input","Input",-24,24,0,.1f,"dB"},{"gate","Gate",-90,-20,-58,1,"dB"},
+    {"input","Input",-24,24,0,.1f,"dB"},{"gate","Gate",-90,-20,-90,1,"dB"},
     {"transpose","Transpose",-12,12,0,1,"st"},{"output","Output",-36,12,-6,.1f,"dB"},
     {"channel","Channel",0,2,2,1,""},
     KNOB(gain,"Gain",6.4f),KNOB(bass,"Bass",4.1f),KNOB(mid,"Mid",5.8f),KNOB(treble,"Treble",5.6f),
@@ -73,13 +73,13 @@ inline Values preset(int i){
     for(int k=0;k<count;++k)v[k]=spec[k].def;
     switch(i){
       case 0:v[band2]=-1.4f;v[band5]=1.1f;v[band7]=-1.8f;break;
-      case 1:v[cabType]=1;v[depth]=6;v[gain]=7.1f;v[treble]=6;v[mid]=4;v[band1]=1;v[band4]=-1.5f;v[gate]=-53;break;
-      case 2:v[delay]=v[reverb]=1;v[delayMix]=2.4f;v[verbMix]=2.3f;v[mid]=7.3f;v[gain]=7.4f;v[mic]=4.6f;v[gate]=-68;break;
-      case 3:v[channel]=0;v[cabType]=2;v[boost]=0;v[gate]=-79;v[chorus]=v[reverb]=1;v[verbMix]=3.4f;v[decay]=4;v[treble]=6.4f;v[presence]=6;v[master]=7.8f;v[gain]=4;v[space]=3;break;
-      case 4:v[channel]=1;v[cabType]=1;v[boost]=0;v[gain]=6.2f;v[mid]=6;v[bass]=5.6f;v[space]=2.7f;v[gate]=-65;break;
-      case 5:v[transpose]=-2;v[depth]=5.3f;v[gate]=-52;v[lowCut]=56;v[drive]=.6f;v[gain]=5.4f;v[mic]=2;v[band2]=-2;break;
-      case 6:v[channel]=1;v[cabType]=1;v[boost]=0;v[fuzz]=v[oct]=v[phaser]=1;v[gain]=4.3f;v[fuzzAmount]=6.8f;v[octaveMix]=4;v[depth]=6;v[phaseSpeed]=.28f;v[gate]=-62;break;
-      case 7:v[channel]=0;v[boost]=0;v[gate]=-80;v[cabType]=2;v[chorus]=v[delay]=v[reverb]=1;v[delayMix]=3.6f;v[timeMs]=495;v[feedback]=6.8f;v[decay]=6.5f;v[verbMix]=4.7f;v[master]=7;v[gain]=5;v[chorusRate]=.22f;v[highCut]=10900;break;
+      case 1:v[cabType]=1;v[depth]=6;v[gain]=7.1f;v[treble]=6;v[mid]=4;v[band1]=1;v[band4]=-1.5f;break;
+      case 2:v[delay]=v[reverb]=1;v[delayMix]=2.4f;v[verbMix]=2.3f;v[mid]=7.3f;v[gain]=7.4f;v[mic]=4.6f;break;
+      case 3:v[channel]=0;v[cabType]=2;v[boost]=0;v[chorus]=v[reverb]=1;v[verbMix]=3.4f;v[decay]=4;v[treble]=6.4f;v[presence]=6;v[master]=7.8f;v[gain]=4;v[space]=3;break;
+      case 4:v[channel]=1;v[cabType]=1;v[boost]=0;v[gain]=6.2f;v[mid]=6;v[bass]=5.6f;v[space]=2.7f;break;
+      case 5:v[transpose]=-2;v[depth]=5.3f;v[lowCut]=56;v[drive]=.6f;v[gain]=5.4f;v[mic]=2;v[band2]=-2;break;
+      case 6:v[channel]=1;v[cabType]=1;v[boost]=0;v[fuzz]=v[oct]=v[phaser]=1;v[gain]=4.3f;v[fuzzAmount]=6.8f;v[octaveMix]=4;v[depth]=6;v[phaseSpeed]=.28f;break;
+      case 7:v[channel]=0;v[boost]=0;v[cabType]=2;v[chorus]=v[delay]=v[reverb]=1;v[delayMix]=3.6f;v[timeMs]=495;v[feedback]=6.8f;v[decay]=6.5f;v[verbMix]=4.7f;v[master]=7;v[gain]=5;v[chorusRate]=.22f;v[highCut]=10900;break;
       case 8:
         v[tightness]=8.6f;v[sensitivity]=7.5f;v[stringNoise]=6.6f;v[impact]=5;
         v[gain]=6.8f;v[drive]=.85f;v[level]=8;v[tone]=5.6f;
@@ -88,7 +88,7 @@ inline Values preset(int i){
         v[band1]=2.4f;v[band2]=-2.8f;v[band3]=-1;v[band5]=2;v[band7]=-2.2f;break;
       case 9: // Grid Divide
         v=preset(8);v[gain]=6.1f;v[tightness]=9.4f;v[impact]=7.3f;v[depth]=6.2f;
-        v[mid]=5.7f;v[gate]=-54;v[highCut]=7900;v[band1]=1.8f;break;
+        v[mid]=5.7f;v[highCut]=7900;v[band1]=1.8f;break;
       case 10: // Cinder Fall
         v=preset(8);v[gain]=7.2f;v[tightness]=7.2f;v[mid]=6.2f;v[impact]=6;
         v[cabType]=1;v[mic]=4.7f;v[lowCut]=77;break;
@@ -100,7 +100,7 @@ inline Values preset(int i){
         v[delayMix]=4;v[highCut]=9600;v[space]=4;break;
       case 13: // Ivory Tower
         v=preset(2);v[gain]=6.6f;v[mid]=6.9f;v[delayMix]=2.9f;v[timeMs]=422;
-        v[sensitivity]=8.5f;v[tightness]=6.4f;v[gate]=-71;break;
+        v[sensitivity]=8.5f;v[tightness]=6.4f;break;
       case 14: // Live Wire
         v=preset(4);v[gain]=7.4f;v[bass]=6.2f;v[mid]=5.2f;v[treble]=5.3f;
         v[depth]=6.5f;v[mic]=4.2f;v[master]=6.7f;break;
@@ -112,7 +112,7 @@ inline Values preset(int i){
         v[space]=3.4f;v[reverb]=1;v[decay]=1.4f;v[verbMix]=1.4f;break;
       case 17: // Blue Hour
         v=preset(4);v[gain]=4.2f;v[bass]=5.8f;v[mid]=6.1f;v[mic]=5.4f;
-        v[presence]=4.1f;v[treble]=4.3f;v[reverb]=1;v[verbMix]=2.7f;v[decay]=2.7f;v[gate]=-73;break;
+        v[presence]=4.1f;v[treble]=4.3f;v[reverb]=1;v[verbMix]=2.7f;v[decay]=2.7f;break;
       case 18: // Night Train
         v=preset(2);v[boost]=0;v[cabType]=1;v[gain]=7.2f;v[mid]=5.8f;
         v[presence]=5;v[bass]=6.3f;v[timeMs]=314;v[delayMix]=2.8f;break;
@@ -136,10 +136,10 @@ inline Values preset(int i){
         v[impact]=6.1f;v[mic]=4.7f;v[lowCut]=69;v[highCut]=8250;break;
       case 25: // Piston
         v=preset(8);v[gain]=5.8f;v[tightness]=9.1f;v[sensitivity]=7.4f;v[impact]=7.8f;
-        v[bass]=5.5f;v[mid]=4.9f;v[gate]=-55;v[band2]=-1.3f;v[depth]=6.5f;break;
+        v[bass]=5.5f;v[mid]=4.9f;v[band2]=-1.3f;v[depth]=6.5f;break;
       case 26: // Black Alloy
         v=preset(0);v[gain]=7.1f;v[bass]=5.3f;v[mid]=4.4f;v[tightness]=8.1f;
-        v[sensitivity]=6.9f;v[impact]=5.5f;v[depth]=6.9f;v[gate]=-56;v[highCut]=7450;break;
+        v[sensitivity]=6.9f;v[impact]=5.5f;v[depth]=6.9f;v[highCut]=7450;break;
       case 27: // Cut Glass
         v=preset(1);v[gain]=6;v[bass]=5.4f;v[mid]=4;v[tightness]=7.6f;
         v[impact]=6.2f;v[mic]=3.4f;v[cabType]=0;v[presence]=6.1f;break;
@@ -157,7 +157,7 @@ inline Values preset(int i){
         v[sensitivity]=8.7f;v[mic]=5.2f;v[timeMs]=398;v[verbMix]=2.9f;break;
       case 32: // Warm Circuit
         v=preset(4);v[gain]=4.8f;v[bass]=4.6f;v[mid]=7.1f;v[treble]=5.1f;
-        v[cabType]=2;v[mic]=5.7f;v[reverb]=1;v[decay]=2.5f;v[verbMix]=1.8f;v[gate]=-68;break;
+        v[cabType]=2;v[mic]=5.7f;v[reverb]=1;v[decay]=2.5f;v[verbMix]=1.8f;break;
       case 33: // Last Light
         v=preset(3);v[gain]=5.5f;v[bass]=5.8f;v[mid]=6.8f;v[treble]=4.6f;
         v[presence]=4.8f;v[delay]=1;v[timeMs]=366;v[delayMix]=1.7f;v[chorusMix]=2.3f;break;

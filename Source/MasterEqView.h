@@ -496,6 +496,7 @@ class MasterEqView final : public juce::Component, private juce::Timer {
     }
     void timerCallback()override{refresh();}
 public:
+    std::function<bool()> fromChain;
     std::function<void()> changed,showGraphic;
     std::function<void(bool)> languageChanged;
     explicit MasterEqView(MasterEq& processor):eq(processor){
@@ -637,6 +638,7 @@ public:
         const char* russian[]={"Спектр","Пауза","Сброс","EQ","Готово","Параметр.","Мультибэнд","Графич.","Динамич.",
                                "Точки","Рисовать","Назад","Вперёд","Очистить","Удалить","Пример","EN"};
         for(int i=0;i<Pick;++i)buttons[i].setButtonText(tr(english[i],russian[i]));
+        if(fromChain&&fromChain())buttons[Close].setButtonText(tr("< Chain","К цепочке"));
         buttons[ResetOne].setButtonText(tr("Reset band","Сброс полосы"));
         buttons[Graphic].setTooltip(tr("Nine fixed bands in the guitar chain","Девять фиксированных полос в гитарной цепочке"));
         buttons[Eq].setTooltip(tr("Edit frequency, gain and Q. Existing dynamic ranges stay active.",

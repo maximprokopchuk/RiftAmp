@@ -34,7 +34,7 @@ int main(){
     CHECK(q.recall(data)&&q.modernLead->get());
     CHECK(q.recall(old)&&!q.masterEq.snapshot().enabled&&q.powerStage.snapshot().studio.iron==0);
     std::unique_ptr<AudioProcessorEditor> editor(p.createEditor());
-    auto& view=*editor;
+    auto& view=*editor;view.setVisible(true);
     auto press=[](Component& parent,String id){
         auto* b=dynamic_cast<Button*>(parent.findChildWithID(id));
         if(!b||!b->isVisible()||!b->isEnabled()||!b->onClick||!parent.getLocalBounds().contains(b->getBounds())){
@@ -160,15 +160,44 @@ int main(){
         auto* full=view.findChildWithID("Full chain");
         CHECK(click("Full chain")&&graph->isVisible());
         CHECK(graph->getComponentAt(graph->getLocalPoint(&view,full->getBounds().getCentre()))==graph->findChildWithID("done"));
-        CHECK(press(*graph,"master")&&eqPage->isVisible()&&!graph->isVisible());
-        CHECK(press(*eqPage,"Close")&&shot("strip-"+String(width)));
-        for(int i:{12,13,14,7,8,1,5,10}){
-            CHECK(click("Full chain")&&graph->isVisible());
-            graph->setVisible(false);graph->editBlock(0,i);
-            if(i==8){CHECK(click("Open master EQ"));} // Graphic is before the shared master section.
-            auto* panel=i==7?cab:i==8||i==14?eqPage:fx;
-            CHECK(panel->isVisible());panel->setVisible(false);
+        auto onTop=[&](Component* panel){
+            auto* at=view.getComponentAt(view.getLocalBounds().getCentre());
+            return panel==at||panel->isParentOf(at);
+        };
+        CHECK(press(*graph,"master")&&eqPage->isVisible()&&onTop(eqPage));
+        CHECK(press(*eqPage,"Close")&&onTop(graph));
+        CHECK(press(*graph,"split")&&p.parallel.enabled());
+        CHECK(press(*graph,"mixer"));
+        for(int i:{12,13,14,7,8,6,1,5,10}){
+            CHECK(graph->isVisible()&&onTop(graph));
+            graph->editBlock(0,i);
+            if(i==8||i==6){
+                CHECK(!graph->isVisible()&&full->isVisible()&&full->getX()<view.getWidth()/8);
+                CHECK(!view.findChildWithID("Simple")->isVisible());
+                if(i==8){
+                    CHECK(click("Open master EQ")&&onTop(eqPage)&&press(*eqPage,"Close"));
+                    CHECK(view.keyPressed(KeyPress(KeyPress::escapeKey)));
+                }else {
+                    CHECK(shot("chain-amp-"+String(width)));
+                    CHECK(click("Full chain"));
+                }
+            }else{
+                auto* panel=i==7?cab:i==14?eqPage:fx;
+                CHECK(panel->isVisible()&&onTop(panel));
+                if(i==7){
+                    CHECK(press(*cab,"dualPage")&&onTop(rig));
+                    auto* close=dynamic_cast<Button*>(rig->findChildWithID("closeRig"));
+                    CHECK(close&&close->getButtonText()=="< Chain");
+                    CHECK(press(*rig,"openMics")&&onTop(cab));
+                }
+                auto* back=dynamic_cast<Button*>(panel->findChildWithID(i==7?"closePower":"Close"));
+                CHECK(back&&back->getButtonText()=="< Chain");
+                CHECK(press(*panel,i==7?"closePower":"Close"));
+            }
+            CHECK(graph->isVisible()&&onTop(graph)&&p.parallel.enabled());
         }
+        CHECK(press(*graph,"split")&&!p.parallel.enabled());
+        CHECK(press(*graph,"done")&&!graph->isVisible()&&shot("strip-"+String(width)));
         CHECK(click("Simple")&&!p.route().advanced);
         CHECK(click("section1")&&click("Language")&&uiRussian()!=originalLanguage);
         CHECK(languageFile().loadFileAsString().trim()=="ru");
@@ -176,5 +205,32 @@ int main(){
         CHECK(press(*eqPage,"Language")&&uiRussian()==originalLanguage);
         CHECK(press(*eqPage,"Close"));
     }
+    RigSetup setup;setup.nam=true;
+    const char* model=R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.85]})";
+    setup.files[2].name=String::fromUTF8("Studio Lead  •  4x12 Vintage.nam");
+    setup.files[2].bytes.append(model,std::strlen(model));
+    CHECK(p.configureRig(setup)&&click("section1"));
+    auto* deck=view.findChildWithID("toneDeck");
+    CHECK(deck&&deck->isVisible()&&deck->getTitle()==setup.files[2].name);
+    CHECK(!deck->findChildWithID("Pin pack")->isVisible());
+    for(int width:{720,990,1536}){
+        view.setSize(width,roundToInt(width*1192./1536.));
+        for(int style=0;style<3;++style){
+            static_cast<Panel&>(view).setStyle(style);
+            for(auto name:{"Amp / NAM","TONE3000","NAM library"}){
+                auto* key=view.findChildWithID(name);
+                CHECK(key&&key->isVisible()&&!key->getBounds().intersects(deck->getBounds()));
+                CHECK(view.getComponentAt(key->getBounds().getCentre())==key);
+            }
+            CHECK(press(*deck,"Choose model")&&rig->isVisible()&&press(*rig,"closeRig"));
+            if(width==990&&!style)CHECK(shot("local-nam"));
+        }
+    }
+    static_cast<Panel&>(view).setStyle(0);view.setSize(990,768);
+    CHECK(click("Advanced")&&graph->isVisible());
+    CHECK(shot("chain-nam"));
+    CHECK(press(*graph,"external")&&rig->isVisible()&&press(*rig,"closeRig")&&graph->isVisible());
+    CHECK(press(*graph,"done")&&click("Simple"));
+    CHECK(press(*deck,"Built-in amp")&&!p.rig.setup().nam&&click("section1")&&!deck->isVisible());
     std::cout<<"Unified controls in all skins, chain editors, shared language and preset compatibility OK\n";
 }

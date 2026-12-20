@@ -187,6 +187,7 @@ class ToneView final : public Component,private Timer,private Thread {
                 s.files[2]={r.modelName+"  /  @"+pack.creator+"  /  A"+String(arch()),std::move(r.file),true,
                             {pack.id,arch(),capture.key,pack.title,r.modelName,pack.creator,pack.gear,pack.license,pack.cover}};
                 if(!proc.configureRig(s))notice=proc.rig.status().error;
+                else if(onPreview)onPreview(s.files[2]);
                 updateTone();
             }
         }else if(r.action==t3k::Variants&&r.noModels){
@@ -216,6 +217,7 @@ class ToneView final : public Component,private Timer,private Thread {
     }
 public:
     std::function<void()> onSignOut,onReturnToAmp;
+    std::function<void(const RigFile&)> onPreview;
     explicit ToneView(Processor& p,t3k::Client api=t3k::Client{}):Thread("RIFT catalog"),proc(p),client(std::move(api)){
         setComponentID("toneView");setWantsKeyboardFocus(true);
         for(auto* b:{&close,&login,&activate,&site,&logout,&search,&back,&prev,&next,&load,&settings,&pin,&recall,&recover,&play}){

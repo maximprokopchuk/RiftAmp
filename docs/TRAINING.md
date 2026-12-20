@@ -17,7 +17,7 @@ On Windows use `py -3` in place of `python3`. Both relative and absolute paths w
 
 The demo generates two seconds of excitation and an independent one-second test phrase. A synthetic saturating filter processes both. Only the excitation pair is used for fitting. The demo checks the validation error before writing the file. It requires no guitar recordings, amp hardware, network service or GPU.
 
-In RIFT, lower your monitors, open **Amp / NAM → Load .nam** and select the exported file. Check that the Amp block and **NAM** are enabled. Start at the training sample rate for direct playback. If a target already includes a cabinet, try disabling RIFT's Cab block to avoid applying a second cabinet.
+In RIFT, lower your monitors, open **Amp → model name → + NAM file** and select the exported file. Check that the Amp block and **NAM** are enabled. Start at the training sample rate for direct playback. If a target already includes a cabinet, try disabling RIFT's Cab block to avoid applying a second cabinet.
 
 ## Train from an aligned WAV pair
 

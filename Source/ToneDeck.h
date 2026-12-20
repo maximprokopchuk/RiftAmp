@@ -11,9 +11,9 @@ class ToneDeck final:public Component {
     Image logo=toneLogo();
     CabPalette pal=CabPalette::from(Theme::get(0));
     CabButton choose{"Choose model"},native{"Built-in amp"},cab{"Cab"},pin{"Pin pack"};
-    String bypass;
+    String bypass,localFile;
     bool enabled=false,pinned=false,russian=false;
-    int stamp=-1,skin=-1;
+    int skin=-1;
     float scale()const{return jmin(getWidth()/1536.f,getHeight()/664.f);}
     Point<float> origin()const{return {(getWidth()-1536*scale())*.5f,(getHeight()-664*scale())*.5f};}
 public:
@@ -29,7 +29,7 @@ public:
         choose.onClick=[this]{if(browse)browse();};
         native.onClick=[this]{
             auto setup=proc.rig.setup();
-            if(setup.nam&&setup.files[2].online){setup.nam=false;proc.configureRig(setup);}
+            if(setup.nam){setup.nam=false;proc.configureRig(setup);}
         };
         cab.onClick=[this]{proc.toggleBlock(Route::Cabinet);refresh();};
         pin.onClick=[this]{
@@ -39,13 +39,18 @@ public:
             proc.dirty();refresh();
         };
     }
-    const String& modelName()const{return tone.model;}
+    const String& modelName()const{return hasTone()?tone.model:localFile;}
+    bool hasCapture()const{return hasTone()||localFile.isNotEmpty();}
     bool hasTone()const{return tone.pack>0;}
-    void refresh(){
-        const auto revision=proc.rig.revision.load();
-        const bool changed=stamp!=revision;
-        if(changed){stamp=revision;tone=proc.rig.currentTone();}
-        if(!hasTone())return;
+    void refresh(const RigSetup* setup=nullptr){
+        // Panel already fetched this snapshot on a rig revision. Keep just
+        // the display name to avoid copying large models on every UI tick.
+        const bool changed=setup!=nullptr;
+        if(changed){
+            tone=proc.rig.currentTone();
+            localFile=setup->nam&&!setup->files[2].online?setup->files[2].name:String();
+        }
+        if(!hasCapture())return;
         const auto off=toneBypass(proc);
         const auto on=proc.enabledBlock(Route::Cabinet);
         const auto saved=proc.toneBookmark.load()==tone.reference();
@@ -53,8 +58,9 @@ public:
         skin=proc.skin.load();pal=CabPalette::from(Theme::get(skin));
         for(auto* b:{&choose,&native,&cab,&pin})b->pal=pal;
         russian=uiRussian();enabled=on;pinned=saved;bypass=off;
-        setTitle(tone.title+" / "+tone.model+" / A"+String(tone.architecture));
-        choose.setButtonText(uiText("Choose model","Выбрать модель"));
+        setTitle(hasTone()?tone.title+" / "+tone.model+" / A"+String(tone.architecture):localFile);
+        pin.setVisible(hasTone());
+        choose.setButtonText(hasTone()?uiText("Choose model","Выбрать модель"):uiText("All amps","Все усилители"));
         native.setButtonText(uiText("Use built-in amp","Встроенный усилитель"));
         cab.setButtonText(on?uiText("Turn off RIFT Cab","Отключить кабинет"):uiText("Turn on RIFT Cab","Включить кабинет"));
         pin.setButtonText((pinned?uiText("Unpin A","Открепить A"):uiText("Pin A","Закрепить A"))+String(tone.architecture));
@@ -94,21 +100,35 @@ public:
             }
         }
         g.setOpacity(1.f);
-        g.drawImageWithin(logo,465,58,242,43,RectanglePlacement::centred);
+        if(hasTone())g.drawImageWithin(logo,465,58,242,43,RectanglePlacement::centred);
+        else draw(uiText("LOCAL NAM","ЛОКАЛЬНЫЙ NAM"),465,58,274,43,30,pal.accent);
         const auto live=bypass.isEmpty();
         const auto led=live?Colour(0xff81e8b3):pal.accent;
         g.setColour(led);g.fillEllipse(752.f,72.f,15.f,15.f);
         draw(live?uiText("ACTIVE","АКТИВНА"):bypass,782,56,652,46,27,led);
-        draw(tone.title,464,109,969,86,42,pal.text,2);
-        const auto gear=tone.includesCab()?uiText("Amp + Cab","Усилитель + кабинет"):tone.gear;
-        draw("@"+tone.creator+"    /    "+gear+"    /    NAM A"+String(tone.architecture)+
-             (tone.license.isEmpty()?String():"    /    "+tone.license),465,195,960,39,26,pal.sub,1,false);
-        draw(tone.model,465,239,960,84,38,pal.accent,2);
+        if(!hasTone()){
+            draw(localFile,464,125,968,116,46,pal.text,2);
+            draw(uiText("This capture replaces the amp and its tone controls.",
+                        "Модель заменяет усилитель и его регуляторы тембра."),
+                 465,249,958,71,29,pal.sub,2,false);
+        }else{
+            draw(tone.title,464,109,969,86,42,pal.text,2);
+            const auto gear=tone.includesCab()?uiText("Amp + Cab","Усилитель + кабинет"):tone.gear;
+            draw("@"+tone.creator+"    /    "+gear+"    /    NAM A"+String(tone.architecture)+
+                 (tone.license.isEmpty()?String():"    /    "+tone.license),465,195,960,39,26,pal.sub,1,false);
+            draw(tone.model,465,239,960,84,38,pal.accent,2);
+        }
         draw(enabled?uiText("RIFT CAB ON","КАБИНЕТ RIFT ВКЛ."):uiText("RIFT CAB OFF","КАБИНЕТ RIFT ВЫКЛ."),
              98,442,958,38,25,enabled&&tone.includesCab()?pal.accent:pal.text);
         draw(tone.includesCab()?toneCabHint(true,enabled):
              uiText("Use RIFT Cab for models without a speaker.","Для модели без динамика включи кабинет RIFT."),
              98,478,963,41,26,pal.sub,1,false);
+        if(!hasTone()){
+            draw(uiText("Use All amps to change captures or return to an amp. The original file stays on disk.",
+                        "В разделе «Все усилители» можно сменить модель или вернуться к усилителю. Файл останется на диске."),
+                 98,543,1328,78,27,pal.sub,2,false);
+            return;
+        }
         draw(pinned?uiText("PACK PINNED   /   SESSION ONLY","НАБОР ЗАКРЕПЛЁН   /   ЗВУК НА ВРЕМЯ СЕССИИ"):
                     uiText("SESSION ONLY","ТОЛЬКО В ЭТОЙ СЕССИИ"),98,541,955,38,25,pal.text);
         draw(pinned?uiText("Reopen the pinned pack and load the model next time.","При следующем открытии загрузи модель из закладки."):

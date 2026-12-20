@@ -11,7 +11,8 @@ struct Pedal {
     // Patch IDs are persistent. Always append new pedals before types.
     enum Type { Moss, Amber, Razor, Gate, Compressor, Limiter, Whammy, Harmony,
                 Octave, Shimmer, Hall, Plate, Tape, PingPong, Digital, Ducking,
-                Analog, Tri, Dimension, FET, Opto, VCA, types };
+                Analog, Tri, Dimension, FET, Opto, VCA,
+                Flanger, Tremolo, Vibrato, RingMod, Crusher, AutoWah, OctaveFuzz, types };
     using Dial=PedalDial;
     struct Model { const char *name,*family; unsigned colour; Dial controls[4]; };
     inline static constexpr Model models[]={
@@ -36,7 +37,14 @@ struct Pedal {
         {"Dimension","Chorus",0x9d8de2,{{"Rate","Hz",.05f,6,.45f,.01f},{"Depth","%",0,100,46},{"Width","%",0,100,83},{"Mix","%",0,100,26}}},
         {"FET","Compressor",0xea9876,{{"Input","dB",-12,24,5,.1f},{"Ratio",":1",1,20,4,.5f},{"Attack","ms",.1f,12,2,.1f},{"Release","ms",20,800,80}}},
         {"Opto","Compressor",0xefc682,{{"Reduction","%",0,100,38},{"Recovery","ms",80,1600,430},{"Makeup","dB",0,18,3,.1f},{"Mix","%",0,100,90}}},
-        {"VCA","Compressor",0xc994bf,{{"Threshold","dB",-60,0,-18},{"Ratio",":1",1,20,3,.1f},{"Attack","ms",.5f,80,17,.5f},{"Release","ms",20,850,105}}}
+        {"VCA","Compressor",0xc994bf,{{"Threshold","dB",-60,0,-18},{"Ratio",":1",1,20,3,.1f},{"Attack","ms",.5f,80,17,.5f},{"Release","ms",20,850,105}}},
+        {"Flanger","Modulation",0x6adbde,{{"Rate","Hz",.1f,6,.3f,.1f},{"Depth","%",0,100,66},{"Feedback","%",-90,90,42},{"Mix","%",0,100,50}}},
+        {"Tremolo","Modulation",0xf4a771,{{"Rate","Hz",.1f,18,4,.1f},{"Depth","%",0,100,72},{"Shape","%",0,100,22},{"Mix","%",0,100,100}}},
+        {"Vibrato","Modulation",0x8db0ec,{{"Rate","Hz",.1f,12,5,.1f},{"Depth","%",0,100,17},{"Spread","%",0,100,0},{"Mix","%",0,100,100}}},
+        {"Ring Mod","Ring modulator",0xf28bc5,{{"Frequency","Hz",10,2000,165},{"Shape","%",0,100,5},{"Tone","%",0,100,65},{"Mix","%",0,100,48}}},
+        {"Bitcrusher","Lo-fi",0xbbe96a,{{"Bits","",2,16,6},{"Hold","",1,48,9},{"Tone","%",0,100,55},{"Mix","%",0,100,62}}},
+        {"Auto-Wah","Envelope filter",0xf6d04a,{{"Sensitivity","%",0,100,48},{"Resonance","%",0,100,60},{"Release","ms",20,800,180},{"Mix","%",0,100,85}}},
+        {"Octave Fuzz","Fuzz",0xeb7664,{{"Drive","%",0,100,52},{"Octave","%",0,100,72},{"Tone","%",0,100,42},{"Mix","%",0,100,88}}}
     };
     static_assert(std::size(models)==types);
     Type type=Moss;
@@ -57,7 +65,9 @@ struct Pedal {
             {55,9,47,85},{5.2f,36,59,23},{2.7f,32,49,21},{1.6f,15,62,18},
             {330,29,38,23},{375,36,93,24},{250,25,15000,23},{425,40,70,30},
             {.36f,42,46,29},{.49f,34,81,27},{.27f,16,85,18},
-            {4,4,3.5f,92},{46,380,3,82},{-20,3,17,110}
+            {4,4,3.5f,92},{46,380,3,82},{-20,3,17,110},
+            {.2f,79,56,48},{6,85,66,100},{4.2f,20,30,100},{110,20,52,55},
+            {5,12,41,48},{62,71,115,78},{58,85,35,75}
         };
         static_assert(std::size(presets)==types);
         auto p=make(t);p.value=presets[t];return p;
@@ -201,7 +211,7 @@ class Unit {
             for(auto& line:s.lane)line.bind(ptr,int(sr*.81f)+4);
         }else if(kind>=Pedal::PingPong&&kind<=Pedal::Ducking){
             s.echo.bind(memory,extension,sr,p.value[0]);
-        }else if(kind>=Pedal::Analog&&kind<=Pedal::Dimension){
+        }else if((kind>=Pedal::Analog&&kind<=Pedal::Dimension)||kind==Pedal::Flanger||kind==Pedal::Vibrato){
             for(auto& line:s.lane)line.bind(ptr,int(sr*.04f)+4);
         }else if(kind>=Pedal::Shimmer&&kind<=Pedal::Plate){
             for(auto& line:s.lane)line.bind(ptr,int(sr*.16f)+4);
@@ -250,6 +260,19 @@ class Unit {
         }else if(kind==Pedal::Opto){
             s.level=lin(c);s.threshold=lin(-29);s.amount=-.009f*a;
             s.attack=smooth(16);s.release=smooth(b);s.cut=smooth(45);
+        }else if(kind>=Pedal::Flanger){
+            s.depth=b*.01f;
+            s.amount=2*pi*a/sr;
+            s.level=.01f*c;
+            if(kind==Pedal::AutoWah){
+                s.threshold=std::exp2(.06f*a);s.attack=smooth(3);s.release=smooth(c);
+                s.floor=1.5f-1.31f*s.depth;
+            }else if(kind==Pedal::OctaveFuzz){
+                s.amount=std::exp2(2+.055f*a);s.cut=coeff(450+46*c);s.threshold=coeff(65);
+            }else if(kind==Pedal::Crusher||kind==Pedal::RingMod){
+                s.cut=coeff(500+115*c);
+                if(kind==Pedal::Crusher)s.amount=std::exp2(std::round(a)-1);
+            }
         }else if(kind==Pedal::VCA){
             s.threshold=lin(2*a);s.amount=.5f*(1/b-1);
             s.attack=smooth(c);s.release=smooth(d);
@@ -378,6 +401,61 @@ class Unit {
         };
         l=voiceMix(0,l);r=voiceMix(1,r);
     }
+    void motion(float& l,float& r){
+        // One oscillator, detector or sample clock per stereo pair.
+        float wave=0,g=0,norm=0;
+        if(kind<=Pedal::RingMod){
+            wave=float(std::sin(s.phase));
+            if(kind==Pedal::Tremolo||kind==Pedal::RingMod){
+                const float k=kind==Pedal::Tremolo?s.level:s.depth;
+                wave=wave*(1+12*k)/(1+12*k*std::abs(wave));
+            }
+        }else if(kind==Pedal::Crusher){
+            if(--s.hold<=0){
+                s.hold=int(std::round(s.knob[1]));
+                s.tail[0]=std::round(l*s.amount)/s.amount;
+                s.tail[1]=std::round(r*s.amount)/s.amount;
+            }
+        }else if(kind==Pedal::AutoWah){
+            const float peak=std::max(std::abs(l),std::abs(r));
+            s.envelope=mix(s.envelope,peak,peak>s.envelope?s.attack:s.release);
+            const float level=s.envelope*s.threshold;
+            g=std::tan(pi*(240+2800*level/(1+level))/sr);
+            norm=1/(1+g*(g+s.floor));
+        }
+        for(int i=0;i<2;++i){
+            float& x=i?r:l;
+            float y=x;
+            switch(kind){
+                case Pedal::Flanger:
+                    y=s.lane[i].tap(sr*(.00035f+.0024f*s.depth*(1+wave)));
+                    s.lane[i].push(std::clamp(x+s.level*y,-4.f,4.f));
+                    y*=1-.4f*std::abs(s.level);break;
+                case Pedal::Vibrato:{
+                    const float w=i?float(std::sin(s.phase+s.level*pi)):wave;
+                    y=s.lane[i].tap(sr*(.004f+.0035f*s.depth*w));s.lane[i].push(x);break;
+                }
+                case Pedal::Tremolo:y=x*(1-.5f*s.depth*(1+wave));break;
+                case Pedal::RingMod:y=s.lp[i].lp(x*wave,s.cut);break;
+                case Pedal::Crusher:y=s.lp[i].lp(s.tail[i],s.cut);break;
+                case Pedal::AutoWah:{
+                    // Topology-preserving state-variable bandpass.
+                    const float band=norm*(s.tail[i]+g*(x-s.tail[i+2]));
+                    s.tail[i]=2*band-s.tail[i];s.tail[i+2]+=2*g*band;
+                    y=band*std::sqrt(s.floor);break;
+                }
+                case Pedal::OctaveFuzz:{
+                    const float fuzz=s.os[i].tick(x,[&](float v){
+                        const float edge=s.hp[i].hp(v,s.threshold);
+                        return .32f*sat(s.amount*mix(edge,std::abs(edge),s.depth));
+                    });
+                    y=s.lp[i].lp(s.dc[i].hp(fuzz,dcCut),s.cut);break;
+                }
+            }
+            x=mix(x,y,s.blend);
+        }
+        if(kind<=Pedal::RingMod){s.phase+=s.amount;if(s.phase>=2*pi)s.phase-=2*pi;}
+    }
     void compress(float& l,float& r){
         // All detectors are stereo linked. FET tracks peaks with a driven
         // input, Opto combines fast and slow recovery, VCA measures power.
@@ -483,7 +561,8 @@ public:
             else if(kind==Pedal::Tape)tape(l,r);
             else if(kind<=Pedal::Ducking)echo(l,r,!right);
             else if(kind<=Pedal::Dimension)chorus(l,r);
-            else compress(l,r);
+            else if(kind<=Pedal::VCA)compress(l,r);
+            else motion(l,r);
             if(right){left[i]=safe(l);right[i]=safe(r);}
             else left[i]=safe(.5f*(l+r));
         }

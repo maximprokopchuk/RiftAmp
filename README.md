@@ -8,13 +8,25 @@
 
 ## RIFT 0.22.1 Beta 1
 
+### Editing a rig
+
+- **Advanced** opens a single path for new projects. Click a block to adjust it under the chain. Double-click or use **Open** on the main path for the full editor. **Back to chain** or **Esc** returns to the selected block. Use **+ Add path** for parallel processing and **Disconnect B** to keep its settings for later.
+- **Amp → model name** shows all six built-in amps, local NAM files and recent TONE3000 previews. Select any tile to switch. **×** removes the entry and unloads it if selected. Your original stays on disk. Online sounds are temporary.
+- **Cab → Mics → + IR** loads one WAV directly. Click the cabinet name for the gallery and **My impulses**. In **Dual / IR**, either slot can use any of the six cabinets or a WAV. The mixer is independent of the second guitar path.
+- **Gate** starts at its minimum of −90 dB (off) on all 36 factory presets. Projects keep their saved thresholds. The animated **ON / OFF** switch controls processing and drum sound.
+- **FX → Catalog** now includes Flanger, Tremolo, Vibrato, Ring Mod, Bitcrusher, Auto-Wah and Octave Fuzz. Choose **PRE** or **POST**, then **Add**. Try Flanger at 50% Mix after the cab or Auto-Wah before drive.
+
+![Single chain and controls for the selected block](docs/screens/rig/chain-editor.png)
+![Amp gallery with example captures](docs/screens/rig/amp-gallery.png)
+![Single user impulse](docs/screens/rig/single-ir.png)
+
 ### Monitoring and effect tails
 
 - In the standalone app, turn down your listening volume and enable **MONITOR**. The app starts with RIFT processing on, input monitoring off and drums stopped. A DAW still restores its own bypass setting.
 - **IN** shows the selected input even when monitoring is off. **GTR** measures the processed guitar before playback, loops and drums. **DI** replaces GTR when RIFT is bypassed. Use the orange **Turn RIFT on** button to restore processing and the drum controls.
 - If the electric guitar is audible through headphones with MONITOR off, check your interface's direct monitor mix and other apps monitoring the same input. If IN is active and GTR stays dark, check the selected channel, gate and output level. For a dry test, use **35 Dead Stop** in Simple with external models and extra pedals off.
 - Switching on delay or reverb and returning from a bypassed Transpose no longer bring back an earlier note. Monitor off fades the guitar return. Backing tracks, loops and drums keep playing independently.
-- **Amp / NAM → Razor Lead + Strike** selects Razor and the Lead channel and engages Strike without changing the preset number. Press it again to turn off Strike. Disable an active NAM capture first.
+- **Amp → model name → Razor Lead + Strike** selects Razor and the Lead channel and engages Strike without changing the preset number. Press it again to turn off Strike.
 
 ![Razor Lead and Strike shortcut](docs/screens/rig/strike-selector.png)
 ![Restore processing and drums after bypass](docs/screens/rig/restore-power.png)
@@ -73,15 +85,15 @@ Choose **Simple** for direct access to Pedals, Amp, Cab, EQ and FX. Click the mo
 
 ![Original skin with the section controls and the practice strip](docs/screens/amp.png)
 
-**Advanced** activates the saved route. Follow the signal from IN to OUT. Drag a block along the cable to move it or into the bank to bypass it. **Full chain** returns to the map. A new rig has one path. Use **+ Add path** to run two amps in parallel. Only then do the paths appear as A and B. Switching back to Simple keeps your order and the second path for later.
+**Advanced** activates the saved route. Follow the signal from IN to OUT. Drag a block along the cable to move it or into the bank to bypass it. Click a block to adjust it below the cable. Double-click a main-path block to open its full editor, then return with **Chain** or **Back to chain**. **Main panel** closes the map. **Full chain** reopens it. A new rig has one path. Use **+ Add path** to run two amps in parallel. Only then do the paths appear as A and B. Switching back to Simple keeps your order and the second path for later.
 
 ![Two parallel amp paths with an effects bank underneath](docs/screens/rig/graph.png)
 
 ### Build a stereo delay and chorus sound
 
-1. Open **FX → Catalog**. Each of the 31 models includes an explanation, a playing tip and starting settings.
+1. Open **FX → Catalog**. Each of the 38 models includes an explanation, a playing tip and starting settings.
 2. Select **Ping Pong** and start with 375 ms. Choose **POST** and click **Add**. Use a stereo output to hear the repeats alternate.
-3. Try **Analog**, **Tri** or **Dimension** for chorus. The nine path effects change the sound immediately. You can adjust any of the 22 board pedals before inserting it. PRE and POST share 12 slots.
+3. Try **Analog**, **Tri** or **Dimension** for chorus. The nine path effects change the sound immediately. You can adjust any of the 29 board pedals before inserting it. PRE and POST share 12 slots.
 
 ![The delay family with the Ping Pong model selected](docs/screens/ui/delay.png)
 
@@ -110,7 +122,7 @@ Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Roo
 
 | Try it | Start here |
 |---|---|
-| Blend two paths | Open [Signal graph](docs/GRAPH.md) and choose **Advanced**. Drag a cable from IN to B, drag blocks to reorder them and bring in the second amp with Blend. |
+| Blend two paths | Open [Signal graph](docs/GRAPH.md) and choose **Advanced**. Click **+ Add path** and adjust **Blend**. **Disconnect B** keeps your settings for next time. |
 | Tighten palm mutes | Enable [Master EQ](docs/MASTER_EQ.md). Add a point in Dynamic near 155 Hz and try a negative Range. Adjust Threshold until loud hits trigger the cut. Use the analyzer and three-band compressor to check the low end. |
 | Change the amp response | In [Iron](docs/POWER.md#iron), try 47% Grid drive, 38% Supply drop, 100 ms Recovery and 42% Transformer. Pick and position two [microphones](docs/POWER.md#cabinet), then add early reflections in [Room](docs/POWER.md#room). |
 | Compare captures | Add a folder in [NAM library](docs/NAM-LIBRARY.md), star favorites and compare models using Store A and Store B. Connected TONE3000 packs also support filtering by model name. |
@@ -147,7 +159,7 @@ Open the preset name to search **36 factory tones**. Try **26 Piston** for tight
 
 | Menu | What to try |
 |---|---|
-| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 22 board models. |
+| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 29 board models. |
 | [Power stage](docs/POWER.md) | Compare the stock output stage with EL34, 6L6 and KT88. Adjust sag, bias, resonance and response. |
 | [Microphones](docs/POWER.md#cabinet) | Choose two microphones from four types. Move one at a time to hear how distance changes the blend. |
 | [Parallel amps](docs/PARALLEL.md) | In Advanced mode, mix two rigs at once. Set the second amp to 25% and listen in mono before panning. |
@@ -179,7 +191,7 @@ RIFT has six amp models, three channels per head, six factory cabinets, a nine-b
 
 ## Six amp models
 
-Select a preset first, then open **Amp → model name**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp → model name** below the tabs. Click it to switch again. If a NAM capture is playing, click **NAM on** to disable the capture and return to a built-in amp.
+Select a preset first, then open **Amp → model name**. Choose a head to hear it with the same cabinet, pedals and channel. When you choose a new model, its name replaces **Amp → model name** below the tabs. Click it to switch again. Select any built-in amp to switch back from a NAM capture.
 
 ![Six native amp choices in the Amp and NAM window](docs/screens/rig/amp-models.png)
 
@@ -498,7 +510,7 @@ Choose a stereo output for width. Mono output sums both sides of the effect.
 | macOS blocks the installer | Check its origin and hash. If macOS offers an exception, review it in Privacy & Security for this package only |
 | RIFT is missing on Windows | Confirm the DAW supports 64-bit VST3 and rescan the system VST3 folder |
 | Dry and processed guitar overlap | Disable hardware direct monitoring and keep track monitoring on |
-| Notes cut off early | Try moving Gate from −58 to −65 dB or turn it off temporarily |
+| Notes cut off early | Set Gate to −90 dB and check the Latch pedal if present |
 | Playing feels delayed | Set Transpose to zero, disable Octave and try a 64–128 sample buffer. Raise the buffer if you hear dropouts |
 | Chords have pitch artifacts | Check Transpose and Octave separately. Complex chords may introduce artifacts |
 | Linux host cannot see RIFT | Check the VST3 path, host architecture and Flatpak filesystem access |

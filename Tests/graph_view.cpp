@@ -66,12 +66,12 @@ int main(){
             auto bank=strip(lane,false);
             return at(148+796*(bank.index(id)+.5f)/std::max(1,bank.count),450);
         };
-        auto event=[&](Point pt){
+        auto event=[&](Point pt,int clicks=1){
             auto t=juce::Time::getCurrentTime();
             return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),pt,
-                juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&view,&view,t,pt,t,1,false);
+                juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&view,&view,t,pt,t,clicks,false);
         };
-        auto tap=[&](Point pt){auto e=event(pt);view.mouseDown(e);view.mouseUp(e);};
+        auto tap=[&](Point pt,int clicks=1){auto e=event(pt,clicks);view.mouseDown(e);view.mouseUp(e);};
         auto drag=[&](Point a,Point b){
             auto e=event(a),end=e.withNewPosition(b);
             view.mouseDown(e);view.mouseDrag(end);view.mouseUp(end);
@@ -86,20 +86,25 @@ int main(){
         CHECK(click("advanced")&&p.route().advanced&&!laneB().on);
         tap(jack);CHECK(!laneB().on);
         drag(jack,at(120,340));
-        CHECK(p.route().advanced&&laneB().on);
+        CHECK(p.route().advanced&&!laneB().on&&!click("mixer")&&!click("soloB"));
+        CHECK(click("split")&&laneB().on&&click("mixer"));
         CHECK(render()>0&&p.parallel.takePeak(0)>0&&p.parallel.takePeak(1)>0);
         CHECK(click("undo")&&!laneB().on&&p.route().advanced);
         CHECK(click("redo")&&laneB().on&&p.route().advanced);
         tap(jack);CHECK(laneB().on&&click("split")&&!laneB().on&&p.route().advanced);
         auto* reset=dynamic_cast<juce::TextButton*>(view.findChildWithID("reset"));
         CHECK(reset&&!reset->getButtonText().endsWith(" A"));
-        view.editBlock=[](int,int){};view.open();
+        view.editBlock=[](int,int){};view.open();tap(node(0,6));
         if(w==990)CHECK(save("single"));
         CHECK(click("split")&&laneB().on);
         if(w==990)CHECK(save("mixer"));
         view.editBlock={};
         CHECK(set("A-pan",-30)&&set("B-pan",45)&&set("blend",36));
         CHECK(laneB().panA==-30&&laneB().panB==45&&laneB().blend==36);
+        CHECK(click("split")&&!laneB().on&&!click("mixer")&&!click("soloA")&&!click("soloB"));
+        CHECK(click("split")&&laneB().on&&laneB().blend==36&&laneB().panA==-30&&laneB().panB==45);
+        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&view.isVisible()&&!set("blend",22));
+        CHECK(click("mixer"));
         CHECK(set("A-output",-8)&&set("B-output",-4));
         CHECK(std::abs(p.read(output)+8)<.001f&&std::abs(laneB().values[output]+4)<.001f);
         CHECK(click("soloA")&&laneB().solo==1&&!set("blend",5));
@@ -199,12 +204,12 @@ int main(){
         view.mouseDown(e);view.mouseDrag(end);
         p.changeRoute({Route::standard,0,true});
         view.mouseUp(end);CHECK(p.route().order==Route::standard&&!click("undo"));
-        tap(node(0,6));CHECK(click("external")&&external==0&&!view.isVisible());
-        view.open();tap(node(0,7));CHECK(click("external")&&external==1&&!view.isVisible());
-        view.open();tap(node(0,8));CHECK(click("external")&&external==3&&!view.isVisible());
+        tap(node(0,6));CHECK(click("external")&&external==0&&view.isVisible());
+        view.open();tap(node(0,7));CHECK(click("external")&&external==1&&view.isVisible());
+        view.open();tap(node(0,8));CHECK(click("external")&&external==3&&view.isVisible());
         // An external router in A cannot be overwritten by a cross-lane drop.
         const char* model=R"({"version":"0.5.4","architecture":"Linear","sample_rate":44100,"config":{"receptive_field":1,"bias":false},"weights":[0.85]})";
-        RigSetup setup;setup.nam=true;setup.dual=true;
+        RigSetup setup;setup.nam=true;setup.dual=true;setup.a=4;setup.b=6;
         setup.files[2].bytes.append(model,std::strlen(model));
         CHECK(p.configureRig(setup));
         view.open();tap(node(0,6));
@@ -212,16 +217,20 @@ int main(){
         drag(node(0,6),spot(1,0));CHECK(laneB().route.order[0]==1);
         drag(node(1,6),spot(0,0));CHECK(p.route().order==Route::standard);
         tap(node(0,7));CHECK(!choose("cabinet",1));
+        if(w==990)CHECK(save("dual-cab"));
         CHECK(p.configureRig({}));
         int openLane=-1,openId=-1;
         view.editBlock=[&](int l,int id){openLane=l;openId=id;};
-        view.open();tap(node(1,6));CHECK(view.isVisible()&&openId==-1);
+        view.open();tap(node(1,6));tap(node(1,6),2);CHECK(view.isVisible()&&openId==-1&&!click("edit"));
         for(int id=0;id<12;id++){
-            view.open();tap(node(0,id));CHECK(!view.isVisible()&&openLane==0&&openId==id);
+            openId=-1;
+            view.open();tap(node(0,id));CHECK(view.isVisible()&&openId==-1);
+            if(id%2)tap(node(0,id),2);else CHECK(click("edit"));
+            CHECK(view.isVisible()&&openLane==0&&openId==id);
         }
         for(int id=12;id<15;id++){
             view.open();CHECK(click(id==12?"pre":id==13?"post":"master"));
-            CHECK(!view.isVisible()&&openLane==0&&openId==id);
+            CHECK(view.isVisible()&&openLane==0&&openId==id);
         }
         const auto oldLanguage=uiChoice().exchange(true);
         view.open();if(w==990)CHECK(save("ru"));

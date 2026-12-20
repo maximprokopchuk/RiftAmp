@@ -22,7 +22,7 @@ int main(int argc,char** argv){
     for(int sr: {32000,44100,48000,88200,96000,192000}){
         for(int p=0;p<numPresets;++p){
             engine.prepare(sr);
-            auto settings=preset(p);engine.setHead(presetHead(p));float peak=0;double rms=0;
+            auto settings=preset(p);assert(settings[gate]==-90);engine.setHead(presetHead(p));float peak=0;double rms=0;
             float test[1024],right[1024];
             for(int t=0;t<sr/3;){
                 const int n=std::min(int(rnd()%1024+1),sr/3-t);
