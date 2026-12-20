@@ -2,9 +2,23 @@
 
 [Signal chain](RIG.md) · [Parallel amps](PARALLEL.md) · [На русском](GRAPH.ru.md)
 
-Click **Chain**. The cable runs from **IN** to **OUT** and shows the active blocks. The effect bank below it holds the bypassed blocks of the selected path.
+Click **Chain**. The cable runs from **IN** to **OUT** and shows the active blocks. The nine cards beneath it are effect types. The number on a card counts its models. Select **All models** to see all 38, or **Unused blocks** to drag a disabled block into position. This also restores removed amp, cab and EQ blocks.
 
-![Crown 80 and Forge 51 in parallel](screens/rig/graph.png)
+## Pick an effect
+
+Choose **Modulation → Phaser**. On a split rig, select A or B first. Clicking a path model adds it at its stored position or selects the existing block. The three Phaser settings **Slow**, **Classic** and **Pulse** change Rate and Mix together. Drag the pedal along the cable to hear it before or after the amp.
+
+![Pick an effect type below the path](screens/rig/chain-editor.png)
+
+![Phaser settings on the selected path](screens/ui/phaser.png)
+
+Choose **Types → Delay → Ping Pong**. Set Time to 375 ms. Select **After mixer** on a split rig or **After the path** on a single rig, then **Add to Output**. The pedal remains silent until you add it. An enabled Classic delay continues to run unless you bypass it.
+
+![Positioning a Ping Pong delay after the mix](screens/ui/delay.png)
+
+The row above the cable follows the guitar from the input through the path or parallel mixer to the output pedals and Master EQ. Input and output pedals are shared, even in Solo. Click a section for its pedalboard. When browsing a type, click a pedal already on the board to edit it or choose **Change model**. Replacing it keeps its position and bypass. Use the board's own Undo for these edits.
+
+![Strike and Forge 51 in parallel with shared input and output pedals](screens/rig/graph.png)
 
 ![Back to chain on the amp panel](screens/rig/back-to-chain.png)
 
@@ -19,7 +33,7 @@ Click **Chain**. The cable runs from **IN** to **OUT** and shows the active bloc
 
 Drag a block along the cable to reorder it, across paths to copy it, or into the effect bank to bypass it. A copy replaces the matching block. It includes the native amp model and channel or the base cabinet type. External NAM and IR files stay in A. Esc cancels the gesture.
 
-Click a block in either path to adjust it below the map. Double-click a block in the main path, press Enter, or choose **Open** to see its full editor. **Chain** takes you back to your selection. On the Amp and Graphic EQ pages, use **Back to chain** at the top left. **Main panel** closes the map without changing the route.
+Click a block in either path to adjust it below the map. Double-click an effect in either path, press Enter, or choose **Open** for its editor. The full amp, cab and graphic EQ editors are available in A. **Chain** takes you back to your selection. On the Amp and Graphic EQ pages, use **Back to chain** at the top left. **Main panel** closes the map without changing the route.
 
 **Disconnect B** beside Solo B returns to a single path. **+ Add path** restores the second amp, its effects and mixer settings.
 
@@ -34,8 +48,8 @@ EQ on the cable affects nine fixed bands within one path. **Master EQ** affects 
 | Space | Bypass or enable the selected block |
 | Cmd + Z or Ctrl + Z | Undo |
 | Add Shift to the undo shortcut | Redo |
-| Enter | Open the selected main-path block |
-| Esc | Cancel a drag, leave the mixer, or close the map |
+| Enter | Open the selected effect, or the main amp, cab or EQ |
+| Esc | Cancel a drag, leave the mixer or model list, or close the map |
 
 ## Routing limits
 

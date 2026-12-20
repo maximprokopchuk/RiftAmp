@@ -16,7 +16,7 @@
 - **Amp → model name** shows all five built-in amps, local NAM files and recent TONE3000 previews. Select any tile to switch. Removing a capture from the list leaves your original file on disk. Online sounds are temporary.
 - **Cab → Model → + IR WAV** loads one WAV directly. Click the cabinet name for the gallery and **My IRs**. In **Dual**, either slot can use any of the six cabinets or a WAV. The mixer is independent of the second guitar path.
 - **Gate** starts at its minimum of −90 dB (off) on all 10 factory presets. Projects keep their saved thresholds. The animated **ON / OFF** switch controls processing and drum sound.
-- **FX → + Add effect** now includes Flanger, Tremolo, Vibrato, Ring Mod, Bitcrusher, Auto-Wah and Octave Fuzz. Choose **PRE** or **POST**, then **Add**. Try Flanger at 50% Mix after the cab or Auto-Wah before drive.
+- **FX → + Add effect** now includes Flanger, Tremolo, Vibrato, Ring Mod, Bitcrusher, Auto-Wah and Octave Fuzz. Pick a position before or after the path, then add the pedal. Try Flanger at 50% Mix after the cab or Auto-Wah before drive.
 
 ![Single chain and controls for the selected block](docs/screens/rig/chain-editor.png)
 ![Amp gallery with example captures](docs/screens/rig/amp-gallery.png)
@@ -71,9 +71,9 @@ Pedals, Amp, Cab, EQ and FX stay in place when you change routing. Click the mod
 
 ### Build a stereo delay and chorus sound
 
-1. Open **FX → + Add effect**. Each of the 38 models includes an explanation, a playing tip and starting settings.
-2. Select **Ping Pong** and start with 375 ms. Choose **POST** and click **Add**. Use a stereo output to hear the repeats alternate.
-3. Try **Analog**, **Tri** or **Dimension** for chorus. The nine path effects change the sound immediately. You can adjust any of the 29 board pedals before inserting it. PRE and POST share 12 slots.
+1. In **Chain**, pick one of the nine effect types below the cable. Try **Delay → Ping Pong** at 375 ms. Choose **After the path** or **After mixer**, then **Add to Output**. Use stereo to hear alternating repeats.
+2. Try **Chorus → Analog**, **Tri** or **Dimension**. Click the name of a pedal already on the board for **Change model**. Replacing it preserves its position and bypass.
+3. Each path has nine native effects. The 29 other pedals share 12 slots at the input and output. Input pedals process the guitar before both paths. Output pedals process the mix before the master EQ. [See the routing guide](docs/GRAPH.md).
 
 ![The delay family with the Ping Pong model selected](docs/screens/ui/delay.png)
 
@@ -139,7 +139,7 @@ Search the **10 factory tones** by name, style or amp. Try **08 Fast Lane** for 
 
 | Menu | What to try |
 |---|---|
-| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 29 board models. |
+| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across input and output, with 29 board models. |
 | [Power stage](docs/POWER.md) | Compare the stock output stage with EL34, 6L6 and KT88. Adjust sag, bias, resonance and response. |
 | [Microphones](docs/POWER.md#cabinet) | Choose two microphones from four types. Move one at a time to hear how distance changes the blend. |
 | [Parallel amps](docs/PARALLEL.md) | In Chain, mix two rigs at once. Set the second amp to 25% and listen in mono before panning. |
