@@ -51,20 +51,42 @@ class Panel final: public AudioProcessorEditor,private Timer {
     std::vector<NavKey*> keys;
     int statusRevision=-1,shownHead=-1,litBlocks=-1,secondLane=-1;
     bool russian=false,modelIsNam=false;
+    // The amp and graphic EQ occupy the main panel. Other editors are
+    // overlays, so they can simply leave the chain underneath them.
+    int chainOrigin=-1;
+    void openFullTab(int page){
+        if(graph.isVisible()){
+            chainOrigin=tab;
+            graph.setVisible(false);
+        }
+        setTab(page);
+        if(chainOrigin>=0&&isShowing())routing.grabKeyboardFocus();
+    }
+    void backToChain(){
+        if(chainOrigin>=0){
+            const int origin=chainOrigin;
+            chainOrigin=-1;
+            setTab(origin);
+        }
+        if(proc.route().advanced)graph.open();
+    }
     void selectSection(int page){
         if(page==3)eqView.open();
         else if(page==2)powerView.open(1);
         else setTab(page);
     }
     void editBlock(int id){
-        if(id==12||id==13){setTab(id==13?4:0);pedalView.openSection(id==13);return;}
+        if(id==12||id==13){pedalView.openSection(id==13);return;}
         if(id==14){eqView.open();return;}
         if(!isPositiveAndBelow(id,12))return;
         if(id==Route::Cabinet){powerView.open(1);return;}
-        if(id==Route::Equalizer){setTab(3);return;}
-        setTab(pages[id]);
-        if(id==Route::Amplifier){if(proc.rig.setup().nam&&!toneDeck.hasTone())settings.open(0);}
-        else pedalView.openEffect(id);
+        if(id==Route::Equalizer||id==Route::Amplifier){
+            openFullTab(pages[id]);
+            if(id==Route::Amplifier&&modelIsNam&&!toneDeck.hasCapture())settings.open(0);
+            return;
+        }
+        if(!graph.isVisible())setTab(pages[id]);
+        pedalView.openEffect(id);
     }
     // Keep an edit per gesture, scoped to this editor and the current tone.
     // Replaying a whole patch here would overwrite unrelated DAW automation.
@@ -146,7 +168,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void updateRigBar(){
         if(russian!=uiRussian())translate();
         const auto r=proc.route();
-        toneDeck.refresh();
+        if(!r.advanced)chainOrigin=-1;
         const bool powered=on(power);
         bypass.setToggleState(powered,dontSendNotification);
         if(restorePower.isVisible()==powered||bypass.getTitle().isEmpty()||powered!=lastPower||lastPowerRU!=russian){
@@ -170,12 +192,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
             statusRevision=proc.rig.revision.load();
             simple.setToggleState(!r.advanced,dontSendNotification);
             advanced.setToggleState(r.advanced,dontSendNotification);
-            routing.setButtonText((paths>1?String(paths==2?"A solo  /  ":"B solo  /  "):paths?"A+B  /  ":"")+uiText("Full chain","Цепочка"));
             const auto s=proc.rig.setup();
+            toneDeck.refresh(&s);
             const bool failed=proc.rig.status().error.isNotEmpty();
             modelIsNam=s.nam;
             model.liveHead=s.nam?nullptr:&strip.head;
-            model.setTooltip(toneDeck.hasTone()?toneDeck.getTitle():String());
+            model.setTooltip(toneDeck.hasCapture()?toneDeck.getTitle():uiText("Choose an amp or NAM","Выбрать усилитель или NAM"));
             model.setButtonText(NavKey::headCaption(toneDeck.hasTone()?"TONE3000  A"+String(s.files[2].tone.architecture):s.nam?(failed?uiText("Check NAM","Ошибка NAM"):String("NAM")):
                                 String(headNames[shownHead])));
             tones.setButtonText(toneDeck.hasTone()?uiText("Browse packs","Все наборы"):String("TONE3000"));
@@ -186,6 +208,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
             for(int i=0;i<7;i++)pedal[i].setToggleState(proc.enabledBlock(effectIds[i]),dontSendNotification);
             arrangeNavigation();repaint();
         }
+        toneDeck.refresh();
         const bool nativeLead=lead&&!modelIsNam&&proc.enabledBlock(Route::Amplifier);
         const bool inStrike=nativeLead&&shownHead==int(Head::Razor)&&proc.razorStrike->get();
         strike.setEnabled(nativeLead);
@@ -215,16 +238,17 @@ class Panel final: public AudioProcessorEditor,private Timer {
             key.onClick=[this,id]{editBlock(id);};add(key);
         }
         addChildComponent(toneDeck);
-        toneDeck.browse=[this]{settings.openCatalog(true);};
+        toneDeck.browse=[this]{if(toneDeck.hasTone())settings.openCatalog(true);else settings.open(0);};
         tones.onClick=[this]{settings.openCatalog(false);};
-        settings.showAmp=[this]{graph.setVisible(false);setTab(1);};
+        settings.showAmp=[this]{openFullTab(1);};
         addChildComponent(pedalView);addChildComponent(powerView);
         addChildComponent(sceneView);addChildComponent(drumEditor);
         addChildComponent(stage);addChildComponent(eqView);
         addChildComponent(graph);addChildComponent(diagnostics);addChildComponent(settings);
+        pedalView.fromChain=powerView.fromChain=settings.fromChain=eqView.fromChain=[this]{return graph.isVisible();};
         eqView.changed=[this]{proc.dirty();};
         eqView.languageChanged=[this](bool ru){setUiRussian(ru);translate();updateRigBar();};
-        eqView.showGraphic=[this]{setTab(3);};
+        eqView.showGraphic=[this]{openFullTab(3);};
         graph.editBlock=[this](int,int id){editBlock(id);};
         graph.editExternal=[this](int page){if(page==3)eqView.open();else settings.open(page);};
         powerView.openDual=[this]{settings.open(1);};
@@ -250,7 +274,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         scenes.onClick=[this]{sceneView.open();};
         simple.onClick=[this]{auto r=proc.route();r.advanced=false;proc.changeRoute(r);updateRigBar();};
         advanced.onClick=[this]{auto r=proc.route();if(r.advanced)return;r.advanced=true;proc.changeRoute(r);updateRigBar();graph.open();};
-        routing.onClick=[this]{if(proc.route().advanced)graph.open();};
+        routing.onClick=[this]{backToChain();};
         model.onClick=[this]{settings.open(0);};
         strike.onClick=[this]{
             if(proc.ampModel->getIndex()!=int(Head::Razor))return;
@@ -534,7 +558,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     }
     void timerCallback()override{
         if(proc.drums.songFinished()&&proc.drumPlay->get())*proc.drumPlay=false;
-        refreshTheme();bar.animate();updateRigBar();
+        refreshTheme();bar.animate();updateRigBar();bypass.advancePower();
         bool refresh=false,moved=false;
         for(int i=0;i<rift::count;i++)if(shown[i]!=val(i)){shown[i]=val(i);refresh=true;}
         if(proc.getCurrentProgram()!=previousProgram){refresh=true;previousProgram=proc.getCurrentProgram();}
@@ -603,7 +627,8 @@ public:
         place(tunerButton,1174,19,73,54);place(skinButton,1249,17,61,58);
         place(bypass,1453,11,70,70);
         const bool full=strip.route.advanced;
-        place(simple,22,105,129,53);place(advanced,154,105,185,53);
+        const bool inside=full&&chainOrigin>=0;
+        place(simple,22,105,129,53,!inside);place(advanced,154,105,185,53,!inside);
         for(int i=0;i<5;i++){
             section[i].setToggleState(tab==i,dontSendNotification);
             place(section[i],377+i*232,99,214,65,!full);
@@ -613,34 +638,39 @@ public:
         const int right=secondLane?1268:1322;
         for(int id:strip.route.order){
             auto& key=block[id];
-            const bool show=full&&(litBlocks&(1<<id));
+            const bool show=full&&!inside&&(litBlocks&(1<<id));
             const int w=jmin(210,(right-361)/jmax(1,count));
             key.setToggleState(tab==pages[id]&&id>=2,dontSendNotification);
             place(key,x,99,w,65,show);
             if(show)x+=w;
         }
         routing.setEnabled(full);
-        place(routing,right+6,104,1516-right-6,54,full);
+        const auto prefix=secondLane>1?String(secondLane==2?"A solo  /  ":"B solo  /  "):secondLane?"A+B  /  ":"";
+        routing.setButtonText(inside?uiText("<  Back to chain","<  К цепочке"):prefix+uiText("Full chain","Цепочка"));
+        routing.setToggleState(inside,dontSendNotification);
+        routing.face=inside?NavKey::Mode:NavKey::Link;
+        if(inside)place(routing,22,104,317,54);
+        else place(routing,right+6,104,1516-right-6,54,full);
         const bool amp=tab==1,effects=tab==0||tab==4;
         place(model,26,183,242,48,amp);
-        const bool online=amp&&toneDeck.hasTone();
-        toneDeck.setVisible(online);
-        if(online){
+        const bool capture=amp&&toneDeck.hasCapture();
+        toneDeck.setVisible(capture);
+        if(capture){
             const int bottom=style==1?914:style==2?939:982;
             toneDeck.setBounds((Rect(0,244,1536,float(bottom-244))*scale()).toNearestInt());
         }
         const bool razor=amp&&!modelIsNam&&shownHead==int(Head::Razor);
-        place(strike,278,183,full?122:142,48,razor&&!online);
+        place(strike,278,183,full?122:142,48,razor&&!capture);
         if(razor){
-            place(voice,full?408:430,183,full?127:140,48,!online);
-            place(responseButton,full?542:578,182,full?141:155,51,!online);
-            place(powerButton,full?690:742,182,full?144:170,51,!online);
-            place(iron,full?841:920,182,full?84:110,51,!online);
+            place(voice,full?408:430,183,full?127:140,48,!capture);
+            place(responseButton,full?542:578,182,full?141:155,51,!capture);
+            place(powerButton,full?690:742,182,full?144:170,51,!capture);
+            place(iron,full?841:920,182,full?84:110,51,!capture);
         }else{
-            place(voice,278,183,155,48,amp&&!online);
-            place(responseButton,444,182,183,51,amp&&!online);
-            place(powerButton,637,182,178,51,amp&&!online);
-            place(iron,825,182,100,51,amp&&!online);
+            place(voice,278,183,155,48,amp&&!capture);
+            place(responseButton,444,182,183,51,amp&&!capture);
+            place(powerButton,637,182,178,51,amp&&!capture);
+            place(iron,825,182,100,51,amp&&!capture);
         }
         place(tones,full?936:1062,183,full?162:196,48,amp);
         place(nam,full?1105:1268,182,full?178:231,51,amp);
@@ -692,7 +722,12 @@ public:
         g.setColour(tinted(0xff11100f));g.fillRoundedRectangle(16,100,329,64,10);
         g.setColour(tinted(0xff242221));g.fillRect(0,168,1536,76);
         g.setColour(tinted(0xff393631));for(int y:{93,167,243,1099})g.drawHorizontalLine(y,0,1536);
-        if(tab==1&&toneDeck.hasTone()){
+        if(chainOrigin>=0){
+            const String path=secondLane?uiText("Path A","Ветка A"):uiText("Signal chain","Цепочка сигнала");
+            label(g,{375,99,849,65},path+"   /   "+(tab==1?uiText("Amp","Усилитель"):uiText("Graphic EQ","Графический EQ")),29,textCol);
+            label(g,{1280,99,220,65},uiText("Esc   Back","Esc   Назад"),24,dim);
+        }
+        if(tab==1&&toneDeck.hasCapture()){
             g.setColour(textCol);g.setFont(FontOptions(25.f,Font::bold));
             g.drawText(toneDeck.modelName(),294,182,617,50,Justification::centredLeft);
         }
@@ -714,6 +749,10 @@ public:
     void setTab(int t){
         tab=t;updateRigBar();layoutControls();if(style)console.arrange(style,tab);hot=-1;
         arrangeNavigation();repaint();
+    }
+    bool keyPressed(const KeyPress& key)override{
+        if(chainOrigin>=0&&key==KeyPress::escapeKey){backToChain();return true;}
+        return false;
     }
     void mouseMove(const MouseEvent& e)override{
         int h=hit(loc(e));

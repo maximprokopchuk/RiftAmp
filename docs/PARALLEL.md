@@ -6,8 +6,10 @@ Open [Advanced](GRAPH.md) and click **+ Add path**. Lane B takes the same input 
 
 ![Mixing the two paths](screens/ui/mixer.png)
 
+Choose **Disconnect B** beside **Solo B** to return to a single path. **+ Add path** restores B with its previous settings.
+
 In Mixer, solo A and B in turn. Match levels, turn off Solo and start at 25% B. Compare both polarities of B in mono. Try panning the two paths apart on a stereo output.
 
-Both lanes share input calibration, quality and Low Tune. The parallel mixer adds no lookahead. When A reports NAM resampling latency, B is delayed by the same number of samples, shown beside **Invert B**. Outside the supported range of 0–2047 samples only A plays. The delay does not correct acoustic phase or timing differences within captures, cabinets or pitch effects.
+Both lanes share input calibration, quality and Low Tune. The parallel mixer adds no lookahead. When A reports NAM resampling latency, B is delayed by the same number of samples, shown on the B path. Outside the supported range of 0–2047 samples only A plays. The delay does not correct acoustic phase or timing differences within captures, cabinets or pitch effects.
 
 A second amp uses additional CPU. After parallel processing is turned off, B briefly processes silence to clear old echoes.

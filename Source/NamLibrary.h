@@ -95,7 +95,19 @@ class NamLibrary final:public Component, private ListBoxModel, private Timer {
         timerCallback();repaint();return ok;
     }
 public:
-    std::function<void()> onBrowse;
+    std::function<void()> onBrowse,onClose;
+    std::vector<File> files(){
+        readIndex();
+        std::vector<File> out;
+        for(auto& row:all)out.push_back(row.file);
+        return out;
+    }
+    void forget(const File& file){
+        readIndex();
+        for(auto it=all.begin();it!=all.end();++it)if(it->file==file){
+            all.erase(it);save();return;
+        }
+    }
     explicit NamLibrary(Processor& p,File path=Library::directory().getParentDirectory().getChildFile("captures.json")):proc(p),index(path){
         setComponentID("namLibrary");setWantsKeyboardFocus(true);
         for(auto* b:{&add,&folder,&stars,&browse,&done,&hear,&remove,&store[0],&play[0],&store[1],&play[1]})addAndMakeVisible(b);
@@ -115,7 +127,10 @@ public:
         }
     }
     ~NamLibrary()override{stopTimer();list.setModel(nullptr);}
-    void visibilityChanged()override{if(isShowing())startTimerHz(5);else stopTimer();}
+    void visibilityChanged()override{
+        if(isShowing())startTimerHz(5);else stopTimer();
+        if(!isVisible()&&onClose)onClose();
+    }
     void open(Colour c){
         accent=c;
         for(auto* child:getChildren())if(auto* b=dynamic_cast<TextButton*>(child)){
@@ -161,7 +176,7 @@ public:
     bool load(int row){
         if(!isPositiveAndBelow(row,count()))return false;
         auto file=shown[size_t(row)].file;
-        RigFile model;model.name=file.getFileName();
+        RigFile model;model.name=file.getFileName();model.source=file;
         FileInputStream stream(file);
         if(!stream.openedOk()||stream.getTotalLength()<=0||stream.getTotalLength()>ExternalRig::limitNam||
            stream.readIntoMemoryBlock(model.bytes,ExternalRig::limitNam+1)!=size_t(stream.getTotalLength())||

@@ -206,7 +206,7 @@ class PedalView final : public juce::Component, private juce::Timer {
             if(group!=e.group){group=e.group;index=0;}
             auto& b=tiles[i];
             const auto& m=pedalGuide::model(e);
-            place(b,{22.f+158*index++,147.f+90*group,153,55},m.name,false,true,colour(m.colour));
+            place(b,{22.f+158*index++,136.f+79*group,153,55},m.name,false,true,colour(m.colour));
             b.setTitle(S(m.name)+" "+m.family+(e.chain()?uiText(" path"," в цепи"):uiText(" board"," на педалборде")));
             b.setTooltip(e.description.text());
         }
@@ -247,7 +247,7 @@ class PedalView final : public juce::Component, private juce::Timer {
         hideControls();
         place(buttons[Board],{409,14,192,46},uiText("Board  ", "Педалборд  ")+S(state.count)+" / 12",board());
         place(buttons[Catalog],{609,14,183,46},uiText("Catalog","Каталог"),mode==Mode::catalog);
-        place(buttons[Close],{824,14,144,46},uiText("Done","Готово"));
+        place(buttons[Close],{824,14,144,46},fromChain&&fromChain()?uiText("< Chain","К цепочке"):uiText("Done","Готово"));
         if(mode==Mode::catalog){layoutCatalog();return;}
         if(board()){layoutBoard();if(!valid())return;}
         else layoutFocus();
@@ -533,6 +533,7 @@ class PedalView final : public juce::Component, private juce::Timer {
         }
     }
 public:
+    std::function<bool()> fromChain;
     std::function<void()> changed;
     std::function<void(int,const std::array<float,4>&)> applyEffect;
     std::function<float(int,int)> readEffect;
@@ -606,13 +607,13 @@ public:
         g.setColour(edge);g.drawHorizontalLine(72,0,990);
         g.setColour(accent);
         for(int i=0;i<3;i++)g.drawLine(23+i*9.f,47,35+i*9.f,26,5);
-        auto heading=mode==Mode::catalog?uiText("Pedals · 31 models","Педали · 31 модель"):
+        auto heading=mode==Mode::catalog?uiText("Pedals · 38 models","Педали · 38 моделей"):
                      board()?uiText("Pedalboard","Педалборд"):pedalGuide::families[entry().group].text();
         text(g,{66,13,328,47},heading,27,ink,J::centredLeft);
         if(mode==Mode::catalog){
             text(g,{25,77,950,34},uiText("Choose a model. Path edits a built-in effect. Board lets you add pedals before or after the paths.",
                 "Выбери эффект для цепочки или добавь педаль до или после обеих цепочек."),17,muted,J::centredLeft,false);
-            for(int i=0;i<pedalGuide::groups;++i)text(g,{25,115.f+i*90,940,29},pedalGuide::families[i].text(),19,ink,J::centredLeft);
+            for(int i=0;i<pedalGuide::groups;++i)text(g,{25,109.f+i*79,940,27},pedalGuide::families[i].text(),19,ink,J::centredLeft);
             return;
         }
         if(board()){drawBoard(g);if(!valid())return;}

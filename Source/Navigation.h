@@ -18,6 +18,14 @@ public:
         setComponentID(id);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
+    // Driven by the editor's existing 30 Hz timer. Hover never changes state.
+    void advancePower(){
+        const float target=getToggleState()?1.f:0.f;
+        if(powerPosition<0)powerPosition=target;
+        if(powerPosition==target)return;
+        powerPosition+=std::clamp(target-powerPosition,-.2f,.2f);
+        repaint();
+    }
     void applyTheme(const Theme& theme){
         accent=theme.accent;foreground=theme.text;bg=theme.tint(0xff171616);
         repaint();
@@ -44,21 +52,32 @@ public:
             g.strokePath(arrow,juce::PathStrokeType(h*.076f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
             return;
         }
-        if(face==Gear||face==Power){
+        if(face==Power){
+            const auto ink=active?juce::Colour(0xff9bebba):juce::Colour(0xffffa181);
+            const auto track=b.withSizeKeepingCentre(w*.84f,h*.43f).translated(0,-h*.19f);
+            g.setColour(ink.withAlpha(active?.34f:.12f));
+            g.fillRoundedRectangle(track,track.getHeight()*.5f);
+            g.setColour(focus?juce::Colours::white:ink);
+            g.drawRoundedRectangle(track,track.getHeight()*.5f,focus?1.8f:1.1f);
+            const float p=powerPosition<0?(active?1.f:0.f):powerPosition;
+            const float x=track.getX()+track.getHeight()*.5f+(track.getWidth()-track.getHeight())*p*p*(3-2*p);
+            const float d=track.getHeight()*(down?.58f:.76f);
+            g.setColour(ink);
+            g.fillEllipse(x-d*.5f,track.getCentreY()-d*.5f,d,d);
+            g.setFont(juce::FontOptions(juce::jmax(10.f,h*.31f),juce::Font::bold));
+            g.drawFittedText(active?uiText("ON","ВКЛ"):uiText("OFF","ВЫКЛ"),b.removeFromBottom(h*.4f).toNearestInt(),juce::Justification::centred,1);
+            return;
+        }
+        if(face==Gear){
             const auto c=b.getCentre();
             float rad=h*.26f;
-            if(face==Gear){
+            {
                 for(int i=0;i<8;i++){
                     const float a=i*juce::MathConstants<float>::pi*.25f;
                     g.drawLine({c.getPointOnCircumference(rad*.95f,a),c.getPointOnCircumference(rad*1.25f,a)},h*.088f);
                 }
                 g.drawEllipse(b.withSizeKeepingCentre(2*rad,2*rad),h*.066f);
                 g.drawEllipse(b.withSizeKeepingCentre(rad*.77f,rad*.77f),h*.056f);
-            }else{
-                juce::Path arc;
-                arc.addCentredArc(c.x,c.y,rad,rad,0,.66f,juce::MathConstants<float>::twoPi-.66f,true);
-                g.strokePath(arc,juce::PathStrokeType(h*.07f));
-                g.drawLine(c.x,c.y-1.27f*rad,c.x,c.y-.05f*rad,h*.07f);
             }
             return;
         }
@@ -95,6 +114,7 @@ public:
         g.drawFittedText(liveHead?headCaption(headNames[*liveHead]):getButtonText(),b.reduced(2,0).toNearestInt(),juce::Justification::centred,1,.65f);
     }
 private:
+    float powerPosition=-1;
     juce::Colour accent{0xffffa843},foreground{0xffe6e2d9},bg{0xff171616};
 };
 }

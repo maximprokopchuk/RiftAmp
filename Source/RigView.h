@@ -2,6 +2,8 @@
 #include "ToneView.h"
 #include "NamLibrary.h"
 #include "CabArt.h"
+#include "AssetList.h"
+#include "AmpTile.h"
 namespace rift {
 // All file and kernel work happens outside processBlock. Import validates a
 // complete replacement before switching either slot away from its old sound.
@@ -11,21 +13,85 @@ class RigView final:public Component {
     CabButton libraryButton{"NAM library"};
     ToneView catalog{proc};
     CabButton browse{"Browse tones"};
-    Image brand=toneLogo();
+
     bool online=false;
     int64 bookmark=0;
     OnlineTone tone;
-    CabButton close{"Done"},loadModel{"Load .nam"},enableModel{"Use NAM"},clearModel{"Remove"};
+    CabButton close{"Done"},loadModel{"Load .nam"};
     CabButton openIR[2],removeIR[2],flip{"Invert B"},autoAlign{"Auto align"},reset{"Reset phase"};
     CabButton enablePair{"Dual cab"},switchCab{"Cabinet on"},tuning{"Low Tune"};
     ComboBox source[2],live,bounce;
+    StringArray irPaths;
     Slider blend,offset,filters[2];
     std::unique_ptr<SliderParameterAttachment> filterLinks[2];
     std::unique_ptr<SliderParameterAttachment> link;
     std::unique_ptr<ComboBoxParameterAttachment> liveLink,bounceLink;
     std::unique_ptr<ButtonParameterAttachment> tuneLink;
     std::unique_ptr<FileChooser> browser;
-    CabButton tabs[3],heads[headCount];
+    CabButton tabs[3],forget[3],prev,next;
+    AmpTile heads[headCount],imports[3];
+    struct Capture {File path;int preview=-1;bool current=false;};
+    std::vector<Capture> choices;
+    std::vector<RigFile> previews;
+    int first=0;
+    void rememberTone(const RigFile& f){
+        // Bounded, editor-only previews. No files, auth tokens or persistent index.
+        for(auto i=previews.begin();i!=previews.end();++i)
+            if(i->tone.reference()==f.tone.reference()&&i->tone.key==f.tone.key){previews.erase(i);break;}
+        previews.insert(previews.begin(),f);
+        if(previews.size()>6)previews.pop_back();
+        first=0;
+    }
+    void updateChoices(const RigSetup& setup){
+        const auto& file=setup.files[2];
+        choices.clear();
+        if(!file.bytes.isEmpty())choices.push_back({file.source,-1,true});
+        for(int i=0;i<int(previews.size());++i){
+            auto& t=previews[i].tone;
+            if(file.online&&t.reference()==file.tone.reference()&&t.key==file.tone.key)continue;
+            choices.push_back({{},i,false});
+        }
+        for(const auto& path:shelf.files())if(path!=file.source)choices.push_back({path,-1,false});
+        first=std::min(first,std::max(0,(int(choices.size())-1)/3*3));
+        prev.setEnabled(first>0);next.setEnabled(first+3<int(choices.size()));
+        for(int i=0;i<3&&i+first<int(choices.size());++i){
+            auto item=choices[i+first];
+            auto& button=imports[i];
+            const auto* f=item.current?&file:item.preview>=0?&previews[item.preview]:nullptr;
+            bool web=f&&f->online;
+            String name=web?f->tone.model:f?f->name:item.path.getFileName();
+            if(name.isEmpty()&&f)name=f->name;
+            button.image=web?f->tone.cover:Image();
+            button.origin=web?"TONE3000":item.path==File{}?uiText("Project","Проект"):String("NAM");
+            button.setButtonText(name);button.setTitle(name);
+            button.setTooltip(web?f->tone.title+" / "+name:item.path==File{}?name:item.path.getFullPathName());
+            button.setToggleState(item.current&&setup.nam,dontSendNotification);
+            button.repaint();
+        }
+    }
+    void chooseImport(int slot){
+        if(!isPositiveAndBelow(first+slot,int(choices.size())))return;
+        auto item=choices[first+slot];first=0;
+        if(item.current)change([](RigSetup& s){s.nam=true;});
+        else if(item.preview>=0)change([&](RigSetup& s){s.nam=true;s.files[2]=previews[item.preview];});
+        else if(!loadFile(2,item.path))sync();
+    }
+    void removeImport(int slot){
+        if(!isPositiveAndBelow(first+slot,int(choices.size())))return;
+        auto item=choices[first+slot];
+        if(item.path!=File{})shelf.forget(item.path);
+        if(item.preview>=0)previews.erase(previews.begin()+item.preview);
+        if(item.current){
+            if(online)previews.erase(std::remove_if(previews.begin(),previews.end(),[&](const RigFile& f){
+                return f.tone.reference()==tone.reference()&&f.tone.key==tone.key;
+            }),previews.end());
+            change([](RigSetup& s){s.nam=false;s.files[2]={};});
+        }else sync();
+    }
+    bool useNative(){
+        if(nam)change([](RigSetup& s){s.nam=false;});
+        return !nam;
+    }
     CabButton razorLead{"Razor Lead + Strike"};
     bool strikeSelected() const {
         return !nam&&proc.ampModel->getIndex()==int(Head::Razor)&&
@@ -34,10 +100,8 @@ class RigView final:public Component {
     int selected=-1;
     void refreshHead(){
         selected=proc.ampModel->getIndex();
-        razorLead.setEnabled(!nam);
         razorLead.setToggleState(strikeSelected(),dontSendNotification);
         for(int i=0;i<headCount;++i){
-            heads[i].setEnabled(!nam);
             heads[i].setToggleState(!nam&&i==selected,dontSendNotification);
         }
         repaint();
@@ -52,12 +116,15 @@ class RigView final:public Component {
     Point<float> origin()const{return {(getWidth()-960*scale())*.5f,(getHeight()-674*scale())*.5f};}
     void labels(){
         russian=uiRussian();globalOff=proc.read(rift::power)<.5f;
-        close.setButtonText(uiText("Done","Готово"));
+        close.setButtonText(fromChain&&fromChain()?uiText("< Chain","К цепочке"):uiText("Done","Готово"));
         libraryButton.setButtonText(uiText("NAM library","Библиотека NAM"));
-        browse.setButtonText(uiText("Browse tones","Каталог"));
-        loadModel.setButtonText(uiText("Load .nam","Загрузить .nam"));
-        clearModel.setButtonText(uiText("Remove","Убрать"));
-        enableModel.setButtonText(nam?uiText("NAM on","NAM вкл."):uiText("Use NAM","Включить NAM"));
+        browse.setButtonText("TONE3000");
+        loadModel.setButtonText(uiText("+ NAM file","+ Файл NAM"));
+        for(auto& b:forget){
+            b.setButtonText(String::fromUTF8("×"));
+            auto hint=uiText("Remove from list. Original file stays on disk.","Убрать из списка. Файл останется на диске.");
+            b.setTitle(hint);b.setTooltip(hint);
+        }
         for(int i=0;i<2;++i){
             openIR[i].setButtonText(uiText("Load WAV","Загрузить WAV"));
             removeIR[i].setButtonText(uiText("Remove","Убрать"));
@@ -102,19 +169,25 @@ class RigView final:public Component {
         dual=data.dual;nam=data.nam;online=data.files[2].online;
         tone=data.files[2].tone;bookmark=proc.toneBookmark.load();
         for(int i=0;i<3;i++)names[i]=data.files[i].name;
+        if(page==1)irPaths=AssetList::read();
         for(int i=0;i<2;++i){
             auto& box=source[i];
             box.clear(dontSendNotification);
-            for(int j=0;j<3;j++)box.addItem(cabs[j],j+1);
+            for(int j=0;j<6;j++)box.addItem(CabArt::name(j),j<3?j+1:j+2);
             removeIR[i].setEnabled(names[i].isNotEmpty());
             if(names[i].isNotEmpty())box.addItem(names[i],4);
+            if(names[1-i].isNotEmpty())box.addItem(uiText("Copy  /  ","Копия  /  ")+names[1-i],8);
+            if(!irPaths.isEmpty())box.addSectionHeading(uiText("My impulses","Мои импульсы"));
+            for(int n=0;n<irPaths.size();++n){
+                File file(irPaths[n]);
+                box.addItem(file.getFileName()+"   /   "+file.getParentDirectory().getFileName(),9+n);
+            }
             box.setSelectedId((i?data.b:data.a)+1,dontSendNotification);
         }
         offset.setValue(data.offsetMs,dontSendNotification);
         flip.setToggleState(data.invert,dontSendNotification);
         autoAlign.setToggleState(data.align,dontSendNotification);
-        enableModel.setEnabled(names[2].isNotEmpty());clearModel.setEnabled(names[2].isNotEmpty());
-        enableModel.setToggleState(nam,dontSendNotification);
+        if(page==0)updateChoices(data);
         switchCab.setToggleState(proc.enabledBlock(Route::Cabinet),dontSendNotification);
         labels();
         for(int i=0;i<3;i++)tabs[i].setToggleState(i==page,dontSendNotification);
@@ -125,6 +198,7 @@ class RigView final:public Component {
             change([this](RigSetup& s){s.offsetMs=offset.getValue();});
     }
 public:
+    std::function<bool()> fromChain;
     std::function<void()> openMics,openRoom,showAmp;
     explicit RigView(Processor& p):proc(p){
         setComponentID("rigView");setWantsKeyboardFocus(true);
@@ -138,7 +212,7 @@ public:
         close.setComponentID("closeRig");close.primary=true;
         autoAlign.setComponentID("autoAlign");flip.setComponentID("invertB");reset.setComponentID("resetPhase");
         offset.setComponentID("offsetIR");blend.setComponentID("cabBlend");
-        for(auto* b:{&close,&loadModel,&enableModel,&clearModel,&enablePair,&switchCab,&autoAlign,&flip,&reset,&tuning})
+        for(auto* b:{&close,&loadModel,&enablePair,&switchCab,&autoAlign,&flip,&reset,&tuning})
             addAndMakeVisible(b);
         for(int i=0;i<2;i++){
             openIR[i].setButtonText("Load WAV");addAndMakeVisible(openIR[i]);
@@ -147,6 +221,7 @@ public:
             removeIR[i].onClick=[this,i]{
                 change([=](RigSetup& s){
                     auto& slot=i?s.b:s.a;
+                    if(!i)s.singleIR=false;
                     if(slot==3)slot=i;
                     s.files[i]={};
                 });
@@ -162,14 +237,25 @@ public:
             source[i].onChange=[this,i]{
                 int id=source[i].getSelectedId()-1;
                 if(id<0)return;
-                change([=](RigSetup& s){(i?s.b:s.a)=id;});
+                if(isPositiveAndBelow(id-8,irPaths.size())){
+                    if(!loadFile(i,File(irPaths[id-8])))sync();
+                    return;
+                }
+                change([=](RigSetup& s){
+                    if(id==7){s.files[i]=s.files[1-i];s.dual=true;}
+                    if(s.singleIR)s.dual=true;
+                    s.singleIR=false;
+                    (i?s.b:s.a)=id==7?3:id;
+                });
             };
         }
         for(int i=0;i<headCount;++i){
             auto& button=heads[i];
+            button.head=i;button.setTitle(headNames[i]);
             button.setComponentID("head"+String(i));
             button.setButtonText(headNames[i]);
             button.onClick=[this,i]{
+                if(!useNative())return;
                 auto& choice=*proc.ampModel;
                 choice.beginChangeGesture();
                 choice.setValueNotifyingHost(choice.convertTo0to1(float(i)));
@@ -183,7 +269,7 @@ public:
         addAndMakeVisible(razorLead);
         razorLead.setComponentID("Razor Lead + Strike");
         razorLead.onClick=[this]{
-            if(nam)return;
+            if(!useNative())return;
             SwitchFade::Edit edit(proc.transitions);
             auto set=[](RangedAudioParameter& par,float value){
                 const float norm=par.convertTo0to1(value);
@@ -198,12 +284,27 @@ public:
             set(*proc.razorStrike,wasOn?0.f:1.f);
             refreshHead();
         };
+        loadModel.setComponentID("addNAM");libraryButton.setComponentID("myNAM");
+        prev.arrow=-1;next.arrow=1;
+        prev.setComponentID("previousCaptures");next.setComponentID("nextCaptures");
+        prev.onClick=[this]{first=std::max(0,first-3);sync();};
+        next.onClick=[this]{first+=3;sync();};
+        addAndMakeVisible(prev);addAndMakeVisible(next);
+        for(int i=0;i<3;++i){
+            addChildComponent(imports[i]);addChildComponent(forget[i]);
+            imports[i].setComponentID("capture"+String(i));
+            forget[i].setComponentID("forget"+String(i));
+            imports[i].onClick=[this,i]{chooseImport(i);};
+            forget[i].onClick=[this,i]{removeImport(i);};
+        }
         addAndMakeVisible(browse);browse.setComponentID("browseTones");
         browse.onClick=[this]{catalog.open(accent);};
         addAndMakeVisible(libraryButton);addChildComponent(shelf);
         libraryButton.onClick=[this]{shelf.open(accent);};
         shelf.onBrowse=browse.onClick;
-        catalog.onSignOut=[this]{shelf.clearOnline();};
+        shelf.onClose=[this]{first=0;sync();};
+        catalog.onPreview=[this](const RigFile& f){rememberTone(f);sync();};
+        catalog.onSignOut=[this]{shelf.clearOnline();previews.clear();stamp=-1;};
         catalog.onReturnToAmp=[this]{
             shelf.setVisible(false);setVisible(false);
             if(showAmp)showAmp();
@@ -211,9 +312,7 @@ public:
         addChildComponent(catalog);
         close.onClick=[this]{setVisible(false);};
         loadModel.onClick=[this]{pick(2);};
-        enableModel.onClick=[this]{change([](RigSetup& s){s.nam=!s.nam;});};
-        clearModel.onClick=[this]{change([](RigSetup& s){s.nam=false;s.files[2]={};});};
-        enablePair.onClick=[this]{change([](RigSetup& s){s.dual=!s.dual;});};
+        enablePair.onClick=[this]{change([](RigSetup& s){s.dual=!s.dual;s.singleIR=!s.dual&&s.a==3;});};
         switchCab.onClick=[this]{proc.toggleBlock(Route::Cabinet);sync();};
         flip.onClick=[this]{change([](RigSetup& s){s.invert=!s.invert;});};
         autoAlign.onClick=[this]{change([](RigSetup& s){s.align=!s.align;});};
@@ -244,6 +343,10 @@ public:
                 b->pal=CabPalette::from(theme);b->setMouseCursor(MouseCursor::PointingHandCursor);
                 b->repaint();
             }
+            if(auto* tile=dynamic_cast<AmpTile*>(child)){
+                tile->pal=CabPalette::from(theme);tile->setMouseCursor(MouseCursor::PointingHandCursor);
+                tile->repaint();
+            }
             if(auto* box=dynamic_cast<ComboBox*>(child)){
                 box->setColour(ComboBox::backgroundColourId,theme.background);
                 box->setColour(ComboBox::textColourId,theme.text);
@@ -262,21 +365,25 @@ public:
     bool loadFile(int index,const File& file){
         if(!isPositiveAndBelow(index,3))return false;
         RigFile f;
-        const int maxSize=index==2?ExternalRig::limitNam:ExternalRig::limitIR;
-        FileInputStream stream(file);
-        if(!stream.openedOk()||stream.getTotalLength()<=0||stream.getTotalLength()>maxSize||
-           stream.readIntoMemoryBlock(f.bytes,maxSize+1)!=size_t(stream.getTotalLength())||f.bytes.getSize()>size_t(maxSize)){
+        if(!AssetList::readFile(file,f,index==2)){
             message=index==2?uiText("Cannot read model. Choose a .nam file up to 8 MiB.","Не удалось прочитать модель. Выбери .nam до 8 МиБ."):
                              uiText("Cannot read IR. Choose a WAV up to 4 MiB.","Не удалось прочитать импульс. Выбери WAV до 4 МиБ.");
             repaint();return false;
         }
-        f.name=file.getFileName();
+
         change([&](RigSetup& s){
             s.files[index]=std::move(f);
             if(index==2)s.nam=true;
-            else{(index?s.b:s.a)=3;s.dual=true;}
+            else{(index?s.b:s.a)=3;s.singleIR=false;s.dual=true;}
         });
-        // An import selects the pair but respects an explicit host bypass.
+        if(message.isEmpty()&&index==2){
+            first=0;shelf.include({file});sync();
+        }
+        if(message.isEmpty()&&index!=2){
+            if(!AssetList::update(file))message=AssetList::unsaved();
+            sync();return true;
+        }
+        // Imports respect an explicit host bypass.
         return message.isEmpty();
     }
     void openCatalog(bool current){open(0);catalog.open(accent,current,true);}
@@ -284,7 +391,7 @@ public:
     void open(int index){
         shelf.setVisible(false);
         catalog.setVisible(false);
-        page=jlimit(0,2,index);message.clear();sync();
+        page=jlimit(0,2,index);first=0;message.clear();sync();
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
     }
     void refresh(){
@@ -294,7 +401,8 @@ public:
     }
     bool keyPressed(const KeyPress& k)override{
         if(k!=KeyPress::escapeKey)return false;
-        if(catalog.isVisible()){catalog.setVisible(false);return true;}
+        if(catalog.isVisible())return catalog.keyPressed(k);
+        if(shelf.isVisible())return shelf.keyPressed(k);
         setVisible(false);return true;
     }
     void resized()override{
@@ -309,12 +417,20 @@ public:
         };
         for(int i=0;i<3;++i)cab(tabs[i],213+i*145,28,139,46);
         if(page==1)cab(close,818,28,108,46);else put(close,-1,569,20,96,40);
-        shelf.setBounds(getLocalBounds());put(libraryButton,0,390,364,158,39);
-        catalog.setBounds(getLocalBounds());put(browse,0,229,364,151,39);
-        for(int i=0;i<headCount;++i)put(heads[i],0,29+i*106,109,101,40);
-        put(razorLead,0,454,65,206,35);
-        put(loadModel,0,29,248,190,39);put(enableModel,0,230,248,153,39);put(clearModel,0,394,248,130,39);
-        if(page==0)put(switchCab,0,29,306,137,36);
+        shelf.setBounds(getLocalBounds());catalog.setBounds(getLocalBounds());
+        put(libraryButton,0,350,240,158,38);put(browse,0,516,240,147,38);
+        put(loadModel,0,209,240,134,38);
+        put(prev,0,29,240,39,38);put(next,0,76,240,39,38);
+        prev.setVisible(page==0&&choices.size()>3);next.setVisible(prev.isVisible());
+        for(int i=0;i<headCount;++i)put(heads[i],0,29+(i%3)*214,69+83*(i/3),206,76);
+        put(razorLead,0,349,20,208,40);
+        for(int i=0;i<3;++i){
+            int x=29+i*214;
+            put(imports[i],0,x,289,206,79);put(forget[i],0,x+169,295,31,31);
+            bool used=page==0&&first+i<int(choices.size());
+            imports[i].setVisible(used);forget[i].setVisible(used);
+        }
+        if(page==0)put(switchCab,0,29,382,137,36);
         else cab(switchCab,673,28,129,46);
         cab(enablePair,34,113,179);
         for(int i=0;i<2;i++){
@@ -350,7 +466,7 @@ public:
             g.setColour(scheme->tint(0xff242221));g.fillRoundedRectangle(float(x),172,436,168,10);
             g.setColour(line);g.drawRoundedRectangle(float(x),172,436,168,10,1);
             int model=source[i].getSelectedId()-1;
-            if(model>=0&&model<3)g.drawImage(CabArt::image(model),{float(x+10),183,146,146},RectanglePlacement::centred);
+            if(model>=0&&model<=6&&model!=3)g.drawImage(CabArt::image(model<3?model:model-1),{float(x+10),183,146,146},RectanglePlacement::centred);
             else{
                 g.setColour(scheme->tint(0xff131313));g.fillRoundedRectangle(x+10.f,183,146,146,8);
                 label("IR",x+63,222,62,accent,29,true);label("WAV",x+58,254,64,ink);
@@ -367,8 +483,8 @@ public:
             label(autoAlign.getToggleState()&&match<=0?uiText("No match. Using manual alignment.","Нет совпадения. Использован ручной сдвиг."):
                   shift+"   /   "+phase,490,449,436,accent,18);
         }
-        label(message.isEmpty()?uiText("Each slot accepts three stock cabs or a mono/stereo WAV up to 200 ms. Loading a WAV enables Dual.",
-            "В каждом слоте три базовых кабинета или WAV до 200 мс, моно/стерео. Загрузка WAV включает Dual."):message,
+        label(message.isEmpty()?uiText("Each slot accepts any of six cabinets or a mono/stereo WAV up to 200 ms.",
+            "Для каждого слота выбери любой из шести кабинетов или WAV до 200 мс, моно/стерео."):message,
             34,611,892,message.isEmpty()?sub:accent,18);
     }
     void paint(Graphics& g)override{
@@ -399,21 +515,22 @@ public:
                 "Для сухой атаки и короткого баса включи Razor Lead + Strike."
             };
             static_assert(std::size(hints)==headCount&&std::size(ruHints)==headCount);
-            title(uiText("AMP / NAM","УСИЛИТЕЛЬ / NAM"),29,24,515,23,true);
-            title(uiText("AMP MODEL","МОДЕЛЬ УСИЛИТЕЛЯ"),29,73,415,19,true);
-            title(nam?uiText("Turn NAM off below to select a built-in amp.","Отключи NAM, чтобы выбрать встроенный усилитель."):
-                uiText(hints[proc.ampModel->getIndex()],ruHints[proc.ampModel->getIndex()]),29,153,632,16);
-            title(tone.pack?"TONE3000    /    A"+String(tone.architecture)+(nam?"    /    ON":"    /    OFF"):String("NEURAL AMP MODELER"),29,204,238,17,true);
-            title(names[2].isEmpty()?uiText("No model loaded","Модель не загружена"):names[2],274,204,385,17);
+            title(uiText("Amplifiers","Усилители"),29,24,308,24,true);
+            if(choices.size()>3)title(String(first/3+1)+" / "+String((int(choices.size())+2)/3),127,244,76,17);
+            else title(uiText("My models","Мои модели"),29,244,172,18,true);
+            if(choices.empty()){
+                g.setColour(scheme->tint(0xff171614));g.fillRoundedRectangle(b.getX()+29.f,b.getY()+289.f,634,79,7);
+                title(uiText("Add a .nam file or choose an amp from TONE3000.","Добавь файл .nam или выбери усилитель из TONE3000."),46,303,602,18);
+                title(bookmark?uiText("Open TONE3000 to reload the pinned pack.","Открой TONE3000 для загрузки закреплённого набора."):
+                    uiText("Your models will appear here.","Здесь появятся твои модели."),46,329,602,15);
+            }
             if(nam&&tone.includesCab()&&proc.enabledBlock(Route::Cabinet))
-                title(toneCabHint(true,true),182,309,469,16,true);
-            else title(nam?String(int(info.modelRate))+uiText(" Hz     /     Rate conversion delay  "," Гц     /     Задержка пересчёта  ")+String(info.latency)+uiText(" samples"," сэмпл."):
-                      uiText("Turn off the cabinet for captures that include a speaker.","Если в модели уже есть кабинет, отключи его в RIFT."),182,309,469,16,true);
-            g.drawImageWithin(brand,b.getX()+29,b.getY()+367,181,31,RectanglePlacement::centred);
-            if(!online&&bookmark)title("TONE3000   /   A"+String(int(bookmark&3))+uiText(" pack pinned. Sign in and load a model to use it.",
-                " закреплён. Войди в каталог и загрузи модель."),29,406);
-            else title(online?uiText("TONE3000 preview. Saving this session restores the native amp on reopen.","Демо TONE3000. При открытии проекта вернётся встроенный усилитель."):
-                         uiText("Only local files are embedded in projects. Check licenses before sharing.","В проект встраиваются только локальные модели. Учитывай их лицензии."),29,406);
+                title(toneCabHint(true,true),182,385,478,16,true);
+            else title(nam?String(int(info.modelRate))+uiText(" Hz   /   Latency  "," Гц   /   Задержка  ")+String(info.latency)+uiText(" samples"," сэмпл."):
+                uiText("Turn off Cab for a capture that includes a speaker.","Если кабинет уже записан в модели, отключи его здесь."),182,385,480,16);
+            title(nam?(online?uiText("TONE3000 preview for this session only.","Модель TONE3000 доступна только в этом сеансе."):
+                uiText("Local NAM included in the project.","Локальная NAM сохранена в проекте.")):
+                uiText(hints[proc.ampModel->getIndex()],ruHints[proc.ampModel->getIndex()]),29,421,632,16);
         }else{
             title(uiText("QUALITY & PITCH","КАЧЕСТВО И СТРОЙ"),29,24,515,23,true);
             title(uiText("NATIVE AMP OVERSAMPLING","ОВЕРСЭМПЛИНГ УСИЛИТЕЛЯ"),29,85,600,20,true);

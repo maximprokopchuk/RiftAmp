@@ -91,10 +91,29 @@ int main(){
         auto saved=bank.snapshot();
         CHECK(click("dualPage")&&mixer.isVisible()&&!view.isVisible());
         auto* box=dynamic_cast<ComboBox*>(mixer.findChildWithID("sourceB"));
-        CHECK(box&&box->getNumItems()==3);
+        CHECK(box&&box->getNumItems()>=6);
         box->setSelectedId(3,sendNotificationSync);
         CHECK(p.rig.setup().b==2&&!p.rig.setup().dual);
         CHECK(press(mixer,"enablePair")&&p.rig.setup().dual);
+        auto* left=dynamic_cast<ComboBox*>(mixer.findChildWithID("sourceA"));
+        CHECK(left);
+        for(int a:{1,2,3,5,6,7})for(int b:{1,2,3,5,6,7}){
+            left->setSelectedId(a,sendNotificationSync);
+            box->setSelectedId(b,sendNotificationSync);
+            auto state=p.rig.setup();
+            CHECK(state.a==a-1&&state.b==b-1&&state.dual&&!state.singleIR);
+            auto* audio=p.rig.acquire();
+            CHECK(audio&&audio->hasCab);
+            for(float blend:{0.f,.5f,1.f}){
+                float energy=0;
+                for(int n=0;n<512;++n){
+                    float x=audio->cabinetSignal(n?0.f:.5f,0,.4f,blend);energy+=x*x;
+                }
+                CHECK(std::isfinite(energy)&&energy>0);
+            }
+            p.rig.release();
+        }
+        left->setSelectedId(1,sendNotificationSync);box->setSelectedId(3,sendNotificationSync);
         CHECK(slide(mixer,"lowCut",92)&&p.read(rift::lowCut)==92);
         CHECK(slide(mixer,"cabBlend",47)&&std::abs(p.cabBlend->get()-47)<.01f);
         CHECK(press(mixer,"autoAlign")&&p.rig.setup().align);
@@ -109,7 +128,29 @@ int main(){
             for(int i=0;i<512;i++)wav.writeShort(i==0?8192:0);
             TemporaryFile file(".wav");
             CHECK(file.getFile().replaceWithData(wav.getData(),wav.getDataSize()));
+            CHECK(press(mixer,"openMics")&&view.loadIR(file.getFile()));
+            CHECK(!p.rig.setup().dual&&p.rig.setup().singleIR&&p.rig.setup().a==3);
+            CHECK(!click("micType2")&&slide(view,"lowCut",86));
+            CHECK(capture("cab-wave-"+String(w)));
+            MemoryOutputStream state;p.rig.write(state);
+            MemoryInputStream input(state.getData(),state.getDataSize(),false);
+            rift::ExternalRig restored;restored.restore(&input);
+            CHECK(restored.setup().singleIR&&!restored.setup().dual);
+            auto* audio=restored.acquire();
+            CHECK(audio&&audio->hasCab);
+            CHECK(audio->cabinetSignal(1,0,1,1)>0&&audio->cabinetSignal(1,1,0,0)>0);
+            restored.release();
+            CHECK(click("chooseCab")&&click("powerOption4")&&!p.rig.setup().singleIR);
+            CHECK(click("chooseCab"));
+            auto* list=dynamic_cast<ComboBox*>(view.findChildWithID("userIR"));
+            CHECK(list&&list->getNumItems()>=2);list->setSelectedId(2,sendNotificationSync);
+            CHECK(p.rig.setup().singleIR&&click("dualPage"));
+            CHECK(press(mixer,"enablePair")&&p.rig.setup().dual&&!p.rig.setup().singleIR);
+            box->setSelectedId(9,sendNotificationSync);
+            CHECK(p.rig.setup().b==3&&p.rig.setup().files[1].bytes==p.rig.setup().files[0].bytes);
+            box->setSelectedId(3,sendNotificationSync);
             CHECK(mixer.loadFile(0,file.getFile()));
+            CHECK(rift::AssetList::update(file.getFile(),true)&&file.getFile().existsAsFile());
             CHECK(!p.enabledBlock(rift::Route::Cabinet)&&p.rig.setup().a==3);
         }
         CHECK(press(mixer,"openRoom")&&view.isVisible()&&!mixer.isVisible());

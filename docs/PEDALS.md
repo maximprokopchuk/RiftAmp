@@ -2,9 +2,9 @@
 
 Open **Pedals → Catalog** or **FX → Catalog**. The first opens on PRE and the second on POST. In Advanced use **Pre pedals** or **Post pedals** above the signal map.
 
-![All 31 effects grouped by family](screens/ui/catalog.png)
+![All 38 effects grouped by family](screens/ui/catalog.png)
 
-Nine **Path** models edit the built-in blocks directly. The other 22 are **Board** pedals. Open a model and read its guide to see which controls shape the attack, width or tone. Select a variant and adjust it before choosing **Add**. Choose **Replace** when changing an existing board slot. A board pedal starts processing audio only after insertion.
+Nine **Path** models edit the built-in blocks directly. The other 29 are **Board** pedals. Open a model and read its guide to see which controls shape the attack, width or tone. Select a variant and adjust it before choosing **Add**. Choose **Replace** when changing an existing board slot. A board pedal starts processing audio only after insertion.
 
 ![Stereo ping pong with separate width and mix controls](screens/ui/delay.png)
 
@@ -48,6 +48,13 @@ With the board focused, Space toggles the selected effect, Up and Down move it w
 | FET | Drive the input and set the attack for a quick response to pick transients. |
 | Opto | A smoother gain change. Increase Recovery to hold sustained notes together. |
 | VCA | Set the threshold and ratio for repeatable control over rhythm peaks. |
+| Flanger | A short moving delay with bipolar feedback. Try slow sweeps at 50% Mix after the cabinet. |
+| Tremolo | Periodic volume pulses. At 120 BPM use 4 Hz for eighth notes and turn up Shape for sharper cuts. |
+| Vibrato | Modulated pitch. Full Mix removes the dry voice. Spread offsets the right channel. |
+| Ring Mod | A 110 Hz carrier creates metallic sidebands around the note. Shape adds harmonics. |
+| Bitcrusher | Reduce Bits for grain and increase Hold to repeat each sample. Tone filters the result. |
+| Auto-Wah | Pick strength moves a resonant bandpass filter. Adjust Sensitivity to your pickups before raising Resonance. |
+| Octave Fuzz | Rectification adds an upper octave before clipping. Use the neck pickup for single notes above the 12th fret. |
 
 The three drives oversample the nonlinear stage at 2× and include output Level and Blend controls. Each active POST chain has an output guard that starts at 0.94 linear amplitude. It protects sample peaks before drums. Inter-sample peaks and the final drum mix can still exceed that level.
 

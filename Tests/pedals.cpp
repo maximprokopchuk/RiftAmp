@@ -134,7 +134,7 @@ void catalog(){
         }
     }
     B full;
-    for(int t=P::PingPong;t<P::types;++t)CHECK(full.insert(P::starter(P::Type(t)),full.count,t>=P::Analog));
+    for(int t=P::PingPong;t<=P::VCA;++t)CHECK(full.insert(P::starter(P::Type(t)),full.count,t>=P::Analog));
     CHECK(original.set(full));
     Stream s;original.write(s);CHECK(restored.restore(&s));
     original.prepare(sr);restored.prepare(sr);
@@ -217,6 +217,17 @@ void modulationAndCompression(){
 }
 void sound(){
     auto input=wave();
+    for(int t=P::Flanger;t<P::types;++t){
+        auto board=one(P::Type(t));
+        CHECK(render(board,input)!=input);
+        board.slots[0].value[3]=0;
+        CHECK(render(board,input)==input);
+    }
+    auto ring=one(P::RingMod);ring.slots[0].value={164,0,100,100};
+    auto bands=render(ring,input);
+    CHECK(amplitude(bands,54)>.08&&amplitude(bands,274)>.08&&amplitude(bands,110)<.001);
+    auto fuzz=one(P::OctaveFuzz);fuzz.slots[0].value[1]=100;
+    CHECK(amplitude(render(fuzz,input),220)>.012);
     auto green=render(one(P::Moss),input),yellow=render(one(P::Amber),input),tight=render(one(P::Razor),input);
     CHECK(green!=yellow&&green!=tight&&yellow!=tight);
     CHECK(amplitude(yellow,220)>amplitude(green,220)+.002);

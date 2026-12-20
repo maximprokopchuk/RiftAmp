@@ -350,8 +350,27 @@ int main(){
     // Minimal linear capture. No artist model or external paths in the fixture.
     CHECK(fixture.replaceWithText(R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[0.5]})"));
     CHECK(click("Amp / NAM")&&rack->loadFile(2,fixture));
-    CHECK(!headButton(3)->isEnabled()&&!headButton(3)->getToggleState());
-    CHECK(capture("nam-loader")&&fixture.deleteFile());
+    CHECK(headButton(3)->isEnabled()&&!headButton(3)->getToggleState());
+    auto captureKey=[&](juce::String key){
+        auto* button=dynamic_cast<juce::Button*>(rack->findChildWithID(key));
+        if(!button||!button->isVisible()||!button->isEnabled())return false;
+        button->onClick();return true;
+    };
+    CHECK(capture("nam-loader"));
+    headButton(1)->onClick();CHECK(!p.rig.setup().nam&&p.ampModel->getIndex()==1);
+    CHECK(captureKey("capture0")&&p.rig.setup().nam);
+    CHECK(captureKey("forget0")&&!p.rig.setup().nam&&p.rig.setup().files[2].bytes.isEmpty());
+    CHECK(fixture.existsAsFile()&&rack->loadFile(2,fixture));
+    CHECK(captureKey("Razor Lead + Strike")&&!p.rig.setup().nam&&p.razorStrike->get());
+    CHECK(captureKey("Razor Lead + Strike")&&!p.razorStrike->get());
+    headButton(3)->onClick();CHECK(captureKey("capture0")&&p.rig.setup().nam);
+    // Session payload is independent of the original path.
+    juce::MemoryBlock portable;p.getStateInformation(portable);
+    auto raw=std::string(static_cast<const char*>(portable.getData()),portable.getSize());
+    CHECK(raw.find(fixture.getFullPathName().toStdString())==std::string::npos);
+    CHECK(fixture.deleteFile());
+    headButton(0)->onClick();CHECK(captureKey("capture0")&&p.rig.setup().nam);
+    headButton(3)->onClick();CHECK(captureKey("capture0"));
     auto* entry=dynamic_cast<juce::TextButton*>(rack->findChildWithID("browseTones"));
     auto* browser=rack->findChildWithID("toneView");
     CHECK(entry&&browser);entry->onClick();CHECK(browser->isVisible());
@@ -463,6 +482,14 @@ int main(){
         std::unique_ptr<juce::AudioProcessorEditor> live(audition.createEditor());
         auto& panel=static_cast<rift::Panel&>(*live);
         auto* deck=panel.findChildWithID("toneDeck");
+        auto* gallery=dynamic_cast<rift::RigView*>(panel.findChildWithID("rigView"));
+        CHECK(gallery);panel.setSize(990,768);gallery->open(0);
+        auto* web=dynamic_cast<juce::TextButton*>(gallery->findChildWithID("capture0"));
+        CHECK(web&&web->isVisible()&&web->getToggleState()&&web->getButtonText()==active.model);
+        CHECK(snapshot(panel,"amp-gallery"));
+        auto* head=dynamic_cast<juce::Button*>(gallery->findChildWithID("head5"));
+        CHECK(head&&head->isEnabled());head->onClick();CHECK(!audition.rig.setup().nam);
+        web->onClick();CHECK(audition.rig.currentTone().pack==22);gallery->setVisible(false);
         CHECK(deck&&deck->isVisible()&&deck->getTitle().contains(active.model)&&deck->getTitle().contains("A2"));
         for(int style=0;style<3;++style){
             panel.setStyle(style);
@@ -517,6 +544,19 @@ int main(){
     *p.cabBlend=37.f;*p.lowTune=true;*p.liveQuality=0;*p.bounceQuality=2;
     auto report=p.rig.status();CHECK(report.shift==-24&&report.inverted&&report.alignment.confidence>.99f);
     rack->open(1);CHECK(capture("ir-loader"));
+    // Loading just the first IR must survive a complete host round-trip,
+    // with the second slot and phase settings stored but inaudible.
+    auto single=p.rig.setup();single.dual=false;single.singleIR=true;
+    CHECK(p.configureRig(single));
+    juce::MemoryBlock impulse;p.getStateInformation(impulse);
+    rift::Processor playback;playback.setStateInformation(impulse.getData(),int(impulse.getSize()));
+    CHECK(playback.rig.setup().singleIR&&!playback.rig.setup().dual&&playback.rig.setup().a==3);
+    CHECK(playback.rig.setup().files[0].name=="Close.wav"&&playback.rig.status().shift==0);
+    CHECK(playback.rig.setup().files[1].name=="Room.wav"&&playback.rig.setup().align);
+    rack->setVisible(false);
+    auto* cab=dynamic_cast<rift::PowerView*>(view.findChildWithID("powerView"));CHECK(cab);
+    cab->open(1);CHECK(capture("single-ir"));cab->setVisible(false);
+    CHECK(p.configureRig(files));
     rack->open(2);CHECK(capture("quality"));
     juce::MemoryBlock custom;p.getStateInformation(custom);
     {

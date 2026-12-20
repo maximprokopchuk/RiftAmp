@@ -5,6 +5,7 @@
 #include "Nam.h"
 #include "Route.h"
 #include "CabinetData.h"
+#include "PowerCabData.h"
 
 namespace rift {
 // Only held in memory alongside the preview, including A/B slots. Never
@@ -24,10 +25,15 @@ struct RigFile {
     juce::MemoryBlock bytes;
     bool online=false;
     OnlineTone tone;
+    juce::File source{}; // Local editor only. Never read or written in a DAW session.
 };
 struct RigSetup {
     bool dual=false,nam=false,align=false,invert=false;
-    int a=0,b=1; // 0..2 factory, 3 imported
+    bool singleIR=false;
+    int a=0,b=1; // 0..2 original cabs, 3 WAV, 4..6 extended factory cabs
+    bool validSources()const{
+        return a>=0&&a<=6&&b>=0&&b<=6&&(!singleIR||(!dual&&a==3));
+    }
     double offsetMs=0;
     RigFile files[3]; // A, B, model
 };
@@ -41,12 +47,14 @@ struct RigInfo {
 class ExternalRig {
     struct Prepared final : ExternalPath {
         ir::DualCab<ir::Convolver> cabinetPair;
+        ir::Convolver single[2];
+        bool oneIR=false;
         Nam models[2];
         float model(float x,int c) noexcept override{
             return models[c].tick(x);
         }
         float cabinetSignal(float x,int c,float mic,float balance) noexcept override{
-            return cabinetPair.tick(c,x,mic,balance);
+            return oneIR?single[c].tick(x):cabinetPair.tick(c,x,mic,balance);
         }
         static bool makeSlot(const RigSetup& setup,int index,double rate,ir::Kernel& dst,std::string& error){
             const int type=index?setup.b:setup.a;
@@ -61,8 +69,9 @@ class ExternalRig {
                 for(auto* ch:{&wav.left,&wav.right})for(auto& x:*ch)x*=multiplier;
             }else{
                 wav.sampleRate=48000;
-                wav.left.assign(impulses[type*2],impulses[type*2]+384);
-                wav.right.assign(impulses[type*2+1],impulses[type*2+1]+384);
+                const auto* pair=type<3?impulses+type*2:powerImpulses+(type-4)*2;
+                wav.left.assign(pair[0],pair[0]+384);
+                wav.right.assign(pair[1],pair[1]+384);
             }
             auto scaled=ir::resample(wav,rate);
             if(scaled.left.empty()){error="Unsupported session rate for IR.";return false;}
@@ -80,7 +89,14 @@ class ExternalRig {
                 info.latency=models[0].latencySamples();
                 hasModel=true;
             }
-            if(setup.dual){
+            if(setup.singleIR){
+                // No second convolution, blend, offset or phase correction in single mode.
+                ir::Kernel k;
+                if(!makeSlot(setup,0,info.rate,k,error))return false;
+                single[0].prepare(k.left);
+                single[1].prepare(k.right.empty()?k.left:k.right);
+                oneIR=hasCab=true;
+            }else if(setup.dual){
                 ir::Kernel a,b;
                 if(!makeSlot(setup,0,info.rate,a,error)||!makeSlot(setup,1,info.rate,b,error))return false;
                 if(setup.align)info.alignment=ir::align(a.left,b.left,info.rate);
@@ -151,13 +167,14 @@ public:
     }
     bool configure(const RigSetup& next){
         juce::ScopedLock guard(lock);
-        if(next.a<0||next.a>3||next.b<0||next.b>3||
+        if(!next.validSources()||
            !std::isfinite(next.offsetMs)||std::abs(next.offsetMs)>20)return false;
         return rebuild(next,info.rate,false);
     }
     void write(juce::MemoryOutputStream& out)const{
         juce::ScopedLock guard(lock);
-        out.writeInt(settings.a);out.writeInt(settings.b);
+        // Preserve the original wire layout and all pre-existing cab IDs.
+        out.writeInt(settings.a|(settings.singleIR?0x100:0));out.writeInt(settings.b);
         out.writeBool(settings.dual);out.writeBool(settings.nam&&!settings.files[2].online);
         out.writeBool(settings.align);out.writeBool(settings.invert);
         out.writeDouble(settings.offsetMs);
@@ -176,10 +193,10 @@ public:
         auto read=[&]{
             if(!stream||stream->getNumBytesRemaining()<20)return false;
             auto& in=*stream;
-            s.a=in.readInt();s.b=in.readInt();
+            int first=in.readInt();s.a=first&~0x100;s.singleIR=(first&0x100)!=0;s.b=in.readInt();
             s.dual=in.readBool();s.nam=in.readBool();s.align=in.readBool();s.invert=in.readBool();
             s.offsetMs=in.readDouble();
-            if(s.a<0||s.a>3||s.b<0||s.b>3||!std::isfinite(s.offsetMs)||std::abs(s.offsetMs)>20)return false;
+            if(!s.validSources()||!std::isfinite(s.offsetMs)||std::abs(s.offsetMs)>20)return false;
             for(int i=0;i<3;i++){
                 if(in.getNumBytesRemaining()<5)return false;
                 const auto* start=static_cast<const char*>(in.getData())+in.getPosition();
