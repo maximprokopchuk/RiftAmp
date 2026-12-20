@@ -1,10 +1,12 @@
 # Signal chain and custom rigs
 
+> For the test branch, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
+
 [English manual](../README.md) · [На русском](RIG.ru.md)
 
 Open **Chain** to inspect the signal path. **Standard** plays the factory order. **Custom** plays your saved order, bypass switches and optional second path. Closing the map keeps the active route.
 
-![Main path and bank of bypassed effects](screens/rig/chain-editor.png)
+![Main path and effect families](screens/rig/chain-editor.png)
 
 ## Build a chain
 

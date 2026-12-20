@@ -677,6 +677,47 @@ public:
                 bundle=route.order[i-2]==Route::Fuzz&&route.order[i-1]==Route::Drive;
         }
     }
+    // Free routing schedules each circuit once over a small stereo span.
+    // Keep filters, envelopes and oscillator state in their original engine.
+    // Global input gain and the output guard belong to the graph boundaries.
+    void beginSpan(const Values& target,int n,float trimDb,ExternalPath* pathPtr,float amount,bool paired){
+        external=pathPtr;balance=amount;route={};bundle=paired;
+        update(target,n,trimDb);
+    }
+    void enterSpan(float* l,float* r,int n)noexcept{
+        for(int i=0;i<n;++i){
+            l[i]=amp[0].inputBlock.tick(l[i]*preGain);
+            r[i]=amp[1].inputBlock.tick(r[i]*preGain);
+        }
+    }
+    float leaveSpan(float x)const noexcept{
+        if(!std::isfinite(x))return 0;
+        const float t=std::abs(x*outputGain);
+        return std::copysign(t<.8f?t:.8f+.17f*sat((t-.8f)/.17f),x);
+    }
+    void renderNode(int id,float* l,float* r,int n)noexcept{
+        for(int i=0;i<n;++i){
+            if(id==Route::Delay){echoPair(l[i],r[i]);continue;}
+            if(id==Route::Reverb){reverbPair(l[i],r[i]);continue;}
+            if(id==Route::Gate)runGate(std::max(std::abs(l[i]),std::abs(r[i])));
+            float ph=0,wave=0;
+            if(id==Route::Phaser){
+                phase+=v[phaseSpeed]/sr;if(phase>=1)phase-=1;
+                const float hz=260*std::exp2(1.65f*(1+std::sin(phase*2*pi)));
+                const float g=std::tan(pi*std::min(.41f,hz/sr));ph=(g-1)/(g+1);
+            }
+            if(id==Route::Chorus){
+                chorusPhase+=v[chorusRate]/sr;if(chorusPhase>=1)chorusPhase-=1;
+                wave=std::sin(chorusPhase*2*pi);
+            }
+            if(id==Route::Amplifier){
+                modernMix=std::clamp(modernMix+(modernEnabled?modernStep:-modernStep),0.f,1.f);
+            }
+            l[i]=insert(id,amp[0],l[i],0,ph,wave);
+            r[i]=insert(id,amp[1],r[i],1,ph,-wave);
+            if(id==Route::Amplifier&&fadeLeft)--fadeLeft;
+        }
+    }
     void process(float* left,float* right,int frames,const Values& target,bool monoIn=false,float trimDb=0){
         if(!left || length==0)return;
         for(int start=0;start<frames;start+=64){

@@ -1,5 +1,7 @@
 # Parallel rig
 
+> For the test branch, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
+
 [Signal chain](RIG.md) · [На русском](PARALLEL.ru.md)
 
 Open [Chain](GRAPH.md) and click **+ Add path**. Lane B takes the same input and has its own native amp and effects. Select a block to edit it beneath the map.

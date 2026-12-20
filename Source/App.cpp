@@ -50,7 +50,7 @@ struct LiveIO final : AudioIODeviceCallback {
         float peak=0,wetPeak=0;
         const bool listen=in&&monitor.load();
         if(listen&&!monitoring){
-            proc.engine.discardTails();proc.parallel.discardTails();proc.pedals.discardTails();
+            proc.engine.discardTails();proc.parallel.discardTails();proc.pedals.discardTails();proc.matrix.discardTails();
         }
         monitoring=listen;
         const float target=listen?1.f:0.f;
@@ -668,6 +668,17 @@ static bool checkAudio(){
     if(FloatVectorOperations::findMaximum(l,1024)!=0)return false;
     test.monitor=true;test.render(in,out,2,1024);
     if(!(FloatVectorOperations::findMaximum(l,1024)>.001f&&FloatVectorOperations::findMaximum(r,1024)>.001f))return false;
+    // Exercise the new routing backend from the installed app on each platform.
+    auto chain=test.proc.flowSnapshot();
+    const int amp=chain.find(FlowNode::Native,0,Route::Amplifier);
+    if(amp<0||!chain.split(amp,amp+1)||!chain.addBlock(amp+3,Route::Amplifier,int(Head::Forge))||
+       !chain.split(amp+3,amp+4)||!chain.split(chain.count,chain.count)||!test.proc.applyFlow(chain))return false;
+    MemoryBlock routed;test.proc.getStateInformation(routed);
+    test.proc.matrix.clear();test.restore(routed);
+    if(!test.proc.matrix.active()||test.proc.flowSnapshot().count!=chain.count)return false;
+    test.monitor=true;test.render(in,out,2,1024);
+    if(!(FloatVectorOperations::findMaximum(l,1024)>.001f&&FloatVectorOperations::findMaximum(r,1024)>.001f))return false;
+    std::puts("Nested routing and session recall passed");
     test.start(44100,256);
     *test.proc.drumPlay=true;test.render(nullptr,out,1,1024);
     if(FloatVectorOperations::findMaximum(l,1024)<.005f)return false;

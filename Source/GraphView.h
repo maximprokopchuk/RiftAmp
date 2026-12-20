@@ -1,6 +1,6 @@
 #pragma once
 #include "GraphBlocks.h"
-#include "GraphGear.h"
+#include "EffectShelf.h"
 #include "UiLanguage.h"
 #include "ToneStatus.h"
 
@@ -56,8 +56,20 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     State state;
     graph::Palette palette;
     Button standard,advanced,split,done,solo[2],invert,undo,redo,reset,back,next,bypass,external;
-    Button pre,post,masterLink,mixer,edit,catalog;
-    int preCount=0,postCount=0,boardRev=-1,eqRev=-1,cabVoice=0;
+    Button masterLink,mixer,edit,catalog,shelfSwitch;
+    struct PhaserSetting {pedalGuide::Label name;float speed,mix;};
+    static constexpr PhaserSetting sweeps[]={
+        {{"Slow","Медленно"},.14f,3.2f},{{"Classic","Классика"},.43f,5.f},{{"Pulse","Пульс"},2.1f,5.6f}
+    };
+    Button sweep[std::size(sweeps)];
+    graph::PedalSection pre,post;
+    PedalBoard board;
+    std::array<graph::EffectCard,pedalGuide::groups> cards;
+    int group=-1,cardCount=0;
+    bool spares=false,browsing=false;
+    Button installed[PedalBoard::capacity];
+    int installedCount=0,slotIndices[PedalBoard::capacity]{};
+    int boardRev=-1,eqRev=-1,cabVoice=0;
     bool masterOn=false,mixing=false,ru=false,fromShelf=false;
     Control in[2],out[2],pan[2],blend;
     Combo head,voice,cab;
@@ -107,7 +119,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         return {};
     }
     int spareHit(Point p)const{
-        for(int i=0;i<bank().count;i++)if(spare(i).contains(p))return i;
+        if(spares)for(int i=0;i<bank().count;i++)if(spare(i).contains(p))return i;
         return -1;
     }
     Slot boundary(Point p)const{
@@ -141,6 +153,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
     void cancel(){
         pressed=target={};
         dragging=fromShelf=false;
+        showCards();
         repaint();
     }
     void dismiss(){
@@ -217,13 +230,117 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         changeTopology(s);
     }
     void choose(int l,int id){
-        mixing=false;lane=l;block=id;sync();
+        browsing=mixing=false;lane=l;block=id;sync();
     }
     void openBlock(int id){
-        if(!editBlock||(id<12&&lane!=0))return;
+        if(!editBlock||(id<12&&lane!=0&&pedalGuide::byBlock(id)<0))return;
         // Full-screen overlays stack above us. Closing one reveals the
         // selected block and path, without re-opening or rebuilding the map.
-        editBlock(0,id);
+        editBlock(lane,id);
+    }
+    void showCards(){
+        const bool show=!dragging||fromShelf;
+        catalog.setVisible(show);shelfSwitch.setVisible(show&&!spares&&group<0);
+        for(int i=0;i<int(cards.size());++i)cards[i].setVisible(show&&!spares&&i<cardCount);
+    }
+    void pickCard(int i){
+        refresh();
+        if(spares||i>=cardCount||dragging)return;
+        const auto& e=pedalGuide::entries[cards[i].index];
+        if(group<0){mixing=false;browsing=true;group=e.group;sync();return;}
+        if(!e.chain()){
+            if(addPedal)addPedal(lane,Pedal::Type(e.type));
+            return;
+        }
+        // Keep the block's stored location and controls, including when
+        // returning to a saved custom order. An active block is just selected.
+        choose(lane,e.block);
+        if(!state.activeLane(lane).active(e.block)){
+            auto s=state;s[lane].toggle(e.block);publish(s);
+        }
+    }
+    void updateShelf(){
+        const bool home=group<0&&!spares;
+        catalog.setButtonText(home?uiText("All models","Все модели"):uiText("‹  Types","‹  К типам"));
+        catalog.available(!home||bool(editBlock));
+        catalog.setTooltip(home?uiText("Browse the complete list","Показать полный список"):uiText("Back to effect types","К типам эффектов"));
+        shelfSwitch.setButtonText(uiText("Unused blocks","Не в цепи"));
+        shelfSwitch.setTooltip(uiText("Drag an unused block to any slot, including amp, cab and EQ",
+                                      "Перетащи снятый блок в любое место. Здесь же усилитель, кабинет и EQ."));
+        cardCount=0;
+        auto fill=[&](int i){
+            const auto& e=pedalGuide::entries[i];
+            const auto& model=pedalGuide::model(e);
+            auto& card=cards[cardCount++];
+            card.index=i;card.family=home;card.lane=lane;card.palette=palette;
+            const bool active=!home&&e.chain()&&state.activeLane(lane).active(e.block);
+            card.setToggleState(active,quiet);
+            card.setComponentID(home?"family"+String(e.group):e.chain()?"path"+String(e.block):"model"+String(e.type));
+            card.setButtonText(home?pedalGuide::shortFamily[e.group].text():String(model.name));
+            if(home){
+                String tip;int count=0;
+                for(auto& variant:pedalGuide::entries)if(variant.group==e.group){
+                    tip+=(tip.isEmpty()?String():"  /  ")+String(pedalGuide::model(variant).name);
+                    ++count;
+                }
+                card.setTooltip(tip);card.detail=String(count);
+            }else{
+                auto path=state.split()?uiText("To path ","В ветку ")+(lane?"B":"A"):uiText("To path","В цепь");
+                card.detail=e.chain()?(active?uiText("Edit","Настроить")+(state.split()?String(lane?" B":" A"):String()):"+ "+path):
+                     uiText("Place…","Куда добавить…");
+                if(!e.chain())for(int k=0;k<board.count;k++)if(board.slots[k].type==e.type){
+                    card.detail=uiText("+ Add another","+ Ещё одну");break;
+                }
+                card.setTooltip(e.description.text());
+            }
+            card.setTitle(card.getButtonText()+" "+card.detail);
+            card.repaint();
+        };
+        if(home){
+            for(int id:pedalGuide::shelfOrder)
+                for(int i=0;i<pedalGuide::count;i++)if(pedalGuide::entries[i].group==id){fill(i);break;}
+        }else if(!spares){
+            for(int i=0;i<pedalGuide::count;i++)if(pedalGuide::entries[i].group==group)fill(i);
+        }
+        for(int i=cardCount;i<int(cards.size());i++)cards[i].setComponentID({});
+        showCards();
+        installedCount=0;
+        if(browsing)for(int i=0;i<board.count;i++){
+            const auto& p=board.slots[i];
+            if(pedalGuide::entries[pedalGuide::byType(p.type)].group!=group)continue;
+            auto& key=installed[installedCount];
+            slotIndices[installedCount++]=i;
+            const auto side=i<board.split?uiText("Input","Вход"):uiText("Output","Выход");
+            const int position=i<board.split?i+1:i-board.split+1;
+            key.setButtonText(String(p.model().name)+"  ·  "+side+" "+String(position)+(p.enabled?String():uiText("  (off)","  (выкл)")));
+            key.setTooltip(uiText("Edit or replace this pedal","Настроить или заменить эту педаль"));
+            key.setVisible(true);
+        }
+        for(int i=installedCount;i<PedalBoard::capacity;i++)installed[i].setVisible(false);
+    }
+    void drawFamily(Graphics& g)const{
+        using namespace graph;
+        const auto& c=palette;
+        auto index=cards[0].index;
+        for(int i=0;i<cardCount;++i)if(cards[i].isMouseOver()||cards[i].hasKeyboardFocus(false))index=cards[i].index;
+        auto& entry=pedalGuide::entries[index];
+        auto title=pedalGuide::families[group].text();
+        if(installedCount){
+            label(g,{20,513,920,37},title+uiText("   /   Edit a pedal already on the board","   /   Настроить педаль в цепи"),20,c.ink,Justify::centredLeft);
+            return;
+        }
+        const auto name=String(pedalGuide::model(entry).name);
+        const auto target=entry.chain()?(state.split()?uiText("Path ","Ветка ")+(lane?"B":"A"):uiText("Built-in block","Встроенный блок")):
+                                         uiText("Shared pedal","Общая педаль");
+        plate(g,{17,521,926,156},c.panel,c.edge,8);
+        label(g,{39,530,880,42},title+"   /   "+name+"   ·   "+target,22,c.ink,Justify::centredLeft);
+        g.setColour(c.muted);g.setFont(juce::FontOptions(18.f));
+        g.drawFittedText(entry.description.text(),{39,573,880,52},Justify::centredLeft,2);
+        const auto instruction=entry.chain()?uiText("Select this block to add or edit it on the cable.",
+                                            "Выбери блок на карточке выше, чтобы добавить или настроить его."):
+                                  uiText("Choose the input or output before you add the pedal.",
+                                         "Перед добавлением выбери, где поставить педаль — на входе или на выходе.");
+        label(g,{39,632,880,31},instruction,17,c.signal[entry.chain()?lane:0],Justify::centredLeft);
     }
     void drop(Slot to,bool add){
         if(state.savedRoute())return;
@@ -257,8 +374,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         if(delaySamples!=proc.getLatencySamples()){delaySamples=proc.getLatencySamples();force=true;}
         if(boardRev!=proc.pedals.revision()){
             boardRev=proc.pedals.revision();
-            const auto board=proc.pedals.board();
-            preCount=board.split;postCount=board.count-preCount;force=true;
+            board=proc.pedals.board();force=true;
         }
         if(eqRev!=proc.masterEq.revision()){
             eqRev=proc.masterEq.revision();masterOn=proc.masterEq.snapshot().enabled;force=true;
@@ -324,6 +440,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         const auto& b=state[1];
         const auto current=state.activeLane(lane);
         const auto editable=!state.savedRoute();
+        const bool inspect=!mixing&&!browsing;
         auto t=uiText;
         setTitle(t("Signal chain","Цепь сигнала"));
         auto text=[](Button& button,const String& title){
@@ -354,18 +471,13 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         bypass.available(canToggle());bypass.glow=palette.signal[lane];
         text(edit,t("Open","Открыть")+(ru?String():" "+String(shortNames[block])));
         edit.setToggleState(true,quiet);
-        edit.setVisible(!mixing&&lane==0&&bool(editBlock));
-        for(auto* child:{&back,&next,&bypass})child->setVisible(!mixing);
-        text(pre,t("PRE · Pedals  ","PRE · Педали  ")+String(preCount));
-        text(post,t("POST · Pedals  ","POST · Педали  ")+String(postCount));
-        pre.setTooltip(t("Pedals before the signal paths","Педали перед ветками сигнала"));
-        post.setTooltip(t("Pedals after the paths are mixed","Педали после сведения веток"));
-        text(catalog,t("All effects · 38","Все эффекты · 38"));
-        catalog.setTooltip(t("Open the catalog of path effects and PRE / POST pedals",
-                             "Открыть каталог эффектов цепи и педалей PRE / POST"));
+        edit.setVisible(inspect&&(lane==0||pedalGuide::byBlock(block)>=0)&&bool(editBlock));
+        for(auto* child:{&back,&next,&bypass})child->setVisible(inspect);
+        pre.update(board,false,state.split());post.update(board,true,state.split());
+        pre.setEnabled(bool(editBlock));post.setEnabled(bool(editBlock));
+        updateShelf();
         text(masterLink,t("Master EQ","Мастер EQ"));
         masterLink.setToggleState(masterOn,quiet);
-        for(auto* child:{&pre,&post,&catalog})child->available(bool(editBlock));
         masterLink.available(bool(editBlock)||bool(editExternal));
         const int mix=juce::roundToInt(b.blend);
         text(mixer,t("Mixer   ","Микшер   ")+String(100-mix)+" / "+String(mix));
@@ -383,11 +495,19 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         invert.setVisible(mixing);invert.setToggleState(b.invert,quiet);
         blend.setVisible(mixing);blend.setTitle(t("Blend","Баланс"));blend.setValue(b.blend,quiet);
         enable(blend,!b.solo);
-        head.setVisible(!mixing&&block==Route::Amplifier&&!locked(lane,block));
+        head.setVisible(inspect&&block==Route::Amplifier&&!locked(lane,block));
         voice.setVisible(head.isVisible()&&!singleChannel(current.head));
-        cab.setVisible(!mixing&&block==Route::Cabinet&&!locked(lane,block)&&!(lane==0&&cabVoice));
-        external.setVisible(!mixing&&bool(editExternal)&&(block==Route::Equalizer||
+        cab.setVisible(inspect&&block==Route::Cabinet&&!locked(lane,block)&&!(lane==0&&cabVoice));
+        external.setVisible(inspect&&bool(editExternal)&&(block==Route::Equalizer||
             (lane==0&&(block==Route::Amplifier||block==Route::Cabinet))));
+        for(int i=0;i<int(std::size(sweeps));++i){
+            auto& key=sweep[i];const auto& v=sweeps[i];
+            key.setVisible(inspect&&block==Route::Phaser);
+            text(key,v.name.text());key.glow=palette.signal[lane];
+            key.setTooltip(t("Phaser settings","Настройки фейзера")+" · "+String(v.speed,2)+" Hz  /  "+t("Mix ","Микс ")+String(v.mix,1));
+            key.setToggleState(std::abs(current.values[phaseSpeed]-v.speed)<.001f&&
+                               std::abs(current.values[phaseMix]-v.mix)<.001f,quiet);
+        }
         text(external,block==Route::Equalizer?t("Master","Мастер"):block==Route::Amplifier?t("Models","Модели"):"Dual / IR");
         if(block==Route::Amplifier)external.setTooltip(t("Browse amps, NAM files and TONE3000","Усилители, файлы NAM и TONE3000"));
         head.setSelectedId(current.head+1,quiet);
@@ -397,7 +517,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         const int count=parameterCount(block);
         for(int i=0;i<int(dials.size());i++){
             auto& d=dials[i];
-            d.setVisible(!mixing&&!showingCapture()&&i<count);
+            d.setVisible(inspect&&!showingCapture()&&i<count);
             if(i>=count){ids[i]=-1;continue;}
             const int id=sliderIds[block][i];
             const auto& desc=spec[id];
@@ -420,7 +540,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         resized();repaint();
     }
     static void enable(Control& d,bool yes){d.setEnabled(yes);d.setAlpha(yes?1.f:.38f);}
-    void button(Button& b,const String& id,const String& title,const String& tip,std::function<void()> click){
+    void button(juce::TextButton& b,const String& id,const String& title,const String& tip,std::function<void()> click){
         b.setComponentID(id);b.setButtonText(title);b.setTooltip(tip);b.onClick=std::move(click);
         b.setMouseCursor(juce::MouseCursor::PointingHandCursor);
         addAndMakeVisible(b);
@@ -578,7 +698,7 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             auto b=node(slot);
             if(marker&&(target.index==i||target.index==i+1))b=b.translated(target.index==i?5.f:-5.f,0);
             const bool picked=dragging&&!fromShelf&&slot==pressed;
-            const bool selected=!mixing&&l==lane&&id==block;
+            const bool selected=!mixing&&!browsing&&l==lane&&id==block;
             const auto card=b.withSizeKeepingCentre(std::min(123.f,b.getWidth()),b.getHeight()-4);
             Graphics::ScopedSaveState save(g);
             if(picked)g.beginTransparencyLayer(.3f);
@@ -625,14 +745,10 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
             bool over=shelf().contains(pointer);
             plate(g,shelf().reduced(15,9),over?colour.withAlpha(.17f):c.dark,over?colour:c.edge,8,2);
             label(g,shelf(),uiText("Drop to remove from path","Отпустите, чтобы убрать из цепочки"),19,over?colour:c.ink);
-        }else{
+        }else if(spares){
+            label(g,{13,458,127,39},uiText("Drag to path","Тяни в цепь"),17,colour);
             const auto spareIds=bank();
-            if(!spareIds.count)label(g,shelf(),uiText("All blocks in use","Все блоки в цепи"),17,c.muted);
-            else{
-                label(g,{19,428,128,26},state.split()?uiText("Add to ","Добавить в ")+(lane?"B":"A"):uiText("Add block","Добавить блок"),18,colour,Justify::centredLeft);
-                label(g,{19,453,128,24},state.savedRoute()?uiText("Click to add","Нажми на блок"):
-                      uiText("Click or drag","Нажми или тяни"),15,c.muted,Justify::centredLeft);
-            }
+            if(!spareIds.count)label(g,{148,412,796,87},uiText("All blocks in use","Все блоки в цепи"),17,c.muted);
             for(int i=0;i<spareIds.count;i++){
                 auto b=spare(i);
                 int id=spareIds.ids[i];
@@ -642,6 +758,8 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
                 label(g,b.removeFromBottom(24),"+ "+caption(lane,id),16,c.ink);
             }
         }
+        if(group>=0&&!dragging)
+            label(g,{13,458,127,39},pedalGuide::shortFamily[group].text(),18,colour);
         if(dragging){
             // The marker is snapped to a gap and may be far from the
             // pointer on short paths. Put the ghost on the free side.
@@ -673,12 +791,18 @@ class GraphView final:public juce::Component,private juce::Timer,private GraphBl
         if(dragging)return t("Drop on the cable or press Esc to cancel","Перетащите на линию сигнала. Esc для отмены");
         if(state[0].values[power]<.5f)return t("RIFT power is off","RIFT выключен");
         if(state.split()&&!connected())return t("Latency outside mixer range. Only A is audible.","Задержка вне диапазона микшера. Звучит только A.");
+        if(spares)return t("Click to add or drag a block to its place on the cable.",
+                          "Нажми для добавления или перетащи блок на нужное место в цепи.");
+        if(group>=0)return state.split()?t("Path blocks affect only the selected path. Input and output pedals affect both.",
+                            "Блоки ветки работают только в ней. Педали на входе и выходе общие для обеих веток."):
+                            t("Drag a path block to reorder it. Input and output pedals sit before and after the path.",
+                            "Блоки в цепи можно перетаскивать. Входные педали звучат до цепи, выходные — после.");
         if(mixing)return t("Select a block to edit it. Disconnect B keeps its settings for later.",
                            "Нажми на блок для настройки. При отключении B настройки сохраняются.");
         if(state.split())return t("Click to edit here. Drag across paths to copy or replace a block.",
                                   "Клик для настройки здесь. Перетащи блок в другую ветку для копирования или замены.");
-        if(!state.advanced())return t("Click a block to adjust it. Drag to change the order and create a custom route.",
-                                        "Нажми на блок для настройки. Перетащи его, чтобы изменить порядок и создать свой маршрут.");
+        if(!state.advanced())return t("Pick a type below the path to see its models. Drag blocks on the cable to change their order.",
+                                        "Выбери тип эффекта под цепью, чтобы увидеть модели. Блоки на линии можно перетаскивать.");
         return t("Click to adjust. Double-click to open. Drag down to remove a block from the path.",
                  "Нажми для настройки. Двойной клик откроет редактор. Перетащи блок вниз, чтобы убрать его из ветки.");
     }
@@ -686,6 +810,15 @@ public:
     std::function<void()> dismissed;
     std::function<void(int,int)> editBlock;
     std::function<void(int)> editExternal;
+    std::function<void(int,Pedal::Type)> addPedal;
+    std::function<void(int,int)> editPedal;
+    void changeB(int id,const std::function<void(ParallelState&)>& change){
+        refresh();
+        if(!state.split()||pedalGuide::byBlock(id)<0)return;
+        auto nextState=state;
+        change(nextState[1]);
+        publish(nextState);
+    }
     explicit GraphView(Processor& p):proc(p){
         setComponentID("graphView");setTitle("Signal graph");setWantsKeyboardFocus(true);
         ids.fill(-1);
@@ -693,14 +826,34 @@ public:
         button(advanced,"advanced","Custom","",[this]{selectRoute(true);});
         button(pre,"pre","Pre","",[this]{openBlock(12);});
         button(post,"post","Post","",[this]{openBlock(13);});
-        button(catalog,"catalog","All effects","",[this]{openBlock(15);});
+        button(catalog,"catalog","All models","",[this]{
+            if(group<0&&!spares){openBlock(15);return;}
+            browsing=spares=false;group=-1;sync();
+        });
+        button(shelfSwitch,"spares","Off blocks","",[this]{spares=true;group=-1;sync();});
+        for(int i=0;i<int(cards.size());i++){
+            button(cards[i],"","","",[this,i]{pickCard(i);});
+            cards[i].onStateChange=[this]{if(browsing)repaint();};
+        }
+        for(int i=0;i<PedalBoard::capacity;i++)
+            button(installed[i],"installed"+String(i),"","",[this,i]{
+                if(boardRev!=proc.pedals.revision()){refresh();return;}
+                if(editPedal&&i<installedCount)editPedal(lane,slotIndices[i]);
+            });
+        for(int i=0;i<int(std::size(sweeps));++i)
+            button(sweep[i],"sweep"+String(i),"","",[this,i]{
+                refresh();
+                if(block!=Route::Phaser||mixing)return;
+                auto s=state;s[lane].values[phaseSpeed]=sweeps[i].speed;s[lane].values[phaseMix]=sweeps[i].mix;
+                publish(s);
+            });
         button(masterLink,"master","Master","",[this]{
             if(editBlock)openBlock(14);
             else if(editExternal)editExternal(3);
         });
         button(edit,"edit","Edit","",[this]{openBlock(block);});
-        button(mixer,"mixer","Mixer","",[this]{mixing=!mixing;sync();});
-        button(split,"split","Add path","Add or disconnect a parallel path", [this]{branch(!state.split());mixing=state.split();sync();});
+        button(mixer,"mixer","Mixer","",[this]{browsing=false;group=-1;mixing=!mixing;sync();});
+        button(split,"split","Add path","Add or disconnect a parallel path", [this]{browsing=false;group=-1;branch(!state.split());mixing=state.split();sync();});
         button(done,"done","Done","Close the graph (Esc)",[this]{dismiss();});
         button(undo,"undo","Undo","Undo the last graph edit",[this]{recall(previous,future);});
         button(redo,"redo","Redo","Redo the last graph edit",[this]{recall(future,previous);});
@@ -729,14 +882,23 @@ public:
     }
     ~GraphView()override{meter(false);finishGesture();}
     void open(){
-        cancel();refresh(true);setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
+        cancel();refresh(true);
+        // A preset loaded while the map was closed can remove the last
+        // selection. Do not show orphaned controls under a different rig.
+        if(!isVisible()&&!mixing&&selectedPosition()<0){
+            auto path=row(lane);
+            if(path.count)choose(lane,path.index(Route::Amplifier)>=0?Route::Amplifier:path.ids[0]);
+        }
+        setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
     }
     void visibilityChanged()override{
         meter(isVisible());
-        if(!isVisible()){cancel();finishGesture();}
+        if(!isVisible()){group=-1;browsing=spares=false;cancel();finishGesture();}
     }
     void applyTheme(const Theme& theme){
         palette.set(theme);
+        pre.palette=post.palette=palette;
+        for(auto& card:cards)card.palette=palette;
         for(auto* child:getChildren())if(auto* b=dynamic_cast<Button*>(child)){
             b->palette=palette;
             b->glow=palette.signal[b==&split||b==&solo[1]||b==&invert];
@@ -760,14 +922,19 @@ public:
         // Keep the action on the path it affects. The mixer is absent on a
         // single path and there is no hidden drag target at the input.
         place(split,state.split()?Box(625,title(1).getY()+1,169,33):Box(742,title(0).getY(),170,36));
-        place(pre,{15,67,158,38});place(mixer,{201,67,174,38});place(post,{403,67,158,38});
-        place(masterLink,{589,67,138,38});place(catalog,{760,67,185,38});
+        place(pre,{15,63,255,48});place(mixer,{298,67,193,38});place(post,{519,63,255,48});
+        place(masterLink,{802,67,143,38});
+        place(catalog,{13,414,127,39});place(shelfSwitch,{13,458,127,39});
+        for(int i=0;i<installedCount;i++)
+            place(installed[i],{17.f+232*(i%4),553.f+45*(i/4),227,41});
+        for(int i=0;i<cardCount;i++)place(cards[i],cell({148,413,799,84},cardCount,i).reduced(2,0));
         for(int i=0;i<2;i++){
             const float x=48+468.f*i;
             place(in[i],{x,595,131,54});place(out[i],{x+142,595,134,54});place(pan[i],{x+287,595,133,54});
             place(solo[i],{809,title(i).getY()+1,86,33});
         }
         place(blend,{544,515,372,56});place(invert,{340,524,152,38});
+        for(int i=0;i<int(std::size(sweeps));++i)place(sweep[i],{207.f+109*i,516,104,37});
         place(head,{207,516,111,37});place(voice,{323,516,94,37});
         place(cab,{207,516,210,37});place(external,{422,516,106,37});
         place(back,{538,516,83,37});place(next,{626,516,83,37});place(bypass,{714,516,89,37});place(edit,{808,516,138,37});
@@ -785,15 +952,15 @@ public:
         g.fillAll(c.base);
         g.addTransform(juce::AffineTransform::scale(scale()).translated(origin().x,origin().y));
         label(g,{168,10,138,40},uiText("Signal chain","Цепь сигнала"),21,c.ink);
-        if(!state.split())label(g,{201,67,174,38},uiText("Main path","Основная ветка"),18,c.signal[0]);
-        for(float x:{187.f,389.f,575.f})arrow(g,{x,86},c.muted);
+        if(!state.split())label(g,{298,67,193,38},uiText("Main path","Основная ветка"),18,c.signal[0]);
+        for(float x:{284.f,505.f,788.f})arrow(g,{x,86},c.muted);
         g.setColour(c.edge);
         g.drawLine(619,15,619,45);
-        g.drawLine(743,71,743,101);
         drawGraph(g);
         g.setColour(c.edge);
         for(float y:{59.f,114.f,406.f,505.f,694.f})g.drawLine(1,y,width-1,y);
-        if(mixing){
+        if(browsing)drawFamily(g);
+        else if(mixing){
             label(g,{28,518,200,53},uiText("Mixer","Микшер"),26,c.ink,Justify::centredLeft);
             for(int i=0;i<2;i++){
                 auto box=Box(16+468.f*i,599,28,40);
@@ -856,6 +1023,7 @@ public:
         refresh();cancel();
         pointer=local(e);
         for(int l=0;l<=int(state.split());l++)if(title(l).contains(pointer)){
+            if(browsing){lane=l;sync();return;}
             const auto ids=row(l);
             choose(l,ids.index(block)>=0||!ids.count?block:ids.ids[0]);return;
         }
@@ -870,7 +1038,7 @@ public:
         if(!pressed.valid())return;
         if(!dragging&&e.getDistanceFromDragStart()<(e.source.isTouch()?8:4))return;
         if(state.savedRoute()){cancel();return;}
-        dragging=true;pointer=local(e);target=boundary(pointer);repaint();
+        dragging=true;showCards();pointer=local(e);target=boundary(pointer);repaint();
     }
     void mouseUp(const juce::MouseEvent& e)override{
         refresh();
@@ -889,12 +1057,18 @@ public:
             else drop({lane,row(lane).count},true);
         }
         else if(click&&e.getNumberOfClicks()==2&&!e.mods.isPopupMenu())openBlock(block);
+        else if(click&&!spares){
+            int id=pedalGuide::byBlock(block);
+            group=id<0?-1:pedalGuide::entries[id].group;
+            sync();
+        }
     }
     bool keyPressed(const juce::KeyPress& k)override{
         using K=juce::KeyPress;
         if(k==K::escapeKey){
             if(pressed.valid())cancel();
             else if(mixing){mixing=false;sync();}
+            else if(group>=0||spares){group=-1;browsing=spares=false;sync();}
             else dismiss();
             return true;
         }
@@ -904,7 +1078,8 @@ public:
             else recall(previous,future);
             return true;
         }
-        if(k==K::returnKey&&lane==0&&editBlock){openBlock(block);return true;}
+        if(browsing&&(k==K::returnKey||k==K::spaceKey))return false;
+        if(k==K::returnKey&&(lane==0||pedalGuide::byBlock(block)>=0)&&editBlock){openBlock(block);return true;}
         if(k==K::spaceKey){
             // Standalone constructs Processor directly (Undefined). In a
             // plug-in, leave the transport shortcut to the host.
@@ -916,10 +1091,12 @@ public:
         if(k==K::upKey||k==K::downKey){
             int l=k==K::upKey?0:1;
             if(l&&!state.split())return false;
+            if(browsing){lane=l;sync();return true;}
             auto ids=row(l);choose(l,ids.count?ids.ids[juce::jlimit(0,ids.count-1,selectedPosition())]:block);
             return true;
         }
         if(k.getKeyCode()==K::leftKey||k.getKeyCode()==K::rightKey){
+            if(browsing)return false;
             int d=k.getKeyCode()==K::leftKey?-1:1;
             if(k.getModifiers().isShiftDown())shift(d);
             else if(auto ids=row(lane);ids.count)choose(lane,ids.ids[juce::jlimit(0,ids.count-1,selectedPosition()+d)]);

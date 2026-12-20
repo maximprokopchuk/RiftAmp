@@ -112,7 +112,7 @@ int main(){
         CHECK(click("earlier")&&p.route().advanced&&click("undo")&&p.route().pack()==initial);
         CHECK(click("bypass")&&p.route().advanced&&!p.enabledBlock(6));
         CHECK(click("undo")&&p.route().pack()==initial&&p.enabledBlock(6));
-        tap(spare(0,10));CHECK(p.route().advanced&&p.enabledBlock(10));
+        CHECK(click("spares"));tap(spare(0,10));CHECK(p.route().advanced&&p.enabledBlock(10));
         CHECK(click("undo")&&!p.enabledBlock(10)&&p.route().pack()==initial);
         CHECK(render()>0&&p.parallel.takePeak(0)>0&&p.parallel.takePeak(1)==0);
         const auto jack=at(32,260);
@@ -230,13 +230,14 @@ int main(){
         CHECK(click("standard")&&!p.route().advanced&&view.isVisible()&&p.enabledBlock(6));
         const auto stored=p.route().pack();
         CHECK(!click("split")&&!click("mixer")&&!click("earlier"));
+        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&view.isVisible()); // close drag shelf
         CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&!view.isVisible());
         view.open();tap(node(0,6));
         CHECK(set("A-gain",4.4)&&std::abs(p.read(gain)-4.4)<.001f&&p.route().pack()==stored);
         CHECK(click("undo")&&p.route().pack()==stored&&!click("bypass"));
         drag(node(0,0),spot(0,4));CHECK(p.route().pack()==stored);
         tap(node(0,10));CHECK(click("bypass")&&!p.enabledBlock(10)&&p.route().pack()==stored);
-        tap(spare(0,10));CHECK(p.enabledBlock(10)&&p.route().pack()==stored);
+        CHECK(click("catalog")&&click("spares"));tap(spare(0,10));CHECK(p.enabledBlock(10)&&p.route().pack()==stored);
         if(w==990){
             view.editBlock=[](int,int){};view.open();CHECK(save("saved"));
             view.editBlock={};view.open();
@@ -284,6 +285,7 @@ int main(){
             if(id%2)tap(node(0,id),2);else CHECK(click("edit"));
             CHECK(view.isVisible()&&openLane==0&&openId==id);
         }
+        CHECK(click("catalog")); // back from the drag shelf
         for(int id=12;id<=15;id++){
             view.open();CHECK(click(id==12?"pre":id==13?"post":id==14?"master":"catalog"));
             CHECK(view.isVisible()&&openLane==0&&openId==id);

@@ -1,6 +1,8 @@
 # Pedalboard
 
-Open **Pedals → + Add effect** or **FX → + Add effect**. The first opens on PRE and the second on POST. In Chain use **PRE · Pedals** or **POST · Pedals** above the signal map.
+> For the test branch, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
+
+Open **Chain** and choose a type under the cable, or click **All models**. Click the input or output above the cable to open that section. When the section is empty, the picker shows only pedals you can put there. **Pedals → + Add effect** and **FX → + Add effect** also open the catalog with input or output preselected.
 
 ![All 38 effects grouped by family](screens/ui/catalog.png)
 
@@ -8,19 +10,19 @@ Nine **Path** models edit the built-in blocks directly. The other 29 are **Board
 
 ![Stereo ping pong with separate width and mix controls](screens/ui/delay.png)
 
-PRE receives the guitar before the two paths. POST receives the mixed paths. The practice drums sit outside the pedalboard.
+Input pedals receive the guitar before the two paths. Output pedals receive the mixed paths before Master EQ. The practice drums sit outside the pedalboard.
 
 ![Pedalboard editor](screens/ui/board.png)
 
-A board holds **12 instances total**. Use **Duplicate** to copy a sound with independent controls. Drag a row above or below the main rig to change the order. The **Earlier**, **Later** and **Move to PRE/POST** buttons work too. Click a row to edit it, drag a knob vertically and double-click to reset that knob. Click a row LED or the metal footswitch to bypass one pedal. Closing the board leaves the effects running.
+A board holds **12 instances total**. Use **Duplicate** to copy a sound with independent controls. Drag a row above or below the main rig to change the order. The **Earlier**, **Later** and **Move to input** or **Move to output** buttons work too. Click a row to edit it, drag a knob vertically and double-click to reset that knob. Click a row LED or the metal footswitch to bypass one pedal. Closing the board leaves the effects running.
 
-With the board focused, Space toggles the selected effect, Up and Down move it within its section, Delete removes it and Escape closes the panel. During a drag, Escape cancels the move.
+With the board focused, Up and Down select a pedal, Delete removes it and Escape closes the panel. During a drag, Escape cancels the move.
 
 ## Starting points
 
-- **Tight rhythm** — put Razor in PRE. Start at Drive 12%, Attack 55%, Level +3 dB. Reduce the built-in boost if the pick gets harsh. Add Latch before Razor only if needed. Lower its threshold until quiet taps open it reliably.
-- **Singing lead** — use Press before Amber. Set the compressor to 3:1 with a 16 ms attack. Put Spool at 340 ms, 26% Feedback and 18% Mix in POST, followed by Alloy at 14% Mix.
-- **Wide ambient** — add Twin in PRE at +7 and −5 semitones. Start with Blend 25%. Put Halo in POST with Glow 35% and Mix 24%. Reduce the rig's own reverb when stacking tails.
+- **Tight rhythm** — put Razor at the input. Start at Drive 12%, Attack 55%, Level +3 dB. Reduce the built-in boost if the pick gets harsh. Add Latch before Razor only if needed. Lower its threshold until quiet taps open it reliably.
+- **Singing lead** — use Press before Amber. Set the compressor to 3:1 with a 16 ms attack. Put Spool at 340 ms, 26% Feedback and 18% Mix at the output, followed by Alloy at 14% Mix.
+- **Wide ambient** — add Twin at the input at +7 and −5 semitones. Start with Blend 25%. Put Halo at the output with Glow 35% and Mix 24%. Reduce the rig's own reverb when stacking tails.
 
 ## Circuits
 
@@ -56,11 +58,11 @@ With the board focused, Space toggles the selected effect, Up and Down move it w
 | Auto-Wah | Pick strength moves a resonant bandpass filter. Adjust Sensitivity to your pickups before raising Resonance. |
 | Octave Fuzz | Rectification adds an upper octave before clipping. Use the neck pickup for single notes above the 12th fret. |
 
-The three drives oversample the nonlinear stage at 2× and include output Level and Blend controls. Each active POST chain has an output guard that starts at 0.94 linear amplitude. It protects sample peaks before drums. Inter-sample peaks and the final drum mix can still exceed that level.
+The three drives oversample the nonlinear stage at 2× and include output Level and Blend controls. Each active output chain has an output guard that starts at 0.94 linear amplitude. It protects sample peaks before drums. Inter-sample peaks and the final drum mix can still exceed that level.
 
 ## Sessions and limits
 
-New boards start empty. Session state stores the order, bypass switches and four controls for each slot. Audio in the delay lines is transient. Bypassing, deleting or moving an effect between PRE and POST clears that effect's tail. These are immediate edits and can click during sustained notes. The pitch effects work best with one note at a time and introduce their own shifting delay. Complex chords and sharp attacks can produce modulation.
+New boards start empty. Session state stores the order, bypass switches and four controls for each slot. Audio in the delay lines is transient. Bypassing, deleting or moving an effect between input and output clears that effect's tail. These are immediate edits and can click during sustained notes. The pitch effects work best with one note at a time and introduce their own shifting delay. Complex chords and sharp attacks can produce modulation.
 
 ## Regression tests
 

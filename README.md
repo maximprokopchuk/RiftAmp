@@ -2,7 +2,9 @@
 
 **English** · [Русский](README.ru.md)
 
-[Signal chain, custom cabinets, NAM and playback quality](docs/RIG.md)
+[Free signal chain and parallel routing](docs/GRAPH.md) · [Cabinets, NAM and playback quality](docs/RIG.md)
+
+> The new chain editor is available in the test branch. The release installer below still contains the original 0.23.0 Beta 1 editor.
 
 **[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.23.0-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
@@ -12,13 +14,13 @@
 
 ### Editing a rig
 
-- **Chain** shows the current path without changing the sound. Click a block to adjust it under the map. Double-click or choose **Open** on the main path for the full editor. **Back to chain** or **Esc** returns to the selected block.
+- **Chain** shows the route without changing the sound. Click a block to adjust it below the map. **Open** on the primary amp, cab or graphic EQ shows the full editor. **Back to chain** returns to the map.
 - **Amp → model name** shows all five built-in amps, local NAM files and recent TONE3000 previews. Select any tile to switch. Removing a capture from the list leaves your original file on disk. Online sounds are temporary.
 - **Cab → Model → + IR WAV** loads one WAV directly. Click the cabinet name for the gallery and **My IRs**. In **Dual**, either slot can use any of the six cabinets or a WAV. The mixer is independent of the second guitar path.
 - **Gate** starts at its minimum of −90 dB (off) on all 10 factory presets. Projects keep their saved thresholds. The animated **ON / OFF** switch controls processing and drum sound.
-- **FX → + Add effect** now includes Flanger, Tremolo, Vibrato, Ring Mod, Bitcrusher, Auto-Wah and Octave Fuzz. Choose **PRE** or **POST**, then **Add**. Try Flanger at 50% Mix after the cab or Auto-Wah before drive.
+- Click **+** on any cable for Flanger, Tremolo, Vibrato, Ring Mod, Bitcrusher, Auto-Wah, Octave Fuzz and more. Try Flanger at 50% Mix after the cab or Auto-Wah before drive.
 
-![Single chain and controls for the selected block](docs/screens/rig/chain-editor.png)
+![Single chain and controls for the selected block](docs/screens/flow/flow-en.png)
 ![Amp gallery with example captures](docs/screens/rig/amp-gallery.png)
 ![Single user impulse](docs/screens/rig/single-ir.png)
 
@@ -37,7 +39,7 @@
 
 - The arrows beside the preset name preview the previous or next factory tone. **Apply** keeps it. **Cancel** or **Esc** restores the previous tone and scenes. The curved arrows undo and redo controls on the main panel.
 - Choose **Save → Save copy** to keep a variation. **Update preset** writes to the user preset you opened.
-- Choose **Chain → + Add path** to blend a second amp. The A and B labels appear when both paths are connected. Saved parallel rigs still load.
+- Select the amp in **Chain** and click **+ Parallel**. Click **+** in B to add a second amp. Each split has its own mixer. [Follow the walkthrough](docs/GRAPH.md).
 
 ### Strike
 
@@ -49,7 +51,7 @@ Load **01 Pressure**. If an external capture is active, pick **Strike** in the a
 
 ### TONE3000 on the Amp page
 
-Open **Amp → model name → TONE3000**. RIFT checks the other NAM architecture when the first list is empty. Scroll the pack description, turn down your monitors, then select **Load model → Go to Amp**. The Amp page and the T3K block on path A show the loaded capture and its creator.
+Open **Amp → model name → TONE3000**. RIFT checks the other NAM architecture when the first list is empty. Scroll the pack description, turn down your monitors, then select **Load model → Go to Amp**. The Amp page shows the current capture and creator.
 
 For Amp + Cab models, try switching off RIFT Cab. Pinning saves a pack and its A1 or A2 version. Load the model again after reopening your project. [Guide and screenshots](docs/TONE3000.md)
 
@@ -65,17 +67,17 @@ Pedals, Amp, Cab, EQ and FX stay in place when you change routing. Click the mod
 
 ![Original skin with the section controls and the practice strip](docs/screens/amp.png)
 
-**Chain** shows the signal from IN to OUT. Drag a block along the cable to move it or into the bank to bypass it. Your first rearrangement creates a **Custom** route. If you have a saved custom route, select it before editing its order. **Standard** plays the factory order and keeps the custom settings. **Main panel** closes the map with the selected route intact.
+**Chain** follows the guitar from IN to OUT. Click a plus sign to insert a block at that point. Drag a block to another plus sign to move it. **On** bypasses the selected block. **Fit chain** shows large rigs. **Main panel** closes the map.
 
-![Two parallel amp paths with an effects bank underneath](docs/screens/rig/graph.png)
+![Two amps feeding one cab](docs/screens/flow/mix-en.png)
 
 ### Build a stereo delay and chorus sound
 
-1. Open **FX → + Add effect**. Each of the 38 models includes an explanation, a playing tip and starting settings.
-2. Select **Ping Pong** and start with 375 ms. Choose **POST** and click **Add**. Use a stereo output to hear the repeats alternate.
-3. Try **Analog**, **Tri** or **Dimension** for chorus. The nine path effects change the sound immediately. You can adjust any of the 29 board pedals before inserting it. PRE and POST share 12 slots.
+1. Click **+** after the cabinet. Try **Delay → Ping Pong** at 375 ms. Use stereo to hear alternating repeats.
+2. Insert **Chorus → Analog**, **Tri** or **Dimension**. Use **Replace** to change a model while preserving position and bypass. **Guide** explains the current pedal.
+3. Choose **+ Parallel** on either pedal for an independent dry path. Use the mixer to set levels and pan. Add further splits in series or inside a branch. [See the routing guide](docs/GRAPH.md).
 
-![The delay family with the Ping Pong model selected](docs/screens/ui/delay.png)
+![Delay models in the chain editor](docs/screens/flow/models-en.png)
 
 ### Draw an EQ curve
 
@@ -98,11 +100,11 @@ Choose **Drums** for the step editor. **Live · Scenes** holds four scenes and l
 
 Try [Pulse](docs/examples/Pulse.rift) and [Pulse Room](docs/examples/Pulse%20Room.rift) on the same riff. Download the raw files, then use **preset name → Import** and select a tone under **My tones**. Drag [the MIDI example](docs/examples/DrumSong.mid) into a drum instrument track at 168 BPM in 4/4.
 
-![Pedal catalog](docs/screens/ui/catalog.png)
+![Pedal catalog](docs/screens/flow/types-en.png)
 
 | Try it | Start here |
 |---|---|
-| Blend two paths | Open [Signal graph](docs/GRAPH.md) and choose **Chain**. Click **+ Add path** and adjust **Blend**. **Disconnect B** keeps your settings for next time. |
+| Blend two paths | Select the amp in [Chain](docs/GRAPH.md), click **+ Parallel**, add a head in B and adjust **Blend**. |
 | Tighten palm mutes | Enable [Master EQ](docs/MASTER_EQ.md). Add a point in Dynamic near 155 Hz and try a negative Range. Adjust Threshold until loud hits trigger the cut. Use the analyzer and three-band compressor to check the low end. |
 | Change the amp response | In [Iron](docs/POWER.md#iron), try 47% Grid drive, 38% Supply drop, 100 ms Recovery and 42% Transformer. Pick and position two [microphones](docs/POWER.md#cabinet), then add early reflections in [Room](docs/POWER.md#room). |
 | Compare captures | Add a folder in [NAM library](docs/NAM-LIBRARY.md), star favorites and compare models using Store A and Store B. Connected TONE3000 packs also support filtering by model name. |
@@ -139,17 +141,17 @@ Search the **10 factory tones** by name, style or amp. Try **08 Fast Lane** for 
 
 | Menu | What to try |
 |---|---|
-| [Pedalboard](docs/PEDALS.md) | Add Razor before the amp and Spool after it. Use up to 12 slots across PRE and POST, with 29 board models. |
+| [Pedals](docs/GRAPH.md) | Choose among nine effect families. Try a boost before the amp and Spool after the cabinet. |
 | [Power stage](docs/POWER.md) | Compare the stock output stage with EL34, 6L6 and KT88. Adjust sag, bias, resonance and response. |
 | [Microphones](docs/POWER.md#cabinet) | Choose two microphones from four types. Move one at a time to hear how distance changes the blend. |
-| [Parallel amps](docs/PARALLEL.md) | In Chain, mix two rigs at once. Set the second amp to 25% and listen in mono before panning. |
+| [Parallel amps](docs/GRAPH.md) | In Chain, mix two rigs at once. Set the second amp to 25% and listen in mono before panning. |
 | [Drum editor](docs/DRUMS.md) | Edit 11 lanes across 32 steps, change hit strength and adjust cymbals. Try Double kick, Fill and Live kit. |
 | [Preset library](docs/TONES.md) | Search by genre, star favourites, save variations and exchange local `.rift` files. |
 | [GitHub releases](docs/UPDATES.md) | Open the releases page in your browser. The app makes no automatic update requests. |
 
 | Pedalboard | Microphones |
 |---|---|
-| ![Pre and post pedal slots](docs/screens/ui/board.png) | ![Two movable mics](docs/screens/cab.png) |
+| ![Pedal settings and tips](docs/screens/flow/guide-en.png) | ![Two movable mics](docs/screens/cab.png) |
 | **Parallel amps** | **Drum editor** |
 | ![Parallel rig mixer](docs/screens/ui/mixer.png) | ![Drum step editor](docs/screens/drums.png) |
 

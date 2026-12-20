@@ -73,7 +73,7 @@ jobs:
           # Isolate test objects and X sessions. The release binaries below
           # are compiled separately with the shipping optimizations.
           printf '%s\n' nam chain_view tone host library foot faces power_view parallel_view drum_view pedal_view next \
-            diagnostics song scenes graph_view master_eq_view nam_library stage integration | \
+            diagnostics song scenes graph_view master_eq_view nam_library stage integration flow | \
             xargs -P2 -n1 xvfb-run -a bash Build/app-unix.sh
           bash Build/app-unix.sh suite
           bash Build/linux-installer.sh
