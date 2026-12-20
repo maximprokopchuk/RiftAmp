@@ -11,6 +11,10 @@ class LibraryView final:public Component,private ListBoxModel {
     StringArray stars;
     TextEditor query,name;
     TextButton factory{"Factory"},user{"My tones"},liked{"Favourites"},done{"Done"},save{"Save"},saveAs{"Save as"},importFile{"Import"},exportFile{"Export"};
+    TextButton cancel{"Cancel"},audition{"Preview"},savePage{"Save preset"};
+    bool saving=false,direct=false;
+    unsigned saveGeneration=0;
+    String previewKey;
     ComboBox amp;
     ListBox list{"Preset list",this};
     int group=0;
@@ -24,8 +28,34 @@ class LibraryView final:public Component,private ListBoxModel {
         return lib.custom&&lib.source.generation==lib.generation.load()&&
                lib.source.file.getParentDirectory()==root&&lib.source.original.isNotEmpty();
     }
+    bool previewing()const{
+        return !originalTone.isVoid()&&previewGeneration==proc.library.generation.load();
+    }
     void updateSave(){
-        save.setEnabled(hasSource()&&name.getText().trim()==proc.patchName());
+        bool validName=name.getText().trim().isNotEmpty();
+        save.setEnabled(hasSource()&&validName&&name.getText().trim()==proc.patchName());
+        saveAs.setEnabled(validName);
+        repaint();
+    }
+    void updateActions(){
+        audition.setEnabled(isPositiveAndBelow(list.getSelectedRow(),getNumRows()));
+        done.setEnabled(previewing()&&(!audition.isEnabled()||shown[size_t(list.getSelectedRow())].key==previewKey));
+        cancel.setButtonText(saving&&!direct?uiText("Back","Назад"):uiText("Cancel","Отмена"));
+    }
+    void page(bool edit){
+        saving=edit;
+        for(Component* child:std::array<Component*,10>{&query,&factory,&user,&liked,&amp,&list,&importFile,&audition,&done,&savePage})child->setVisible(!saving);
+        for(Component* child:std::array<Component*,3>{&name,&save,&saveAs})child->setVisible(saving);
+        if(saving)saveGeneration=proc.library.generation.load();else list.setVisible(getNumRows()>0);
+        notice.clear();resized();updateActions();updateSave();
+        if(isShowing()){
+            if(saving){name.grabKeyboardFocus();name.selectAll();}
+            else if(list.isShowing())list.grabKeyboardFocus();else query.grabKeyboardFocus();
+        }
+    }
+    void back(){
+        if(saving&&!direct)page(false);
+        else close(true);
     }
     void cancelPreview(){
         auto& lib=proc.library;
@@ -36,13 +66,13 @@ class LibraryView final:public Component,private ListBoxModel {
     }
     void close(bool cancel=false){
         if(cancel)cancelPreview();
-        originalTone=var{};originalSource={};
+        originalTone=var{};originalSource={};previewKey.clear();
         setVisible(false);
         if(auto* parent=getParentComponent())parent->repaint();
     }
     std::unique_ptr<FileChooser> chooser;
     Colour accent{0xffffa448};
-    Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(jmin(850,getWidth()-28),jmin(620,getHeight()-26));}
+    Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(jmin(saving?666:926,getWidth()-28),jmin(saving?322:680,getHeight()-26));}
     int getNumRows()override{return int(shown.size());}
     void paintListBoxItem(int i,Graphics& g,int w,int h,bool selected)override{
         if(!isPositiveAndBelow(i,getNumRows()))return;
@@ -64,8 +94,9 @@ class LibraryView final:public Component,private ListBoxModel {
     }
     void listBoxItemClicked(int i,const MouseEvent& e)override{choose(i,e.x<38);}
     void listBoxItemDoubleClicked(int i,const MouseEvent& e)override{
-        if(e.x>=38&&isPositiveAndBelow(i,getNumRows())&&!originalTone.isVoid())close();
+        if(e.x>=38&&isPositiveAndBelow(i,getNumRows())&&previewing()&&shown[size_t(i)].key==previewKey)close();
     }
+    void selectedRowsChanged(int)override{updateActions();}
     void returnKeyPressed(int i)override{choose(i,false);}
     void report(String s){notice=s;repaint();}
     void choose(int i,bool star){
@@ -79,23 +110,29 @@ class LibraryView final:public Component,private ListBoxModel {
             }
             stars=next;filter();return;
         }
+        list.selectRow(i);
         auto& lib=proc.library;
         const bool start=originalTone.isVoid()||previewGeneration!=lib.generation.load();
         const auto before=start?proc.patch(proc.patchName()):var{};
         const auto source=start&&hasSource()?lib.source:Library::SourceFile{};
-        if(e.id>=0)proc.applyPreset(e.id,true);
+        if(e.id>=0){
+            // A factory tone keeps the player's scene bank, never a bank
+            // belonging to a user tone that was only being auditioned.
+            if(!start&&previewKey.endsWithIgnoreCase(".rift"))proc.scenes.replace(originalTone);
+            proc.applyPreset(e.id,true);
+        }
         else{
             const auto text=Library::readText(e.file);
             if(!proc.recall(JSON::parse(text))){
-                report(uiText("Cannot read this preset.","Не удалось прочитать пресет."));return;
+                report(uiText("Cannot load this .rift. Check the format and 64 KB limit.","Не удалось загрузить .rift. Проверь формат и размер до 64 КБ."));return;
             }
             lib.source={e.file,text,lib.generation.load()};
         }
         if(start){originalTone=before;originalSource=source;}
-        previewGeneration=lib.generation.load();
+        previewGeneration=lib.generation.load();previewKey=e.key;updateActions();
         name.setText(proc.patchName(),false);updateSave();
-        report(proc.rig.setup().nam?uiText("NAM is active. Turn it off to hear the amp.","Отключи NAM, чтобы услышать усилитель."):
-               uiText("Preview    /    Done to keep, Esc to cancel","Прослушивание    /    Готово — оставить, Esc — отменить"));
+        notice.clear();
+        repaint();
         if(auto* parent=getParentComponent())parent->repaint();
     }
     void filter(){
@@ -119,7 +156,7 @@ class LibraryView final:public Component,private ListBoxModel {
                 list.selectRow(i);break;
             }
         }
-        list.repaint();repaint();
+        list.setVisible(!saving&&getNumRows()>0);updateActions();list.repaint();repaint();
     }
     void scan(){
         all.clear();stars.clear();
@@ -129,36 +166,48 @@ class LibraryView final:public Component,private ListBoxModel {
         auto files=root.findChildFiles(File::findFiles,false,"*.rift");
         for(auto& file:files){
             auto data=Library::parse(file);
-            if(data.isVoid())continue;
+            if(data.isVoid()||!Scenes::valid(data))continue;
             int head=Library::modelIndex(data);
-            all.push_back({-1,file.getFileName(),data["name"].toString(),"User",jlimit(0,headCount-1,head),file});
+            all.push_back({-1,file.getFileName(),data["name"].toString(),uiText("User","Свой"),jlimit(0,headCount-1,head),file});
         }
         filter();
     }
     void storeTone(const var& data,bool replace,bool imported=false){
-        if(!Library::valid(data)){report(uiText("Enter a name or select a valid .rift file.","Введи имя или выбери исправный файл .rift."));return;}
+        if(!imported&&saving&&saveGeneration!=proc.library.generation.load()){
+            report(uiText("The tone changed. Reopen Save preset.","Звук изменился. Открой сохранение ещё раз."));return;
+        }
+        if(!Library::valid(data)||!Scenes::valid(data)){
+            report(uiText("Check the name or choose a valid .rift file up to 64 KB.","Проверь имя или выбери исправный файл .rift до 64 КБ."));return;
+        }
         auto& lib=proc.library;
         if(replace&&(!hasSource()||name.getText().trim()!=proc.patchName()||
                      lib.source.file.isSymbolicLink()||Library::readText(lib.source.file)!=lib.source.original)){
             save.setEnabled(false);
-            report(uiText("Preset changed or missing. Use Save as.","Пресет изменён или удалён. Нажми «Сохранить как»."));return;
+            report(uiText("Preset changed or missing. Use Save copy.","Пресет изменён или удалён. Нажми «Сохранить копию»."));return;
         }
         const auto file=replace?lib.source.file:root.getChildFile(Uuid().toString()+".rift");
         if(!Library::save(file,data)){report(uiText("Could not save this preset.","Не удалось сохранить пресет."));return;}
         if(!imported){
-            originalTone=var{};originalSource={};
+            originalTone=var{};originalSource={};previewKey.clear();
             lib.userName=data["name"].toString();lib.custom=true;
             lib.source={file,Library::readText(file),lib.generation.load()};
             name.setText(lib.userName,false);updateSave();
             if(auto* parent=getParentComponent())parent->repaint();
         }
+        if(!imported&&saving){
+            if(direct){close();return;}
+            page(false);
+        }
         group=1;query.setText({},false);amp.setSelectedId(1,dontSendNotification);scan();
         report((imported?uiText("Imported","Импортировано"):uiText("Saved","Сохранено"))+"    /    "+data["name"].toString());
     }
     void fileDialog(bool writing){
-        auto data=writing?proc.patch(name.getText()):var{};
-        if(writing&&!Library::valid(data)){report("Enter a name before exporting.");return;}
-        chooser=std::make_unique<FileChooser>(writing?"Export current tone":"Import a RIFT tone",File(),"*.rift");
+        if(writing&&saving&&saveGeneration!=proc.library.generation.load()){
+            report(uiText("The tone changed. Reopen Save preset.","Звук изменился. Открой сохранение ещё раз."));return;
+        }
+        auto data=writing?proc.patch(saving?name.getText():proc.patchName()):var{};
+        if(writing&&!Library::valid(data)){report(uiText("Enter a name before exporting.","Введи имя для экспорта."));return;}
+        chooser=std::make_unique<FileChooser>(writing?uiText("Export current tone","Экспортировать звук"):uiText("Import a RIFT tone","Импортировать пресет RIFT"),File(),"*.rift");
         Component::SafePointer<LibraryView> safe(this);
         chooser->launchAsync(FileBrowserComponent::canSelectFiles|(writing?
             FileBrowserComponent::saveMode|FileBrowserComponent::warnAboutOverwriting:FileBrowserComponent::openMode),
@@ -167,18 +216,22 @@ class LibraryView final:public Component,private ListBoxModel {
                 if(!safe||f==File{})return;
                 if(!writing){safe->storeTone(Library::parse(f),false,true);return;}
                 auto out=f.withFileExtension("rift");
-                if(out!=f&&out.exists()){safe->report("That file exists. Choose the .rift file explicitly.");return;}
-                safe->report(Library::save(out,data)?"Exported   /   "+out.getFileName():"Export failed.");
+                if(out!=f&&out.exists()){safe->report(uiText("That file exists. Select the .rift file explicitly.","Файл уже есть. Выбери его с расширением .rift."));return;}
+                safe->report(Library::save(out,data)?uiText("Exported   /   ","Экспортирован   /   ")+out.getFileName():uiText("Export failed.","Ошибка экспорта."));
             });
     }
 public:
     explicit LibraryView(Processor& p,File directory=Library::directory()):proc(p),root(directory){
         setComponentID("library");setWantsKeyboardFocus(true);
-        for(auto* b:{&factory,&user,&liked,&save,&saveAs,&importFile,&exportFile,&done}){
-            b->setComponentID(b->getButtonText());addAndMakeVisible(b);
+        for(auto* b:{&factory,&user,&liked,&save,&saveAs,&importFile,&exportFile,&done,&audition,&cancel,&savePage}){
+            b->setComponentID(b->getButtonText());b->setMouseCursor(MouseCursor::PointingHandCursor);addAndMakeVisible(b);
         }
         factory.onClick=[this]{group=0;filter();};user.onClick=[this]{group=1;filter();};
         liked.onClick=[this]{group=2;filter();};done.onClick=[this]{close();};
+        cancel.onClick=[this]{back();};
+        audition.onClick=[this]{choose(list.getSelectedRow(),false);};
+        savePage.onClick=[this]{page(true);};
+        query.onEscapeKey=name.onEscapeKey=[this]{back();};
         query.setComponentID("search");name.setComponentID("toneName");
         for(auto* field:{&query,&name}){
             addAndMakeVisible(field);
@@ -201,66 +254,126 @@ public:
         exportFile.onClick=[this]{fileDialog(true);};importFile.onClick=[this]{fileDialog(false);};
     }
     ~LibraryView()override{list.setModel(nullptr);}
-    void open(){
+    void open(){begin(false);}
+    void openSave(){begin(true);}
+    void auditionFactory(int index){
+        begin(false);
+        group=0;filter();
+        choose((index%numPresets+numPresets)%numPresets,false);
+    }
+private:
+    void begin(bool saveOnly){
+        direct=saveOnly;
         query.setTextToShowWhenEmpty(uiText("Search by name, genre or amp","Название, жанр или усилитель"),Colours::grey);
         name.setTextToShowWhenEmpty(uiText("Name this sound","Имя пресета"),Colours::grey);
         factory.setButtonText(uiText("Factory","Заводские"));
         user.setButtonText(uiText("My tones","Мои"));
         liked.setButtonText(uiText("Favourites","Избранное"));
-        done.setButtonText(uiText("Done","Готово"));
+        done.setButtonText(uiText("Apply","Применить"));
+        audition.setButtonText(uiText("Preview","Слушать"));
+        savePage.setButtonText(uiText("Save preset…","Сохранить…"));
         amp.changeItemText(1,uiText("All amps","Все усилители"));
-        save.setButtonText(uiText("Save","Сохранить"));
-        saveAs.setButtonText(uiText("Save as","Сохранить как"));
-        originalTone=var{};originalSource={};
+        save.setButtonText(uiText("Update preset","Обновить пресет"));
+        saveAs.setButtonText(uiText("Save copy","Сохранить копию"));
+        originalTone=var{};originalSource={};previewKey.clear();
         importFile.setButtonText(uiText("Import","Импорт"));
         exportFile.setButtonText(uiText("Export","Экспорт"));
 
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
         accent=proc.palette().accent;
-        for(auto* b:{&factory,&user,&liked,&save,&saveAs,&importFile,&exportFile,&done}){
-            b->setColour(TextButton::buttonColourId,b==&saveAs?accent:Colour(0xff363433));
+        for(auto* b:{&factory,&user,&liked,&save,&saveAs,&importFile,&exportFile,&done,&audition,&cancel,&savePage}){
+            b->setColour(TextButton::buttonColourId,(b==&saveAs||b==&done)?accent:proc.palette().tint(0xff363433));
             b->setColour(TextButton::buttonOnColourId,accent);
-            b->setColour(TextButton::textColourOffId,b==&saveAs?Colours::black:Colours::white);
+            b->setColour(TextButton::textColourOffId,(b==&saveAs||b==&done)?Colours::black:Colours::white);
             b->setColour(TextButton::textColourOnId,Colours::black);
         }
-        name.setText(proc.patchName(),false);updateSave();query.setText({},false);
+        name.setText(proc.patchName(),false);query.setText({},false);
         amp.setSelectedId(1,dontSendNotification);group=proc.library.custom?1:0;
-        scan();report(uiText("Click a star to favourite. Click a row to listen. Double-click to return.","Звезда добавит в избранное. Щелчок для прослушивания, двойной щелчок для возврата."));
+        page(saveOnly);
+        if(!saveOnly){scan();if(list.isShowing())list.grabKeyboardFocus();}
     }
+public:
     bool keyPressed(const KeyPress& k)override{
         if(k!=KeyPress::escapeKey)return false;
-        close(true);return true;
+        back();return true;
     }
     void resized()override{
         auto b=card().reduced(22);
-        auto row=b.removeFromTop(34);
-        done.setBounds(row.removeFromRight(81));
-        b.removeFromTop(15);row=b.removeFromTop(36);
-        factory.setBounds(row.removeFromLeft(83));row.removeFromLeft(5);
-        user.setBounds(row.removeFromLeft(89));row.removeFromLeft(5);
-        liked.setBounds(row.removeFromLeft(105));row.removeFromLeft(10);
-        amp.setBounds(row.removeFromRight(123));row.removeFromRight(8);query.setBounds(row);
-        b.removeFromTop(34);b.removeFromBottom(29);
-        row=b.removeFromBottom(36);
-        exportFile.setBounds(row.removeFromRight(86));row.removeFromRight(6);
-        importFile.setBounds(row.removeFromRight(86));row.removeFromRight(18);
-        saveAs.setBounds(row.removeFromRight(126));row.removeFromRight(7);
-        save.setBounds(row.removeFromRight(99));row.removeFromRight(7);
-        name.setBounds(row);b.removeFromBottom(43);list.setBounds(b);
+        auto row=b.removeFromTop(36);
+        if(saving){
+            exportFile.setBounds(row.removeFromRight(110));
+            b.removeFromTop(36);name.setBounds(b.removeFromTop(40));
+            auto bottom=b.removeFromBottom(42);
+            cancel.setBounds(bottom.removeFromLeft(106));
+            saveAs.setBounds(bottom.removeFromRight(182));bottom.removeFromRight(10);
+            save.setBounds(bottom.removeFromRight(174));return;
+        }
+        savePage.setBounds(row.removeFromRight(132));row.removeFromRight(8);
+        exportFile.setBounds(row.removeFromRight(96));row.removeFromRight(8);
+        importFile.setBounds(row.removeFromRight(96));
+        b.removeFromTop(14);row=b.removeFromTop(36);
+        factory.setBounds(row.removeFromLeft(97));row.removeFromLeft(5);
+        user.setBounds(row.removeFromLeft(72));row.removeFromLeft(5);
+        liked.setBounds(row.removeFromLeft(104));row.removeFromLeft(10);
+        amp.setBounds(row.removeFromRight(128));row.removeFromRight(8);query.setBounds(row);
+        b.removeFromTop(34);
+        row=b.removeFromBottom(40);
+        done.setBounds(row.removeFromRight(126));row.removeFromRight(8);
+        cancel.setBounds(row.removeFromRight(94));row.removeFromRight(8);
+        audition.setBounds(row.removeFromRight(102));b.removeFromBottom(48);
+        list.setBounds(b);
     }
     void paint(Graphics& g)override{
         auto b=card();
-        g.fillAll(Colour(0xbd000000));g.setColour(Colour(0xff212122));g.fillRoundedRectangle(b.toFloat(),14);
-        int x=list.getX(),y=list.getY()-29,w=list.getWidth();
-        g.setColour(accent);g.setFont(FontOptions(20,Font::bold));
-        g.drawText(uiText("PRESET LIBRARY","ПРЕСЕТЫ"),x,b.getY()+21,210,35,Justification::centredLeft);
-        g.setColour(Colour(0xffc5bdb4));g.setFont(FontOptions(14));
-        g.drawText(notice,x,list.getBottom()+5,w,32,Justification::centredLeft);
-        g.drawText(uiText("Save updates the current user preset. Save as creates a new copy.","«Сохранить» обновит текущий пресет. «Сохранить как» создаст копию."),x,b.getBottom()-45,w,25,Justification::centredLeft);
-        g.setFont(FontOptions(12,Font::bold));
-        g.drawText(String(getNumRows())+uiText("   TONES","   ЗВУКОВ"),x+44,y,132,27,Justification::centredLeft);
-        g.drawText(uiText("STYLE","СТИЛЬ"),x+w-302,y,130,27,Justification::centredLeft);
-        g.drawText(uiText("AMP","УСИЛИТЕЛЬ"),x+w-153,y,120,27,Justification::centredLeft);
+        auto theme=proc.palette();
+        g.fillAll(Colour(0xce000000));g.setColour(theme.tint(0xff212122));g.fillRoundedRectangle(b.toFloat(),14);
+        auto label=[&](String s,int x,int y,int w,int h,float size,Colour ink,int style=Font::plain){
+            g.setColour(ink);g.setFont(FontOptions(size,style));g.drawFittedText(s,x,y,w,h,Justification::centredLeft,1,.77f);
+        };
+        auto fg=theme.text,muted=theme.tint(0xffc5bdb4);
+        int x=b.getX()+22,w=b.getWidth()-44,y=b.getY()+22;
+        label(saving?uiText("SAVE PRESET","СОХРАНИТЬ ПРЕСЕТ"):uiText("PRESET LIBRARY","ПРЕСЕТЫ"),x,y,282,36,21,accent,Font::bold);
+        if(saving){
+            label(uiText("PRESET NAME","ИМЯ ПРЕСЕТА"),x,y+40,w,28,13,muted,Font::bold);
+            label(hasSource()?uiText("Update replaces the original. Save copy creates a new file.",
+                                     "Обновление заменит исходный пресет. Копия создаст новый файл."):
+                              uiText("Save a new copy. Only a loaded user preset can be updated.",
+                                     "Создай копию. Обновить можно только загруженный пользовательский пресет."),
+                  x,y+122,w,28,15,fg);
+            label(uiText("Includes the tone and scenes. NAM and IR files stay in the session.",
+                         "Сохраняются звук и сцены. Файлы NAM и IR остаются в текущей сессии."),x,y+150,w,28,15,muted);
+            auto hint=notice;
+            if(hint.isEmpty()&&previewing())hint=uiText("Saving keeps the previewed sound and scenes.",
+                                                         "Сохранение оставит прослушиваемый звук и его сцены.");
+            label(hint,x,y+184,w,32,15,accent);return;
+        }
+        y=list.getY()-29;
+        label(String(getNumRows())+uiText("   TONES","   ЗВУКОВ"),x+44,y,132,27,13,muted,Font::bold);
+        label(uiText("STYLE","СТИЛЬ"),x+w-302,y,130,27,13,muted,Font::bold);
+        label(uiText("AMP","УСИЛИТЕЛЬ"),x+w-153,y,120,27,13,muted,Font::bold);
+        if(!getNumRows()){
+            auto empty=group==2?uiText("Use the star beside a preset to add it here.","Нажми звезду рядом с пресетом для добавления в избранное."):
+                                 uiText("No matches. Change the filters or import a .rift file up to 64 KB.",
+                                        "Нет совпадений. Смени фильтр или импортируй .rift до 64 КБ.");
+            label(empty,x+20,list.getBounds().getCentreY()-20,w-40,40,16,muted);
+        }
+        auto info=notice;
+        if(info.isEmpty()){
+            if(!previewing())info=uiText("Click to preview. Double-click to apply. Esc cancels the preview.",
+                                         "Нажми для прослушивания. Двойной щелчок применит пресет. Esc отменит выбор.");
+            else{
+                if(proc.rig.setup().nam)info=uiText("NAM is active. ","NAM активен. ");
+                if(previewKey.endsWithIgnoreCase(".rift"))
+                    info+=uiText("Applying replaces all four scenes. Esc restores them.",
+                                 "Применение заменит все четыре сцены. Esc вернёт их.");
+                else info+=uiText("Apply keeps this sound. Esc restores the previous tone.",
+                                  "«Применить» оставит этот звук. Esc вернёт прежний.");
+            }
+        }
+        label(info,x,list.getBottom()+5,w,36,15,notice.isEmpty()&&!previewing()?muted:accent);
+        label(previewing()?uiText("PREVIEW","ПРОСЛУШИВАНИЕ"):uiText("CURRENT TONE","ТЕКУЩИЙ ЗВУК"),
+              x,done.getY()-2,w-356,19,12,muted,Font::bold);
+        label(proc.patchName(),x,done.getY()+17,w-356,26,17,fg,Font::bold);
     }
 };
 }

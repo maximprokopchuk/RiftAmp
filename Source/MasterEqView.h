@@ -25,7 +25,8 @@ class MasterEqView final : public juce::Component, private juce::Timer {
     inline static const C colours[]{rgb(0xff8877),rgb(0xffbe61),rgb(0xd2dd76),rgb(0x61d7b4),rgb(0x7ebcff),rgb(0xc9a2ff),
         rgb(0xff91ce),rgb(0x80e7fb),rgb(0xffbd91),rgb(0xbcabff),rgb(0xa6dbff),rgb(0x89eda5),
         rgb(0xb394ff),rgb(0xff93ad),rgb(0x6ce1ca),rgb(0xffd073)};
-    inline static const Box plot{65,140,857,260};
+    Box plot{65,140,857,260};
+    float plotReduction=0;
     static void label(G& g,Box b,S s,float size,C c,int align=J::centred,bool bold=true,float space=0){
         g.setColour(c);
         g.setFont(juce::Font(juce::FontOptions(size,bold?juce::Font::bold:juce::Font::plain))
@@ -46,23 +47,29 @@ class MasterEqView final : public juce::Component, private juce::Timer {
                                                                juce::PathStrokeType::rounded));
     }
     static S hz(float f){return f>=1000?S(f*.001f,2)+" kHz":S(juce::roundToInt(f))+" Hz";}
-    static float xpos(float f){return plot.getX()+plot.getWidth()*std::log10(f/20.f)/3;}
-    static float frequency(float x){return 20*std::pow(1000.f,(x-plot.getX())/plot.getWidth());}
-    static float ypos(float db){return plot.getCentreY()-db*plot.getHeight()/36;}
-    static float level(float y){return 36*(plot.getCentreY()-y)/plot.getHeight();}
-    static float specY(float db){return plot.getY()+std::clamp(-db/90,0.f,1.f)*plot.getHeight();}
+    float xpos(float f)const{return plot.getX()+plot.getWidth()*std::log10(f/20.f)/3;}
+    float frequency(float x)const{return 20*std::pow(1000.f,(x-plot.getX())/plot.getWidth());}
+    float ypos(float db)const{return plot.getCentreY()-db*plot.getHeight()/36;}
+    float level(float y)const{return 36*(plot.getCentreY()-y)/plot.getHeight();}
+    float specY(float db)const{return plot.getY()+std::clamp(-db/90,0.f,1.f)*plot.getHeight();}
     static S signedDb(float v){return (v>.049f?"+":S())+S(std::abs(v)<.05f?0.f:v,1)+" dB";}
     class ActionButton final : public juce::TextButton {
     public:
         C highlight=accent;
-        bool on=false;
+        bool on=false,link=false;
         void paintButton(G& g,bool hovered,bool pressed)override{
             const auto b=getLocalBounds().toFloat().reduced(1);
             const auto h=float(getHeight());
             const bool focus=hovered||hasKeyboardFocus(false);
             fill(g,b,on?highlight:pressed?edge.brighter(.3f):focus?edge:rgb(0x23282d));
-            edgeBox(g,b,on?highlight:focus?dim:edge);
-            label(g,b,getButtonText(),h*.44f,on?bg:isEnabled()?ink:dim);
+            edgeBox(g,b,on?highlight:focus?dim:link?cyan.withAlpha(.6f):edge);
+            const C text=on?bg:!isEnabled()?dim:link?cyan:ink;
+            if(link){
+                const auto x=b.getRight()-h*.39f,y=b.getCentreY(),r=h*.13f;
+                Path arrow;arrow.startNewSubPath(x-r*.5f,y-r);arrow.lineTo(x+r*.5f,y);arrow.lineTo(x-r*.5f,y+r);
+                stroke(g,arrow,text,h*.055f);
+            }
+            label(g,link?b.withTrimmedRight(h*.5f):b,getButtonText(),h*.44f,text);
         }
     };
     class Dial final : public juce::Slider {
@@ -114,7 +121,11 @@ class MasterEqView final : public juce::Component, private juce::Timer {
     bool compact=false,dragRecorded=false,pen=false,writing=false,dynamics=false,sliding=false,ru=false;
     int curve=-1,joint=-1;
     EqInk inkStroke;
-    struct Edit {State data;int band,stroke;};
+    // The processor uses zero range for bypass. Keep the last nonzero
+    // setting in the editor, scoped to this patch and its edit history.
+    using Ranges=std::array<float,bands>;
+    Ranges bypassedRanges{};
+    struct Edit {State data;int band,stroke;Ranges bypassed;};
     std::vector<Edit> undo,redo;
     S notice;
     using Bank=eq_detail::ContourBank;
@@ -125,18 +136,18 @@ class MasterEqView final : public juce::Component, private juce::Timer {
         auto& c=state.curves[curve];auto p=c.points[j];
         return {plot.getX()+plot.getWidth()*p.x,ypos(std::clamp(p.db*c.amount,-18.f,18.f))};
     }
-    static float xUnit(float x){return std::clamp((x-plot.getX())/plot.getWidth(),0.f,1.f);}
+    float xUnit(float x)const{return std::clamp((x-plot.getX())/plot.getWidth(),0.f,1.f);}
     void cancelDrag(){dragRecorded=writing=false;joint=drag=-1;}
     void beginEdit(){
         if(undo.size()>=48)undo.erase(undo.begin());
-        undo.push_back({state,selected,curve});redo.clear();notice={};
+        undo.push_back({state,selected,curve,bypassedRanges});redo.clear();notice={};
     }
     void history(bool forward){
         auto& from=forward?redo:undo;
         if(from.empty())return;
-        (forward?undo:redo).push_back({state,selected,curve});
+        (forward?undo:redo).push_back({state,selected,curve,bypassedRanges});
         const auto& edit=from.back();
-        state=edit.data;selected=edit.band;curve=edit.stroke;
+        state=edit.data;selected=edit.band;curve=edit.stroke;bypassedRanges=edit.bypassed;
         from.pop_back();cancelDrag();notice={};publish();
     }
     int freeStroke()const{
@@ -189,7 +200,7 @@ class MasterEqView final : public juce::Component, private juce::Timer {
     }
     void configureKnobs(){
         auto& b=state.bands[selected];auto& l=state.lanes[lane];
-        auto bind=[&](int i,S title,float value,float lo,float hi,float step,float centre,float def,S unit,C c){
+        auto bind=[&](int i,S title,float value,float lo,float hi,double step,float centre,float def,S unit,C c){
             auto& k=knobs[i];
             k.colour=c;
             if(ru){
@@ -213,7 +224,8 @@ class MasterEqView final : public juce::Component, private juce::Timer {
             bind(1,"Gain",b.gain,-18,18,.1f,0,0," dB",c);
             bind(2,"Q",b.q,.3f,10,.01f,1.3f,init.q,"",c);
             bind(3,"Threshold",b.threshold,-72,0,.1f,-36,init.threshold," dB",accent);
-            bind(4,"Range",b.range,-12,12,.1f,0,0," dB",accent);
+            // The centre detent must be exactly zero for dynamics bypass.
+            bind(4,"Range",b.range,-12,12,.1,0,0," dB",accent);
             bind(5,"Attack",b.attack,.5f,200,.5f,15,init.attack," ms",accent);
             bind(6,"Release",b.release,15,1500,1,180,init.release," ms",accent);
         }else{
@@ -259,7 +271,10 @@ class MasterEqView final : public juce::Component, private juce::Timer {
                                  tr("Low shelf","Низкая полка"):tr("High shelf","Высокая полка"));
         btn[Dynamic].on=multiband?state.compressor:b.range!=0;
         btn[Dynamic].setVisible(point||multiband);
-        btn[Dynamic].setButtonText(multiband?tr("Compressor","Компрессор"):tr("Dynamic","Динамика"));
+        btn[Dynamic].setButtonText(multiband?tr("Compressor","Компрессор"):
+            (b.range!=0?tr("Dynamics on","Динамика вкл."):tr("Dynamics off","Динамика выкл.")));
+        btn[Dynamic].setTooltip(multiband?tr("Switch the three-band compressor on or off.","Включить или выключить трёхполосный компрессор."):
+            tr("Switch dynamics for this band. The last range is kept.","Включить или выключить динамику этой полосы с сохранением диапазона."));
         btn[Active].on=multiband?l.active:stroke?state.curves[curve].active:b.active;
         btn[Active].setVisible(multiband||stroke||point);
         btn[ResetOne].setVisible(multiband||point);
@@ -276,7 +291,7 @@ class MasterEqView final : public juce::Component, private juce::Timer {
         const int version=eq.revision();
         state=eq.snapshot();
         if(version!=seen){
-            undo.clear();redo.clear();chooseFirst();
+            undo.clear();redo.clear();bypassedRanges={};chooseFirst();
             dynamics=std::any_of(state.bands.begin(),state.bands.end(),[](auto& b){return b.range!=0;});
         }
         seen=version;cancelDrag();fitRate=0;controls();
@@ -291,7 +306,11 @@ class MasterEqView final : public juce::Component, private juce::Timer {
         float* eqFields[]={&b.frequency,&b.gain,&b.q,&b.threshold,&b.range,&b.attack,&b.release,&state.trim};
         float* compFields[]={&state.low,&state.high,&l.threshold,&l.ratio,&l.attack,&l.release,&l.makeup,&state.trim};
         if(!multiband&&curve>=0&&i==0)state.curves[curve].amount=v*.01f;
-        else *(multiband?compFields:eqFields)[i]=v;
+        else{
+            if(!multiband&&i==4)bypassedRanges[selected]=0;
+            *(multiband?compFields:eqFields)[i]=v;
+            if(!multiband&&(i==1||i==4)&&b.gain==0&&b.range==0)state.placed[selected]=true;
+        }
         publish();
     }
     void capture(){
@@ -327,6 +346,8 @@ class MasterEqView final : public juce::Component, private juce::Timer {
             controls();return;
         }
         beginEdit();
+        if(a==Reset||a==Clear||a==Example)bypassedRanges={};
+        if((a==Delete&&curve<0)||(a==ResetOne&&!multiband))bypassedRanges[selected]=0;
         if(a==Example)example();
         if(a==Power)state.enabled=!state.enabled;
         if(a==Reset){state=State{};chooseFirst();dynamics=pen=multiband=false;resized();}
@@ -343,7 +364,15 @@ class MasterEqView final : public juce::Component, private juce::Timer {
         if(a==Shape)b.shape=State::Shape((int(b.shape)+1)%3);
         if(a==Dynamic){
             if(multiband)state.compressor=!state.compressor;
-            else {b.range=b.range==0?-6.f:0.f;dynamics=true;}
+            else{
+                // Legacy bands may have no placement flag and zero static gain.
+                // Keep the node selectable when its dynamic range is bypassed.
+                if(b.gain==0)state.placed[selected]=true;
+                auto& saved=bypassedRanges[selected];
+                if(b.range!=0){saved=b.range;b.range=0;}
+                else b.range=saved!=0?saved:-6.f;
+                dynamics=true;
+            }
         }
         publish();
     }
@@ -427,7 +456,8 @@ class MasterEqView final : public juce::Component, private juce::Timer {
         }
     }
     void drawGrid(G& g){
-        fill(g,{20,113,950,337},rgb(0x0d1013),12);edgeBox(g,{20,113,950,337},edge,12);
+        const Box frame{20,113,950,337-plotReduction};
+        fill(g,frame,rgb(0x0d1013),12);edgeBox(g,frame,edge,12);
         for(int db=-18;db<=18;db+=6){
             const auto y=ypos(float(db));
             label(g,{22,y-11,39,22},(db>0?"+":S())+S(db),15,dim);
@@ -441,7 +471,7 @@ class MasterEqView final : public juce::Component, private juce::Timer {
             const auto x=xpos(float(f));
             g.setColour(rgb(0x2d3338).withAlpha(n==1||n==2||n==5?.9f:.4f));
             g.drawLine(x,plot.getY(),x,plot.getBottom());
-            if(n==1||n==2||n==5)label(g,{x-29,408,58,26},f<1000?S(f):S(f/1000)+"k",16,dim);
+            if(n==1||n==2||n==5)label(g,{x-29,plot.getBottom()+8,58,26},f<1000?S(f):S(f/1000)+"k",16,dim);
         }
         label(g,{18,115,45,19},"dB",13,dim);
         label(g,{920,115,51,19},"dBFS",13,dim);
@@ -456,15 +486,16 @@ class MasterEqView final : public juce::Component, private juce::Timer {
         }
         if(multiband){
             const float x[]{plot.getX(),xpos(state.low),xpos(state.high),plot.getRight()};
-            const char* names[]={"LOW","MID","HIGH"};
+            const S names[]={tr("LOW","НИЗ"),tr("MID","СЕРЕДИНА"),tr("HIGH","ВЕРХ")};
             for(int i=0;i<3;i++){
                 const auto c=bandColour(i);
                 Box b{x[i],plot.getY(),x[i+1]-x[i],plot.getHeight()};
                 fill(g,b,c.withAlpha(lane==i?.1f:.026f),0);
                 if(i){
                     g.setColour(c);g.drawLine(x[i],plot.getY(),x[i],plot.getBottom(),2);
-                    fill(g,{x[i]-7,253,14,34},c,5);
-                    g.setColour(bg);g.drawLine(x[i]-2,261,x[i]-2,279);g.drawLine(x[i]+2,261,x[i]+2,279);
+                    const float y=plot.getCentreY();
+                    fill(g,{x[i]-7,y-17,14,34},c,5);
+                    g.setColour(bg);g.drawLine(x[i]-2,y-9,x[i]-2,y+9);g.drawLine(x[i]+2,y-9,x[i]+2,y+9);
                 }
                 if(b.getWidth()>70){
                     label(g,{x[i]+2,151,b.getWidth()-4,25},names[i],16,c);
@@ -496,7 +527,8 @@ class MasterEqView final : public juce::Component, private juce::Timer {
     }
     void timerCallback()override{refresh();}
 public:
-    std::function<bool()> fromChain;
+    std::function<bool()> fromChain,splitActive;
+    bool splitShown=true;
     std::function<void()> changed,showGraphic;
     std::function<void(bool)> languageChanged;
     explicit MasterEqView(MasterEq& processor):eq(processor){
@@ -520,6 +552,7 @@ public:
             k.onValueChange=[this,i]{edit(i,float(knobs[i].getValue()));};
         }
         buttons[Analyse].highlight=cyan;buttons[Freeze].highlight=cyan;
+        buttons[Graphic].link=true;
         pull();
     }
     void open(){
@@ -533,6 +566,8 @@ public:
     }
     ~MasterEqView()override{stopTimer();eq.spectrum.enable(false);}
     void refresh(){
+        // The global language control remains accessible above the docked EQ.
+        if((languageChanged&&ru!=uiRussian())||(splitActive&&splitShown!=splitActive())){ru=uiRussian();captions();controls();repaint();}
         if(seen!=eq.revision())pull();
         bool update=false;
         if(listen&&!hold&&eq.spectrum.read(fresh)){
@@ -551,12 +586,23 @@ public:
         if(update)repaint();
     }
     void resized()override{
-        scale=std::min(getWidth()/990.f,getHeight()/768.f);ox=(getWidth()-scale*990)/2;oy=(getHeight()-scale*768)/2;
-        auto place=[&](int a,float x,float y,float w,float h=38){buttons[a].setBounds(scaled({x,y,w,h}));};
-        place(Language,292,13,57);place(Analyse,360,13,115);place(Freeze,480,13,110);
-        place(Reset,595,13,111);place(Power,722,13,132);place(Close,859,13,111);
-        place(Graphic,20,62,107);place(Eq,130,62,133);place(Dynamics,266,62,119);place(Comp,388,62,125);
-        place(Points,537,62,89);place(Draw,629,62,100);place(Undo,745,62,70);place(Redo,818,62,70);place(Clear,891,62,79);
+        if(getLocalBounds().isEmpty())return;
+        // The tab leaves less height than the full chain editor. Resize only
+        // the graph so labels, buttons and dials stay legible in both views.
+        scale=std::min(getWidth()/990.f,getHeight()/660.f);
+        plotReduction=std::clamp(768-getHeight()/scale,0.f,108.f);
+        plot.setHeight(260-plotReduction);
+        ox=(getWidth()-scale*990)/2;oy=(getHeight()-scale*(768-plotReduction))/2;
+        auto place=[&](int a,float x,float y,float w,float h=38){
+            if(y>plot.getY())y-=plotReduction;
+            buttons[a].setBounds(scaled({x,y,w,h}));
+        };
+        const bool docked=getY()>0&&languageChanged;
+        buttons[Language].setVisible(!docked);
+        place(Graphic,244,12,docked?234:199);place(Language,460,12,49);place(Analyse,514,12,90);place(Freeze,607,12,76);
+        place(Reset,697,12,76);place(Power,776,12,95);place(Close,876,12,94);
+        place(Eq,20,62,169);place(Dynamics,192,62,144);place(Comp,339,62,153);
+        place(Points,508,62,78);place(Draw,589,62,90);place(Undo,695,62,88);place(Redo,786,62,94);place(Clear,883,62,87);
         for(int i=0;i<bands+curves;i++){
             if(multiband)place(Pick+i,22.f+i*156.f,465,150);
             else place(Pick+i,22.f+i*46.f+(i>=bands?12.f:0.f),465,43);
@@ -567,15 +613,22 @@ public:
         for(int i=0;i<8;++i){
             auto& k=knobs[i];
             const bool narrow=multiband||(curve<0&&dynamics);
-            k.setBounds(scaled({narrow?36.f+116.5f*i:i==7?852.f:36.f+145*i,585,102,142}));
+            k.setBounds(scaled({narrow?36.f+116.5f*i:i==7?852.f:36.f+145*i,585-plotReduction,102,142}));
             k.setTextBoxStyle(juce::Slider::TextBoxBelow,false,juce::roundToInt(101*scale),juce::roundToInt(28*scale));
         }
     }
     void paint(G& g)override{
         g.fillAll(bg);g.addTransform(juce::AffineTransform::scale(scale).translated(ox,oy));
         g.setColour(accent);for(int i=0;i<3;i++)g.drawLine(25+i*10.f,44,37+i*10.f,20,6);
-        label(g,{71,6,216,51},tr("Master EQ","Мастер EQ"),32,ink,J::centredLeft);
+        label(g,{71,4,166,30},tr("Master EQ","Мастер EQ"),27,ink,J::centredLeft);
+        label(g,{71,33,166,20},splitShown?tr("Mixed output · A + B","Общий выход · A + B"):tr("Main output","Общий выход"),16,dim,J::centredLeft);
         drawGrid(g);
+        if(notice.isNotEmpty()){
+            fill(g,{162,148,665,38},panel);label(g,{167,148,655,38},notice,18,accent);
+        }else if(!state.enabled){
+            label(g,{295,114,400,24},tr("Bypassed   /   Click EQ off to listen","Обход   /   Нажми «EQ выкл.» для прослушивания"),15,accent);
+        }
+        g.addTransform(juce::AffineTransform::translation(0,-plotReduction));
         fill(g,{21,520,947,227},panel,10);edgeBox(g,{21,520,947,227},edge,10);
         const bool point=!multiband&&curve<0&&state.visible(selected);
         if(point||multiband){
@@ -608,8 +661,8 @@ public:
                         "Каждый штрих создаёт кривую. Для правки выбери К1, К2, К3 или К4."):
                 curve>=0?tr("Amount scales this curve. White shows the combined filter response.",
                             "Сила меняет всю кривую. Белая линия показывает суммарный отклик фильтров."):
-                dynamics?tr("Click on the graph. Use Threshold to catch loud hits and Range to control the cut.",
-                            "Нажми на график. Порог задаёт уровень срабатывания, диапазон задаёт глубину среза."):
+                dynamics?tr("Click on the graph. Threshold sets the trigger level. Range sets the cut or boost.",
+                            "Нажми на график. Порог задаёт уровень срабатывания, диапазон — ослабление или усиление."):
                 tr("Click to add. Drag for frequency and gain. Use the wheel for width.",
                    "Нажми для новой точки. Потяни для настройки. Колесо меняет ширину полосы.");
             g.setColour(dim);g.setFont(juce::FontOptions(19.f));
@@ -626,27 +679,39 @@ public:
                   !hasDisplay?tr("Waiting for audio","Ожидание сигнала"):tr("Blue  IN     Orange  OUT     White  SUM","Синий  ВХОД     Оранжевый  ВЫХОД     Белый  СУММА"),
                   15,dim,J::centredLeft);
         }
-        if(notice.isNotEmpty()){
-            fill(g,{162,148,665,38},panel);label(g,{167,148,655,38},notice,18,accent);
-        }else if(!state.enabled){
-            label(g,{295,114,400,24},tr("Bypassed   /   Click EQ off to listen","Обход   /   Нажми «EQ выкл.» для прослушивания"),15,accent);
-        }
     }
     void captions(){
-        const char* english[]={"Analyzer","Freeze","Reset","Power","Done","Parametric","Multiband","Graphic","Dynamic",
+        const char* english[]={"Analyzer","Freeze","Reset","Power","Done","Parametric","Compressor","A · Graphic EQ","Dynamic EQ",
                                "Points","Draw","Undo","Redo","Clear","Delete","Example","RU"};
-        const char* russian[]={"Спектр","Пауза","Сброс","EQ","Готово","Параметр.","Мультибэнд","Графич.","Динамич.",
-                               "Точки","Рисовать","Назад","Вперёд","Очистить","Удалить","Пример","EN"};
-        for(int i=0;i<Pick;++i)buttons[i].setButtonText(tr(english[i],russian[i]));
-        if(fromChain&&fromChain())buttons[Close].setButtonText(tr("< Chain","К цепочке"));
+        const char* russian[]={"Спектр","Пауза","Сброс","EQ","Готово","Параметрический","Компрессор","A · Графический EQ","Динамический",
+                               "Точки","Рисовать","Отменить","Повторить","Очистить","Удалить","Пример","EN"};
+        for(int i=0;i<Pick;++i){
+            const auto title=i==Close&&fromChain&&fromChain()?tr("< Chain","К цепи"):tr(english[i],russian[i]);
+            buttons[i].setButtonText(title);buttons[i].setTitle(title);
+        }
+        splitShown=!splitActive||splitActive();
+        if(!splitShown){
+            auto title=tr("Graphic EQ","Графический EQ");
+            buttons[Graphic].setButtonText(title);buttons[Graphic].setTitle(title);
+        }
         buttons[ResetOne].setButtonText(tr("Reset band","Сброс полосы"));
-        buttons[Graphic].setTooltip(tr("Nine fixed bands in the guitar chain","Девять фиксированных полос в гитарной цепочке"));
+        buttons[Close].setTooltip(tr("Close Master EQ and keep the changes (Esc)","Закрыть мастер EQ с сохранением правок (Esc)"));
+        buttons[Graphic].setTooltip(tr("Open the nine-band EQ on path A only. Master EQ processes the mixed output.",
+                                       "Открыть девять полос EQ только для пути A. Мастер EQ обрабатывает общий выход."));
+        if(!splitShown)buttons[Graphic].setTooltip(tr("Open the nine-band EQ in the signal chain.","Открыть девятиполосный EQ в цепи."));
+        buttons[Reset].setTooltip(tr("Reset the master EQ, compressor and output level.",
+                                     "Сбросить мастер EQ, компрессор и уровень выхода."));
+        buttons[Clear].setTooltip(tr("Remove all points and curves. Keep compression and output level.",
+                                     "Удалить все точки и кривые. Сохранить настройки компрессора и уровень выхода."));
+        buttons[Undo].setTooltip(tr("Undo the last Master EQ edit","Отменить последнюю правку мастер EQ"));
+        buttons[Redo].setTooltip(tr("Redo the last Master EQ edit","Повторить отменённую правку мастер EQ"));
+        buttons[Comp].setTooltip(tr("Adjust the three-band compressor.","Настроить трёхполосный компрессор."));
         buttons[Eq].setTooltip(tr("Edit frequency, gain and Q. Existing dynamic ranges stay active.",
                                   "Частота, усиление и Q. Заданные динамические диапазоны продолжают работать."));
         buttons[Dynamics].setTooltip(tr("Show dynamics. New points react to loud hits with a 6 dB cut.",
                                         "Настройки динамики. Новые точки ослабляют громкие удары до 6 дБ."));
         buttons[Example].setTooltip(tr("Replace the curves with a riff contour. Undo restores them.",
-                                      "Заменить кривые примером для риффа. Кнопка «Назад» вернёт их."));
+                                      "Заменить точки и кривые примером. Кнопка «Отменить» вернёт их."));
     }
     void mouseMove(const juce::MouseEvent& e)override{
         setMouseCursor(!multiband&&plot.contains(local(e))&&(pen||hit(local(e))<0)?juce::MouseCursor::CrosshairCursor:
@@ -672,7 +737,7 @@ public:
         if(!multiband&&drag<0&&plot.contains(p)){
             int id=freeBand();
             if(id<0){notice=tr("All 12 bands are in use. Delete one to add a point.","Заняты все 12 полос. Удали одну, чтобы добавить точку.");repaint();return;}
-            beginEdit();selected=drag=id;curve=-1;state.placed[id]=true;
+            beginEdit();selected=drag=id;curve=-1;state.placed[id]=true;bypassedRanges[id]=0;
             auto& b=state.bands[id];b=State::Band{};b.q=1.35f;
             b.frequency=std::clamp(std::round(frequency(p.x)),20.f,20000.f);
             b.gain=std::clamp(std::round(level(p.y)*10)/10,-18.f,18.f);

@@ -21,6 +21,9 @@ struct LiveIO final : AudioIODeviceCallback {
     // restores its own Power parameter, including automation and bypass.
     void restore(const MemoryBlock& data){
         proc.setStateInformation(data.getData(),int(data.getSize()));
+        // A session from a previous standalone version may still wait for a DAW.
+        auto song=proc.drums.song();
+        if(song.follow){song.follow=false;proc.drums.changeSong(song);}
         proc.write(power,1.f,false);
         monitor=false;
     }
@@ -297,7 +300,7 @@ public:
         g.drawText(latency,info.getX()+188,info.getY(),145,44,Justification::centredLeft);
         String msg=splitDevices?uiText("For less delay, use the same interface for guitar and headphones.","Для меньшей задержки подключи гитару и наушники к одной карте.")
                                :uiText("If audio crackles, raise the buffer size.","Если звук трещит, увеличь буфер.");
-        msg+=uiText(" Enable MONITOR after changes."," После изменений включи вход.");
+        msg+=uiText(" After Done, choose Enable monitor to hear the guitar."," Нажми «Готово», затем «Вкл. мониторинг», чтобы услышать гитару.");
         if(!manager.getCurrentAudioDevice())msg=uiText("No audio device. Connect an interface and choose Rescan.","Нет аудиоустройства. Подключи карту и нажми «Обновить».");
         if(!inputPermitted)msg=uiText("Input access denied. Allow RIFT to use the microphone in System Settings.","Нет доступа ко входу. Разреши RIFT использовать микрофон в настройках системы.");
         if(error.isNotEmpty())msg=error;
@@ -312,9 +315,30 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
     Panel panel{live.proc,&live.monitor};
     Settings settings{manager,live};
     FootControl foot;
-    PracticeView tools{live.practice,live.monitor};
-    TextButton practiceButton{"PRACTICE"};
-    TextButton devices{"AUDIO SETTINGS"},monitor{"MONITOR OFF"};
+    PracticeView tools{live.practice,live.monitor,panel.rhythmBar()};
+    TextButton practiceButton,devices,monitor;
+    Colour lastAccent;
+    void updateStrip(){
+        const auto& theme=live.proc.palette();
+        if(lastAccent!=theme.accent){
+            lastAccent=theme.accent;
+            for(auto* b:{&devices,&monitor,&practiceButton}){
+                b->setColour(TextButton::buttonColourId,theme.tint(0xff302924));
+                b->setColour(TextButton::textColourOffId,theme.text);
+                b->setColour(TextButton::buttonOnColourId,b==&monitor?Colour(0xff91dc9f):theme.accent);
+                b->setColour(TextButton::textColourOnId,theme.background);
+                b->setColour(ComboBox::outlineColourId,theme.tint(0xff695544));
+            }
+            practiceButton.setColour(TextButton::textColourOffId,theme.accent);
+        }
+        monitor.setToggleState(live.monitor.load(),dontSendNotification);
+        monitor.setButtonText(live.monitor?uiText("MONITOR ON","МОНИТОР ВКЛ"):uiText("Enable monitor","Вкл. мониторинг"));
+        devices.setButtonText(getWidth()<840?uiText("Audio","Аудио"):uiText("Audio settings","Настройки аудио"));
+        const auto indicator=tools.indicator();
+        practiceButton.setButtonText(indicator.isEmpty()?uiText("Record DI  /  Looper  /  Backing","Запись DI  /  Лупер  /  Минус"):indicator);
+        const bool active=live.practice.player.playing||live.practice.loop.mode==practice::Mode::playing;
+        practiceButton.setToggleState(tools.isVisible()||active||indicator.isNotEmpty(),dontSendNotification);
+    }
     File file;
     bool opened=false;
     float level=0,guitarLevel=0;
@@ -326,14 +350,9 @@ class DesktopAmp final : public juce::Component,private Timer,private ChangeList
         const bool available=d&&!d->getActiveInputChannels().isZero()&&!d->getActiveOutputChannels().isZero();
         monitor.setEnabled(available);
         if(!available)live.monitor=false;
-        monitor.setToggleState(live.monitor.load(),dontSendNotification);
-        monitor.setButtonText(live.monitor?uiText("MONITOR ON","ВХОД ВКЛ"):uiText("MONITOR OFF","ВХОД ВЫКЛ"));
-        devices.setButtonText(uiText("AUDIO SETTINGS","АУДИО"));
+        tools.setInputAvailable(available);
         tools.refresh();
-        const auto indicator=tools.indicator();
-        practiceButton.setButtonText(indicator=="PRACTICE"?uiText("PRACTICE","ЗАНЯТИЯ"):indicator);
-        const bool active=live.practice.player.playing||live.practice.loop.mode==practice::Mode::playing;
-        practiceButton.setToggleState(tools.isVisible()||active||indicator!="PRACTICE",dontSendNotification);
+        updateStrip();
         level=jmax(.82f*level,live.inputPeak.exchange(0));
         guitarLevel=jmax(.82f*guitarLevel,live.guitarPeak.exchange(0));
         repaint(0,0,getWidth(),46);
@@ -414,41 +433,49 @@ public:
         manager.closeAudioDevice();
     }
     void resized()override{
-        int w=getWidth();devices.setBounds(12,7,153,32);
-        monitor.setBounds(w-151,7,139,32);
-        practiceButton.setBounds(w-362,7,105,32);
+        int w=getWidth();const bool compact=w<840;
+        auto strip=Rectangle<int>(10,7,w-20,32);
+        devices.setBounds(strip.removeFromLeft(compact?80:138));
+        practiceButton.setBounds(strip.removeFromRight(compact?192:233));
+        strip.removeFromRight(18);
+        monitor.setBounds(strip.removeFromRight(compact?124:145));
+        updateStrip();
         panel.setBounds(0,46,w,getHeight()-46);
         tools.setBounds(panel.getBounds());
         settings.setBounds(getLocalBounds());foot.setBounds(getLocalBounds());
     }
     void paint(Graphics& g)override{
-        g.fillAll(dark);auto* d=manager.getCurrentAudioDevice();
-        String status="Choose an input and output in Audio Settings";
-        if(!d&&live.practice.rate>0)status="Offline preview   /   "+String(live.practice.rate.load())+" Hz";
+        const auto& theme=live.proc.palette();
+        g.fillAll(theme.background);auto* d=manager.getCurrentAudioDevice();
+        g.setColour(theme.tint(0xff56473b));g.drawVerticalLine(practiceButton.getX()-9,9,37);
+        String status=uiText("Choose the guitar input and output in Audio settings","Выбери гитарный вход и выход в настройках аудио");
+        if(!d&&live.practice.rate>0)status=uiText("Offline preview   /   ","Демонстрация   /   ")+String(live.practice.rate.load())+" Hz";
         if(d){
             auto s=manager.getAudioDeviceSetup();
             String in=s.inputDeviceName.isEmpty()?String("No input"):s.inputDeviceName+"   #"+String(1+d->getActiveInputChannels().findNextSetBit(0));
             status=in+String::fromUTF8("   →   ")+s.outputDeviceName+"    /    "+String(int(s.sampleRate))+" Hz    /    "+String(s.bufferSize)+" smp";
             if(d->getActiveOutputChannels().isZero())status=uiText("No output. Choose speakers in Audio Settings.","Нет выхода. Выбери выход в настройках аудио.");
             else if(d->getActiveInputChannels().isZero())status=uiText("No guitar input. Open Audio Settings.","Нет гитарного входа. Открой настройки аудио.");
-            else if(!live.monitor&&level>.001f)
-                status=uiText("Input detected. Turn on MONITOR to hear the guitar.","Входной сигнал есть. Включи ВХОД, чтобы услышать гитару.");
+            else if(!live.monitor)
+                status=level>.001f?uiText("Signal detected. Enable monitor to hear the guitar.","Есть сигнал. Включи мониторинг, чтобы услышать гитару."):
+                    uiText("Play a note to check input ","Сыграй ноту для проверки входа ")+String(1+d->getActiveInputChannels().findNextSetBit(0));
             else if(live.monitor&&live.proc.read(power)>.5f&&!live.proc.enabledBlock(Route::Amplifier))
                 status=uiText("Amp A is bypassed. Enable it in the signal chain.","Усилитель A отключён. Включи его в цепочке.");
         }
-        g.setColour(ivory);g.setFont(FontOptions(14));
-        g.drawFittedText(status,176,2,getWidth()-548,42,Justification::centredLeft,2,.8f);
+        const int meterX=monitor.getX()-100;
+        g.setColour(theme.text);g.setFont(FontOptions(14));
+        g.drawFittedText(status,devices.getRight()+10,2,meterX-devices.getRight()-18,42,Justification::centredLeft,2,.8f);
         auto meter=[&](String label,float value,int y,Colour colour){
-            const int x=getWidth()-249;
-            g.setColour(ivory);g.setFont(FontOptions(11,Font::bold));
+            const int x=meterX;
+            g.setColour(theme.text);g.setFont(FontOptions(11,Font::bold));
             g.drawFittedText(label,x,y-4,32,16,Justification::centredLeft,1);
             const float db=Decibels::gainToDecibels(value,-60.f);
             for(int i=0;i<10;i++){
-                g.setColour(db>i*6.f-60.f?(i==9?Colours::orangered:colour):Colour(0xff463d35));
+                g.setColour(db>i*6.f-60.f?(i==9?Colours::orangered:colour):theme.tint(0xff463d35));
                 g.fillRoundedRectangle(float(x+32+6*i),float(y),4,8,1);
             }
         };
-        meter(uiText("IN","ВХ"),level,12,lava);
+        meter(uiText("IN","ВХ"),level,12,theme.accent);
         const bool off=live.proc.read(power)<.5f;
         meter(off?uiText("DI","DI"):uiText("GTR","ГИТ"),guitarLevel,27,Colour(0xff91dc9f));
     }
@@ -482,7 +509,8 @@ public:
         if(showSettings)settings.refresh();
         settings.setVisible(showSettings);
         tools.setVisible(name.startsWith("practice"));
-        if(tools.isVisible()){tools.applyTheme(live.proc.palette());practiceButton.setToggleState(true,dontSendNotification);}
+        if(tools.isVisible())tools.applyTheme(live.proc.palette());
+        updateStrip();
         auto snap=createComponentSnapshot(getLocalBounds());
         FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile(name));
         out.setPosition(0);out.truncate();PNGImageFormat().writeImageToStream(snap,out);
@@ -643,9 +671,13 @@ static bool checkAudio(){
     *test.proc.drumPlay=true;test.render(nullptr,out,1,1024);
     if(FloatVectorOperations::findMaximum(l,1024)<.005f)return false;
     *test.proc.beat=4;*test.proc.bpm=175;*test.proc.kitVolume=66;
+    auto song=test.proc.drums.song();song.enabled=true;song.follow=true;song.startBar=7;
+    if(!test.proc.drums.changeSong(song))return false;
     MemoryBlock data;test.proc.getStateInformation(data);
     *test.proc.beat=1;
-    test.proc.setStateInformation(data.getData(),int(data.getSize()));
+    test.restore(data);
+    song.follow=false;
+    if(SongData::pack(test.proc.drums.song())!=SongData::pack(song))return false;
     if(test.proc.drumPlay->get()||test.proc.beat->getIndex()!=4||test.proc.bpm->get()!=175||test.proc.kitVolume->get()!=66)return false;
     test.proc.setStateInformation(data.getData(),8+4*Processor::legacyCount);
     return test.proc.beat->getIndex()==0&&test.proc.bpm->get()==120;

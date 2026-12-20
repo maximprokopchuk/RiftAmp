@@ -304,6 +304,13 @@ inline int byType(Pedal::Type type) {
     for(int i=0;i<count;++i)if(entries[i].type==type)return i;
     return -1;
 }
+// Only these families have a matching Classic effect. Other catalog groups
+// contain different effects that are often deliberately used together.
+inline int classicBlock(const Entry& e){
+    for(auto& candidate:entries)
+        if(candidate.group==e.group&&candidate.block>=9)return candidate.block;
+    return -1;
+}
 inline juce::String controlLabel(const char* label) {
     if(uiRussian()){
         constexpr Label names[]={

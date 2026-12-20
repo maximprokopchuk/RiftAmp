@@ -75,5 +75,38 @@ int main(){
     CHECK(restored.mixer().pack()==p.drums.mixer().pack());
     CHECK(press("drumPLAY")&&!p.drumPlay->get());
     CHECK(press("drumClose")&&!view.isVisible());
+    PracticeBar bar(p);bar.applyTheme(p.palette());
+    auto* beat=dynamic_cast<ComboBox*>(bar.findChildWithID("rhythmPattern"));
+    auto* click=dynamic_cast<Button*>(bar.findChildWithID("rhythmClick"));
+    auto* play=dynamic_cast<Button*>(bar.findChildWithID("rhythmPlay"));
+    auto* bpm=dynamic_cast<Slider*>(bar.findChildWithID("rhythmTempo"));
+    CHECK(beat&&click&&play&&bpm);
+    for(auto width:{545,670,753,1168}){
+        bar.setSize(width,roundToInt(width*92./1168));
+        for(auto* a:bar.getChildren()){
+            CHECK(bar.getLocalBounds().contains(a->getBounds())&&a->getWidth()>=43);
+            for(auto* b:bar.getChildren())CHECK(a==b||!a->getBounds().intersects(b->getBounds()));
+        }
+        auto im=bar.createComponentSnapshot(bar.getLocalBounds());
+        FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile("build-out/rhythm-"+String(width)+".png"));
+        out.setPosition(0);out.truncate();CHECK(PNGImageFormat().writeImageToStream(im,out));
+    }
+    beat->setSelectedId(3,sendNotificationSync);
+    play->setToggleState(true,sendNotificationSync);
+    CHECK(p.drumPlay->get()&&bar.clockRunning()&&p.beat->getIndex()==2);
+    click->onClick();CHECK(p.beat->getIndex()==numGrooves-1&&click->getToggleState());
+    click->onClick();CHECK(p.beat->getIndex()==2&&p.drumPlay->get());
+    auto song=p.drums.song();song.enabled=true;song.follow=true;
+    CHECK(p.drums.changeSong(song));p.drums.setHost(DrumHost{true,true,151.25,4});
+    bar.animate();CHECK(!bpm->isVisible()&&beat->getSelectedId()==numGrooves+1);
+    click->onClick();CHECK(!p.drums.song().enabled&&p.drums.song().follow);
+    click->onClick();CHECK(SongData::pack(p.drums.song())==SongData::pack(song)&&p.beat->getIndex()==2);
+    beat->setSelectedId(1,sendNotificationSync);CHECK(!p.drums.song().enabled&&p.drums.song().follow);
+    song.follow=false;CHECK(p.drums.changeSong(song));bar.animate();
+    CHECK(bpm->isVisible()&&bpm->getValue()==173);
+    view.setStandalone(true);view.openSong();
+    auto* arranger=view.findChildWithID("drumSong");
+    CHECK(arranger&&!arranger->findChildWithID("songFollowDAW")->isVisible());
+    CHECK(!arranger->findChildWithID("DAW start")->isVisible());
     std::cout<<"Editor actions and scaled gestures OK\n";
 }

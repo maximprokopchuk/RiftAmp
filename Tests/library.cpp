@@ -87,6 +87,12 @@ int main(){
     REQUIRE(lib.keyPressed(KeyPress(KeyPress::escapeKey)));
     REQUIRE(p.hasScene(0)&&p.library.source.file==second&&std::abs(p.read(rift::gain)-8.f)<.01f);
     lib.open();REQUIRE(save->isEnabled());
+    list->getModel()->returnKeyPressed(1-list->getSelectedRow());
+    REQUIRE(!p.hasScene(0));
+    factory->onClick();list->getModel()->returnKeyPressed(1);
+    REQUIRE(p.hasScene(0)&&p.getCurrentProgram()==1);
+    REQUIRE(lib.keyPressed(KeyPress(KeyPress::escapeKey))&&p.library.source.file==second&&p.hasScene(0));
+    lib.open();REQUIRE(save->isEnabled());
     REQUIRE(second.replaceWithText(firstText));
     save->onClick();REQUIRE(!save->isEnabled()&&second.loadFileAsString()==firstText);
     // After an external program change, even a stale button callback is harmless.
@@ -96,5 +102,34 @@ int main(){
     REQUIRE(!save->isEnabled()&&lib.keyPressed(KeyPress(KeyPress::escapeKey))&&p.getCurrentProgram()==6);
     REQUIRE(second.loadFileAsString()==firstText&&original.loadFileAsString()==firstText);
     lib.open();REQUIRE(!save->isEnabled());
+    auto* audition=dynamic_cast<TextButton*>(lib.findChildWithID("Preview"));
+    auto* cancel=dynamic_cast<TextButton*>(lib.findChildWithID("Cancel"));
+    auto* savePage=dynamic_cast<TextButton*>(lib.findChildWithID("Save preset"));
+    REQUIRE(audition&&cancel&&savePage);
+    lib.auditionFactory(-1);
+    REQUIRE(p.getCurrentProgram()==35&&done->isEnabled()&&list->getSelectedRow()==35);
+    cancel->onClick();REQUIRE(!lib.isVisible()&&p.getCurrentProgram()==6);
+    lib.auditionFactory(36);
+    REQUIRE(p.getCurrentProgram()==0&&done->isEnabled());done->onClick();
+    REQUIRE(!lib.isVisible()&&p.getCurrentProgram()==0);
+    lib.open();list->selectRow(2);audition->onClick();
+    REQUIRE(p.getCurrentProgram()==2&&done->isEnabled());
+    savePage->onClick();REQUIRE(name->isVisible()&&!list->isVisible());
+    cancel->onClick();REQUIRE(lib.isVisible()&&list->isVisible()&&done->isEnabled());
+    cancel->onClick();REQUIRE(!lib.isVisible()&&p.getCurrentProgram()==0);
+    rift::uiChoice().store(true);lib.setSize(720,559);
+    auto capture=[&](String title){
+        auto image=lib.createComponentSnapshot(lib.getLocalBounds());
+        FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile("build-out/"+title+".png"));
+        out.setPosition(0);out.truncate();return PNGImageFormat().writeImageToStream(image,out);
+    };
+    lib.auditionFactory(3);REQUIRE(capture("library-ru-720"));cancel->onClick();
+    lib.openSave();REQUIRE(name->isVisible()&&!list->isVisible()&&!save->isEnabled());
+    REQUIRE(capture("save-ru-720"));
+    rename("Live presets");copy->onClick();
+    REQUIRE(!lib.isVisible()&&p.patchName()=="Live presets"&&p.library.source.file.existsAsFile());
+    lib.openSave();REQUIRE(save->isEnabled());
+    p.setCurrentProgram(3);copy->onClick();REQUIRE(lib.isVisible()&&!p.library.custom);
+    cancel->onClick();rift::uiChoice().store(false);
     std::cout<<"36 patches across six heads, safe import, user bank, Save as, preview rollback, filters, three layouts OK\n";
 }

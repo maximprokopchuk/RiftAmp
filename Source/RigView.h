@@ -14,7 +14,7 @@ class RigView final:public Component {
     ToneView catalog{proc};
     CabButton browse{"Browse tones"};
 
-    bool online=false;
+    bool online=false,directLibrary=false;
     int64 bookmark=0;
     OnlineTone tone;
     CabButton close{"Done"},loadModel{"Load .nam"};
@@ -64,7 +64,7 @@ class RigView final:public Component {
             button.image=web?f->tone.cover:Image();
             button.origin=web?"TONE3000":item.path==File{}?uiText("Project","Проект"):String("NAM");
             button.setButtonText(name);button.setTitle(name);
-            button.setTooltip(web?f->tone.title+" / "+name:item.path==File{}?name:item.path.getFullPathName());
+            button.setTooltip(web?f->tone.title+" / "+name:name);
             button.setToggleState(item.current&&setup.nam,dontSendNotification);
             button.repaint();
         }
@@ -111,36 +111,50 @@ class RigView final:public Component {
     Colour accent{0xffffa448};
     RigInfo info;
     String names[3],message;
-    bool dual=false,nam=false,globalOff=false,russian=false;
+    bool dual=false,singleIR=false,nam=false,globalOff=false,laneMuted=false,russian=false;
+    String ampBypass;
+    String singleName(bool useIR)const{
+        if(useIR)return "IR  /  "+names[0];
+        auto voice=int(proc.powerStage.read(PowerParameters::Voice));
+        return CabArt::name(voice?voice+2:int(proc.read(rift::cabType)));
+    }
     float scale()const{return jmax(.01f,jmin((getWidth()-18.f)/960,(getHeight()-14.f)/674));}
     Point<float> origin()const{return {(getWidth()-960*scale())*.5f,(getHeight()-674*scale())*.5f};}
     void labels(){
         russian=uiRussian();globalOff=proc.read(rift::power)<.5f;
-        close.setButtonText(fromChain&&fromChain()?uiText("< Chain","К цепочке"):uiText("Done","Готово"));
+        ampBypass=toneBypass(proc);laneMuted=CabArt::laneMuted(proc);
+        close.setButtonText(CabArt::closeLabel(fromChain&&fromChain()));
         libraryButton.setButtonText(uiText("NAM library","Библиотека NAM"));
         browse.setButtonText("TONE3000");
-        loadModel.setButtonText(uiText("+ NAM file","+ Файл NAM"));
-        for(auto& b:forget){
-            b.setButtonText(String::fromUTF8("×"));
-            auto hint=uiText("Remove from list. Original file stays on disk.","Убрать из списка. Файл останется на диске.");
+        loadModel.setButtonText(uiText("Import .nam","Импорт .nam"));
+        for(int i=0;i<3;i++){
+            auto& b=forget[i];
+            bool project=first+i<int(choices.size())&&choices[first+i].current;
+            b.setButtonText(project?uiText("Unload","Выгрузить"):uiText("Forget","Из списка"));
+            auto hint=project?uiText("Unload this model and remove its shortcut. The original file stays on disk.",
+                                     "Выгрузить модель и убрать из списка. Файл останется на диске."):
+                              uiText("Remove from list. Original file stays on disk.","Убрать из списка. Файл останется на диске.");
             b.setTitle(hint);b.setTooltip(hint);
         }
         for(int i=0;i<2;++i){
-            openIR[i].setButtonText(uiText("Load WAV","Загрузить WAV"));
-            removeIR[i].setButtonText(uiText("Remove","Убрать"));
+            openIR[i].setButtonText(uiText("Import WAV","Импорт WAV"));
+            removeIR[i].setButtonText(uiText("Clear IR","Убрать IR"));
+            removeIR[i].setTooltip(uiText("Unload the stored IR  /  ","Выгрузить сохранённый IR  /  ")+names[i]);
             filters[i].setTextValueSuffix(uiText(" Hz"," Гц"));
         }
         offset.setTextValueSuffix(uiText(" ms"," мс"));
-        switchCab.setButtonText(switchCab.getToggleState()?uiText("Cab on","Каб. вкл."):uiText("Cab off","Каб. выкл."));
-        auto enabled=switchCab.getToggleState()&&!globalOff;
+        switchCab.setButtonText(CabArt::powerLabel(switchCab.getToggleState()));
+        auto enabled=switchCab.getToggleState()&&!globalOff&&!laneMuted;
         enablePair.setToggleState(dual&&enabled,dontSendNotification);
-        enablePair.setButtonText(dual?(enabled?uiText("Dual on","Dual вкл."):uiText("Dual bypassed","Dual отключён")):
-                                         uiText("Enable Dual","Включить Dual"));
+        enablePair.setButtonText(dual?uiText("Use single","Один кабинет"):uiText("Use pair","Выбрать пару"));
+        enablePair.setTitle(dual?uiText("Switch to ","Перейти на ")+singleName(source[0].getSelectedId()==4):enablePair.getButtonText());
+        enablePair.setTooltip(enablePair.getTitle());
         autoAlign.setButtonText(uiText("Auto align","Автофаза"));
-        flip.setButtonText(uiText("Invert 2","Инверсия 2"));
+        flip.setButtonText(uiText("Flip 2","Инверсия 2"));
+        flip.setTooltip(uiText("Reverse cabinet 2 polarity after automatic alignment.",
+                               "Изменить полярность кабинета 2 после автовыравнивания."));
         reset.setButtonText(uiText("Reset phase","Сброс фазы"));
-        tabs[0].setButtonText(uiText("Mics","Микрофоны"));tabs[1].setButtonText("Dual / IR");
-        tabs[2].setButtonText(uiText("Room","Комната"));
+        for(int i=0;i<3;++i)tabs[i].setButtonText(CabArt::tab(i));
     }
     Rectangle<int> card()const{return getLocalBounds().withSizeKeepingCentre(690,490);}
     void change(const std::function<void(RigSetup&)>& edit){
@@ -166,7 +180,7 @@ class RigView final:public Component {
         const auto data=proc.rig.setup();
         info=proc.rig.status();
         if(info.error.isNotEmpty())message=info.error;
-        dual=data.dual;nam=data.nam;online=data.files[2].online;
+        dual=data.dual;singleIR=data.singleIR;nam=data.nam;online=data.files[2].online;
         tone=data.files[2].tone;bookmark=proc.toneBookmark.load();
         for(int i=0;i<3;i++)names[i]=data.files[i].name;
         if(page==1)irPaths=AssetList::read();
@@ -175,7 +189,7 @@ class RigView final:public Component {
             box.clear(dontSendNotification);
             for(int j=0;j<6;j++)box.addItem(CabArt::name(j),j<3?j+1:j+2);
             removeIR[i].setEnabled(names[i].isNotEmpty());
-            if(names[i].isNotEmpty())box.addItem(names[i],4);
+            if(names[i].isNotEmpty())box.addItem("IR  /  "+names[i],4);
             if(names[1-i].isNotEmpty())box.addItem(uiText("Copy  /  ","Копия  /  ")+names[1-i],8);
             if(!irPaths.isEmpty())box.addSectionHeading(uiText("My impulses","Мои импульсы"));
             for(int n=0;n<irPaths.size();++n){
@@ -183,6 +197,7 @@ class RigView final:public Component {
                 box.addItem(file.getFileName()+"   /   "+file.getParentDirectory().getFileName(),9+n);
             }
             box.setSelectedId((i?data.b:data.a)+1,dontSendNotification);
+            box.setTooltip(box.getText());
         }
         offset.setValue(data.offsetMs,dontSendNotification);
         flip.setToggleState(data.invert,dontSendNotification);
@@ -301,8 +316,16 @@ public:
         browse.onClick=[this]{catalog.open(accent);};
         addAndMakeVisible(libraryButton);addChildComponent(shelf);
         libraryButton.onClick=[this]{shelf.open(accent);};
-        shelf.onBrowse=browse.onClick;
-        shelf.onClose=[this]{first=0;sync();};
+        shelf.onBrowse=[this]{catalog.openFromLibrary(accent);};
+        shelf.onClose=[this]{
+            first=0;sync();
+            if(directLibrary){directLibrary=false;setVisible(false);}
+            else if(isShowing())libraryButton.grabKeyboardFocus();
+        };
+        catalog.onBack=[this]{
+            if(!isShowing())return;
+            if(shelf.isVisible())shelf.grabKeyboardFocus();else browse.grabKeyboardFocus();
+        };
         catalog.onPreview=[this](const RigFile& f){rememberTone(f);sync();};
         catalog.onSignOut=[this]{shelf.clearOnline();previews.clear();stamp=-1;};
         catalog.onReturnToAmp=[this]{
@@ -327,6 +350,7 @@ public:
         offset.onValueChange=[this]{if(!offset.isMouseButtonDown())commitDelay();};
         offset.onDragEnd=[this]{commitDelay();};
         blend.setTextValueSuffix(" %");link=std::make_unique<SliderParameterAttachment>(*proc.cabBlend,blend);
+        blend.onValueChange=[this]{if(page==1)repaint();};
         for(auto* box:{&live,&bounce}){
             box->addItemList(proc.liveQuality->choices,1);addAndMakeVisible(box);
         }
@@ -387,16 +411,21 @@ public:
         return message.isEmpty();
     }
     void openCatalog(bool current){open(0);catalog.open(accent,current,true);}
-    void openLibrary(){open(0);shelf.open(accent);}
+    void openLibrary(){open(0);directLibrary=true;shelf.open(accent,true);}
     void open(int index){
+        directLibrary=false;
         shelf.setVisible(false);
-        catalog.setVisible(false);
+        catalog.dismiss();
         page=jlimit(0,2,index);first=0;message.clear();sync();
         setVisible(true);toFront(false);if(isShowing())grabKeyboardFocus();
     }
+    void visibilityChanged()override{
+        if(!isVisible())catalog.dismiss();
+    }
     void refresh(){
         if(isVisible()&&(selected!=proc.ampModel->getIndex()||razorLead.getToggleState()!=strikeSelected()))refreshHead();
-        if(isVisible()&&(globalOff!=(proc.read(rift::power)<.5f)||russian!=uiRussian())){labels();repaint();}
+        if(isVisible()&&(globalOff!=(proc.read(rift::power)<.5f)||russian!=uiRussian()
+            ||ampBypass!=toneBypass(proc)||laneMuted!=CabArt::laneMuted(proc))){labels();repaint();}
         if(isVisible()&&(stamp!=proc.rig.revision.load()||bookmark!=proc.toneBookmark.load()||switchCab.getToggleState()!=proc.enabledBlock(Route::Cabinet)))sync();
     }
     bool keyPressed(const KeyPress& k)override{
@@ -426,7 +455,7 @@ public:
         put(razorLead,0,349,20,208,40);
         for(int i=0;i<3;++i){
             int x=29+i*214;
-            put(imports[i],0,x,289,206,79);put(forget[i],0,x+169,295,31,31);
+            put(imports[i],0,x,289,206,79);put(forget[i],0,x+121,295,79,31);
             bool used=page==0&&first+i<int(choices.size());
             imports[i].setVisible(used);forget[i].setVisible(used);
         }
@@ -458,8 +487,9 @@ public:
         label(uiText("CAB","КАБИНЕТ"),34,31,174,ink,28,true);
         const auto status=globalOff?uiText("RIFT is bypassed. Changes are saved.","RIFT отключён. Настройки сохранятся."):
             !switchCab.getToggleState()?uiText("Cab is off. Changes are saved.","Кабинет отключён. Настройки сохранятся."):
-            dual?uiText("Two cabinets selected. Single mic settings are saved.","Выбрана пара. Настройки микрофонов одиночного кабинета сохранены."):
-                 uiText("Single cabinet selected. Enable Dual to hear this pair.","Работает один кабинет. Включи Dual, чтобы услышать пару.");
+            laneMuted?uiText("Only lane B is audible. Bring lane A into the mix.","Слышна только ветка B. Добавь ветку A в микс."):
+            dual?uiText("Dual active. Single switches to ","Звучит пара. В одиночном режиме будет ")+singleName(source[0].getSelectedId()==4):
+                 uiText("Single active  /  ","Одиночный режим  /  ")+singleName(singleIR);
         label(status,231,116,694,sub);
         for(int i=0;i<2;i++){
             int x=34+i*456;
@@ -471,20 +501,23 @@ public:
                 g.setColour(scheme->tint(0xff131313));g.fillRoundedRectangle(x+10.f,183,146,146,8);
                 label("IR",x+63,222,62,accent,29,true);label("WAV",x+58,254,64,ink);
             }
-            label(uiText("Cab ","Кабинет ")+String(i+1),x+170,181,250,ink,21,true);
+            auto mix=i?blend.getValue():100.-blend.getValue();
+            label(uiText("Cab ","Кабинет ")+String(i+1)+(dual?"    /    "+String(mix,1)+"%":String()),x+170,181,250,ink,21,true);
             label(i?uiText("High cut","Срез ВЧ"):uiText("Low cut","Срез НЧ"),x,500,425,ink,19,true);
         }
         label(uiText("Cab 2 blend","Доля кабинета 2"),34,354,420,ink,19,true);
         label(uiText("Offset  (− delays 1, + delays 2)","Сдвиг  (− задержка 1, + задержка 2)"),490,354,436,ink,19,true);
         if(dual){
             auto match=info.alignment.confidence;
-            auto shift=uiText("Shift  ","Сдвиг  ")+String(info.shift)+uiText(" samples"," сэмпл.");
-            auto phase=info.inverted?uiText("inverted","инверсия"):uiText("normal","без инверсии");
-            label(autoAlign.getToggleState()&&match<=0?uiText("No match. Using manual alignment.","Нет совпадения. Использован ручной сдвиг."):
-                  shift+"   /   "+phase,490,449,436,accent,18);
-        }
-        label(message.isEmpty()?uiText("Each slot accepts any of six cabinets or a mono/stereo WAV up to 200 ms.",
-            "Для каждого слота выбери любой из шести кабинетов или WAV до 200 мс, моно/стерео."):message,
+            auto shift=String(info.shift)+uiText(" samples"," сэмпл.");
+            auto phase=info.inverted?uiText("Polarity 2 reversed","Полярность 2 обратная"):uiText("Polarity 2 normal","Полярность 2 прямая");
+            label(phase+"   /   "+shift,490,449,436,accent,18);
+        }else label(uiText("Blend and phase apply only to the pair.","Баланс и фаза действуют только для пары."),490,449,436,sub,18);
+        auto hint=dual&&autoAlign.getToggleState()&&info.alignment.confidence<=0?
+            uiText("No match. Using manual alignment.","Нет совпадения. Используется ручной сдвиг."):
+            uiText("Importing a WAV selects the pair. Use a mono or stereo file up to 200 ms.",
+                   "Импорт WAV включает режим пары. Подойдёт моно или стерео до 200 мс.");
+        label(message.isEmpty()?hint:message,
             34,611,892,message.isEmpty()?sub:accent,18);
     }
     void paint(Graphics& g)override{
@@ -515,7 +548,7 @@ public:
                 "Для сухой атаки и короткого баса включи Razor Lead + Strike."
             };
             static_assert(std::size(hints)==headCount&&std::size(ruHints)==headCount);
-            title(uiText("Amplifiers","Усилители"),29,24,308,24,true);
+            title(uiText("Amp models","Модели усилителей"),29,24,308,24,true);
             if(choices.size()>3)title(String(first/3+1)+" / "+String((int(choices.size())+2)/3),127,244,76,17);
             else title(uiText("My models","Мои модели"),29,244,172,18,true);
             if(choices.empty()){
@@ -531,6 +564,10 @@ public:
             title(nam?(online?uiText("TONE3000 preview for this session only.","Модель TONE3000 доступна только в этом сеансе."):
                 uiText("Local NAM included in the project.","Локальная NAM сохранена в проекте.")):
                 uiText(hints[proc.ampModel->getIndex()],ruHints[proc.ampModel->getIndex()]),29,421,632,16);
+            if(message.isEmpty()){
+                auto name=nam?(online&&tone.model.isNotEmpty()?tone.model:names[2]):String(headNames[proc.ampModel->getIndex()]);
+                title((ampBypass.isEmpty()?uiText("Active","Звучит"):ampBypass)+"   /   "+name,29,449,632,16,true);
+            }
         }else{
             title(uiText("QUALITY & PITCH","КАЧЕСТВО И СТРОЙ"),29,24,515,23,true);
             title(uiText("NATIVE AMP OVERSAMPLING","ОВЕРСЭМПЛИНГ УСИЛИТЕЛЯ"),29,85,600,20,true);

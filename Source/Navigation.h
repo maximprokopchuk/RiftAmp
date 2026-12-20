@@ -6,14 +6,14 @@ namespace rift {
 // All skins share this navigation. Hardware below it can change independently.
 class NavKey final : public juce::TextButton {
 public:
-    enum Face { Action, Mode, Section, Link, Switch, Block, Logo, Gear, Power, History };
+    enum Face { Action, Mode, Section, Link, Switch, Gear, Power, History, Arrow, Map, Choice, Effect };
     Face face=Action;
     int index=-1;
+    juce::String kicker;
     ParallelState* lane=nullptr;
     // The host can restore a different head and request an immediate editor
     // snapshot before the next timer tick. Paint from the same head as the face.
     const int* liveHead=nullptr;
-    static juce::String headCaption(const juce::String& name){return name+"    "+juce::String::fromUTF8("▾");}
     explicit NavKey(const char* id="", Face f=Action):TextButton(id),face(f){
         setComponentID(id);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -38,6 +38,13 @@ public:
         auto col=active||focus?lit:foreground;
         if(!isEnabled())col=col.withAlpha(.4f);
         g.setColour(col);
+        if(face==Arrow){
+            const auto c=b.getCentre();
+            const auto dx=h*(index?.105f:-.105f);
+            g.drawLine(c.x-dx,c.y-h*.19f,c.x+dx,c.y,1.8f);
+            g.drawLine(c.x-dx,c.y+h*.19f,c.x+dx,c.y,1.8f);
+            return;
+        }
         if(face==History){
             const auto centre=b.getCentre();
             const auto unit=h*.23f;
@@ -84,7 +91,7 @@ public:
         if(face==Mode&&active){
             g.setGradientFill(juce::ColourGradient(lit.brighter(.2f),0,0,lit.darker(.08f),0,h,false));
             g.fillRoundedRectangle(b,r);col=juce::Colour(0xff140f0b);
-        }else if(face==Link||face==Mode||face==Switch||focus||down){
+        }else if((face!=Action&&face!=Section)||focus||down){
             g.setColour(focus||active?lit.withAlpha(down?.26f:.11f):bg);
             g.fillRoundedRectangle(b,r);
             if(face!=Action){
@@ -92,26 +99,47 @@ public:
                 g.drawRoundedRectangle(b,r,1.f);
             }
         }
-        if(face==Block||face==Section){
+        if(face==Choice){
+            const auto chevron=b.removeFromRight(h*.65f).getCentre();
+            g.setColour(lit);
+            g.drawLine(chevron.x-h*.1f,chevron.y-h*.05f,chevron.x,chevron.y+h*.05f,1.6f);
+            g.drawLine(chevron.x+h*.1f,chevron.y-h*.05f,chevron.x,chevron.y+h*.05f,1.6f);
+            b.removeFromLeft(h*.22f);
+            g.setFont(juce::FontOptions(juce::jmax(9.f,h*.27f),juce::Font::bold).withKerningFactor(.06f));
+            b.removeFromTop(h*.06f);
+            g.drawFittedText(kicker,b.removeFromTop(h*.36f).toNearestInt(),juce::Justification::centredLeft,1);
+            g.setColour(foreground);
+            g.setFont(juce::FontOptions(juce::jmax(11.f,h*.4f),juce::Font::bold));
+            g.drawFittedText(liveHead?headNames[*liveHead]:getButtonText(),b.removeFromTop(h*.48f).toNearestInt(),juce::Justification::centredLeft,1,.86f);
+            return;
+        }
+        if(face==Section){
             if(active){
-                g.setColour(accent.withAlpha(.06f));g.fillRect(b);
-                g.setColour(accent);g.fillRect(b.removeFromBottom(h*.049f));
+                g.setColour(accent.withAlpha(.08f));g.fillRoundedRectangle(b,r);
+                g.setColour(accent);g.fillRect(b.removeFromBottom(h*.055f));
             }
-            if(face==Section||w>=h*1.35f){
-                auto icon=juce::jmin(w*.37f,h*.77f);
-                auto square=b.removeFromLeft(icon);
-                if(lane)graph::hardware(g,square.reduced(2,h*.14f),*lane,index);
-            }
-            if(face==Block){
-                g.setColour(foreground.withAlpha(.5f));
-                const auto arrow=b.removeFromRight(h*.2f).getCentre();
-                g.drawLine(arrow.x-2,arrow.y-3,arrow.x+1,arrow.y,1.3f);
-                g.drawLine(arrow.x+1,arrow.y,arrow.x-2,arrow.y+3,1.3f);
+            auto square=b.removeFromLeft(h*.89f);
+            if(lane)graph::hardware(g,square.reduced(2,h*.14f),*lane,index);
+        }
+        if(face==Map){
+            auto c=b.removeFromLeft(h).getCentre();
+            g.setColour(lit);
+            const float size=h*.14f;
+            for(int i=-1;i<=1;i++){
+                const float x=c.x+i*h*.263f;
+                g.fillRoundedRectangle(x-size*.5f,c.y-size*.5f,size,size,size*.2f);
+                if(i<1)g.drawLine(x,c.y,x+h*.263f,c.y,1.3f);
             }
         }
+        if(face==Effect){
+            auto c=b.removeFromLeft(h*.65f).getCentre();
+            g.setColour(active?lit:foreground.withAlpha(.4f));
+            if(active)g.fillEllipse(c.x-h*.1f,c.y-h*.1f,h*.2f,h*.2f);
+            else g.drawEllipse(c.x-h*.1f,c.y-h*.1f,h*.2f,h*.2f,1.f);
+        }
         g.setColour(col);
-        g.setFont(juce::FontOptions(juce::jmax(10.f,h*(face==Section?.39f:face==Block?.34f:.46f)),juce::Font::bold));
-        g.drawFittedText(liveHead?headCaption(headNames[*liveHead]):getButtonText(),b.reduced(2,0).toNearestInt(),juce::Justification::centred,1,.65f);
+        g.setFont(juce::FontOptions(juce::jmax(10.f,h*(face==Section?.42f:.45f)),juce::Font::bold));
+        g.drawFittedText(getButtonText(),b.reduced(3,0).toNearestInt(),juce::Justification::centred,1,.72f);
     }
 private:
     float powerPosition=-1;

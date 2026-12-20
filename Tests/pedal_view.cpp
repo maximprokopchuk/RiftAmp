@@ -10,9 +10,14 @@ int main(){
     int changes=0;view.changed=[&]{++changes;};
     auto button=[&](juce::String id){
         auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
-        if(!b||!b->isEnabled()||!b->isVisible())return false;
+        if(!b||!b->isEnabled()||!b->isVisible()||!view.getLocalBounds().contains(b->getBounds()))return false;
         b->onClick();return true;
     };
+    auto label=[&](juce::String id){
+        auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
+        return b&&b->isVisible()?b->getButtonText():juce::String();
+    };
+    auto escape=[&]{return view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));};
     auto save=[&](juce::String key){
         auto image=view.createComponentSnapshot(view.getLocalBounds());
         juce::FileOutputStream stream(juce::File::getCurrentWorkingDirectory().getChildFile("build-out/pedals-"+key+".png"));
@@ -89,6 +94,7 @@ int main(){
             view.openEffect(10);
             CHECK(button("variant1")&&rack.board().count==0);
             CHECK(save("delay-"+tag));
+            CHECK(label("Add").contains("POST")&&!button("Replace"));
             CHECK(button("Starter")&&button("Add"));
             view.openSection(false);
             CHECK(!button("Remove")&&!button("Duplicate"));
@@ -96,9 +102,45 @@ int main(){
             auto one=rack.board();
             CHECK(one.count==1&&one.split==0&&one.slots[0].type==P::PingPong&&one.slots[0].value==P::starter(P::PingPong).value);
             CHECK(button("Guide")&&button("variant1")&&!button("Add"));
-            CHECK(button("variant2")&&button("Replace"));
+            CHECK(button("variant2")&&!button("Add")&&!button("PRE")&&!button("POST"));
+            CHECK(label("variant1")==juce::String::fromUTF8("Ping Pong · POST"));
+            if(width==990)CHECK(save("replace-"+tag));
+            CHECK(button("Replace"));
             CHECK(rack.board().count==1&&rack.board().slots[0].type==P::Digital);
+            CHECK(button("Undo")&&rack.board().slots[0].type==P::PingPong);
+            CHECK(button("Redo")&&rack.board().slots[0].type==P::Digital);
             CHECK(button("Remove"));
+            CHECK(button("Undo")&&rack.board().count==1&&button("Redo")&&!rack.board().count);
+            // Browsing is silent, including when Classic is already enabled.
+            enabled[10]=true;
+            view.openCatalog(false);
+            CHECK(button("POST")&&button("model13")&&enabled[10]&&!rack.board().count);
+            CHECK(label("Add").contains(rift::uiText("another","ещё")));
+            CHECK(!view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&enabled[10]);
+            if(width==990)CHECK(save("stack-"+tag));
+            CHECK(button("DisableClassic")&&!enabled[10]&&!rack.board().count);
+            CHECK(!label("Add").contains(rift::uiText("another","ещё")));
+            CHECK(button("Add")&&rack.board().count==1&&rack.board().split==0&&rack.board().slots[0].enabled);
+            CHECK(button("PRE")&&button("model14")&&label("Add").contains(rift::uiText("another","ещё")));
+            CHECK(label("Add").contains("PRE"));
+            CHECK(escape()&&label("model13").isNotEmpty()&&escape()&&label("Remove").isNotEmpty());
+            CHECK(button("On")&&!rack.board().slots[0].enabled&&button("On"));
+            CHECK(escape()&&!view.isVisible());
+            view.openSection(true);
+            CHECK(button("Remove")&&!rack.board().count);
+            // PRE/POST can be changed without publishing. Guide values are
+            // applied to the draft before Add commits the chosen settings.
+            view.openCatalog(false);
+            CHECK(button("model22")&&label("Add").contains("PRE")&&button("POST"));
+            CHECK(button("Guide")&&!button("Add")&&button("Starter")&&!rack.board().count);
+            CHECK(label("Add").contains("POST")&&button("Add"));
+            CHECK(rack.board().slots[0].type==P::Flanger&&!rack.board().split&&rack.board().slots[0].enabled);
+            CHECK(button("Undo")&&!rack.board().count&&button("Redo")&&rack.board().count==1);
+            CHECK(button("Undo")&&!rack.board().count);
+            CHECK(button("Catalog")&&button("model22")&&button("PRE")&&button("Add"));
+            CHECK(rack.board().split==1&&!button("Redo"));
+            // An external patch invalidates the old undo stack and selection.
+            CHECK(rack.set({})&&button("Undo")&&!rack.board().count&&!button("Redo")&&!button("Undo"));
             view.openEffect(12);
             CHECK(button("Add")&&rack.board().slots[0].type==P::Compressor&&rack.board().split==1);
             CHECK(button("Remove"));
@@ -106,7 +148,7 @@ int main(){
             view.openEffect(0);
             CHECK(button("Starter")&&applied==0&&settings[0][0]==-60&&!button("On"));
             bool gateActive=enabled[0];
-            CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&enabled[0]==gateActive);
+            CHECK(!view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&enabled[0]==gateActive);
             view.openEffect(1);
             CHECK(button("Starter")&&applied==1&&settings[1][0]==-2&&!button("On"));
             if(width==720)CHECK(save("fixed-"+tag));
@@ -120,7 +162,8 @@ int main(){
         CHECK(add(P::Tape,true)&&add(P::Shimmer,true)&&add(P::Limiter,true));
         auto b=rack.board();CHECK(b.count==7&&b.split==4&&b.slots[5].type==P::Shimmer);
         view.openSection(true);
-        CHECK(button("On")&&!rack.board().slots[4].enabled&&button("On"));
+        // Returning to POST keeps the last added pedal selected.
+        CHECK(button("On")&&!rack.board().slots[6].enabled&&button("On"));
         select(1);CHECK(save(juce::String(width)));
         if(width==990){
             select(6);CHECK(save("halo"));select(5);CHECK(save("spool"));select(1);
@@ -129,16 +172,25 @@ int main(){
         click(252,223);CHECK(rack.board().slots[1].enabled);
         CHECK(button("Duplicate")&&rack.board().slots[2].type==P::Moss);
         auto* dial=dynamic_cast<juce::Slider*>(view.findChildWithID("dial0"));CHECK(dial);
+        dial->onDragStart();
+        dial->setValue(55,juce::sendNotificationSync);
         dial->setValue(73,juce::sendNotificationSync);
+        dial->onDragEnd();
         b=rack.board();CHECK(b.slots[2].value[0]==73&&b.slots[1].value[0]==23);
+        CHECK(button("Undo")&&rack.board().slots[2].value[0]==23);
+        CHECK(button("Redo")&&rack.board().slots[2].value[0]==73);
+        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::upKey))&&rack.board().slots[2].value[0]==73);
+        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::downKey))&&rack.board().slots[2].value[0]==73);
         CHECK(button("Earlier")&&rack.board().slots[1].value[0]==73);
         CHECK(button("Later")&&button("Move to POST")&&rack.board().slots[7].value[0]==73);
         CHECK(button("Remove")&&rack.board().count==7);
         move(0,7);b=rack.board();CHECK(b.split==3&&b.slots[6].type==P::Gate);
+        CHECK(button("Undo")&&rack.board().split==4&&rack.board().slots[0].type==P::Gate);
+        CHECK(button("Redo")&&rack.board().split==3&&rack.board().slots[6].type==P::Gate);
         move(7,0);b=rack.board();CHECK(b.split==4&&b.slots[0].type==P::Gate);
         move(0,4);b=rack.board();CHECK(b.split==3&&b.slots[3].type==P::Gate);
         move(4,3);b=rack.board();CHECK(b.split==4&&b.slots[3].type==P::Gate);
-        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&!rack.board().slots[3].enabled);
+        CHECK(!view.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))&&rack.board().slots[3].enabled);
         for(int i=0;i<5;++i)CHECK(add(P::Tape));
         CHECK(rack.board().count==12&&!button("Duplicate")&&!button("PRE"));
         CHECK(button("Catalog")&&button("model0")&&!button("Add")&&button("Board"));
@@ -165,5 +217,5 @@ int main(){
     juce::MemoryInputStream input(bytes,false);
     rift::PedalRack restored;CHECK(restored.restore(&input)&&input.getNumBytesRemaining()==0);
     CHECK(restored.board().slots[0].value[1]==2.4f&&restored.board().split==1);
-    CHECK(changes>70);std::cout<<"Pedal edits, drag routing, state, limits and renders passed\n";
+    CHECK(changes>70);std::cout<<"Pedal catalog, routing, history, shortcuts, state, limits and renders passed\n";
 }

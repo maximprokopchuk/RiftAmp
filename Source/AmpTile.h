@@ -19,14 +19,14 @@ struct AmpTile final:juce::TextButton {
             ParallelState state;state.head=head;
             graph::hardware(g,r.reduced(5,6),state,Route::Amplifier);
         }else{
-            if(image.isValid())g.drawImage(image,{9,7,48,41},juce::RectanglePlacement::centred);
+            if(image.isValid())g.drawImage(image,{7,6,40,37},juce::RectanglePlacement::centred);
             else{
                 ParallelState state;
-                graph::hardware(g,{9,10,62,32},state,Route::Amplifier,0,true);
+                graph::hardware(g,{7,12,42,26},state,Route::Amplifier,0,true);
             }
             g.setColour(active?pal.accent:pal.sub);
             g.setFont(juce::FontOptions(14.f,juce::Font::bold));
-            g.drawText(origin,78,9,92,32,juce::Justification::centredLeft);
+            g.drawFittedText(origin,52,6,66,32,juce::Justification::centredLeft,1,.85f);
             g.setColour(ink);g.setFont(juce::FontOptions(16.f,juce::Font::bold));
             g.drawText(getButtonText(),9,46,getWidth()-18,27,juce::Justification::centredLeft,true);
         }

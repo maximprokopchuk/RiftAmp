@@ -13,6 +13,8 @@ int main(){
     GraphView view(p);
     int external=-1;
     view.editExternal=[&](int page){external=page;};
+    int returns=0;
+    view.dismissed=[&]{if(!view.isVisible())++returns;};
     const auto laneB=[&]{return p.parallel.settings();};
     auto click=[&](const char* id){
         auto* b=dynamic_cast<juce::TextButton*>(view.findChildWithID(id));
@@ -55,11 +57,11 @@ int main(){
         auto at=[&](float x,float y){return Point(w*.5f+(x-480)*scale,h*.5f+(y-365)*scale);};
         auto strip=[&](int lane,bool active=true){
             auto s=laneB();
-            if(!lane){s.route=p.route();for(int i=0;i<rift::count;i++)s.values[i]=p.read(i);}
+            if(!lane){s.route=p.route().advanced?p.route():Route{};for(int i=0;i<rift::count;i++)s.values[i]=p.read(i);}
             return GraphBlocks::Strip(s,active);
         };
         auto spot=[&](int lane,float index){
-            return at(64+832*index/std::max(1,strip(lane).count),laneB().on?205+146*lane:270);
+            return at(64+832*index/std::max(1,strip(lane).count),p.route().advanced&&laneB().on?205+146*lane:270);
         };
         auto node=[&](int lane,int id){return spot(lane,strip(lane).index(id)+.5f);};
         auto spare=[&](int lane,int id){
@@ -77,12 +79,47 @@ int main(){
             view.mouseDown(e);view.mouseDrag(end);view.mouseUp(end);
         };
         CHECK(view.isVisible()&&!p.route().advanced&&!laneB().on);
+        // Opening, choosing, inspecting or dropping at the same location
+        // leaves the standard route alone. Parameter controls are live.
+        int opened=-1;
+        view.editBlock=[&](int,int id){opened=id;};
+        view.open();tap(node(0,6));
+        CHECK(opened==-1&&click("edit")&&opened==6);
+        tap(node(0,7),2);CHECK(opened==7);
+        returns=0;opened=-1;
+        view.setVisible(false);view.open();
+        CHECK(!returns&&click("edit")&&opened==7&&!p.route().advanced);
+        CHECK(click("done")&&returns==1&&!view.isVisible());
+        view.open();opened=-1;
+        CHECK(click("edit")&&opened==7);
+        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&returns==2&&!view.isVisible());
+        view.open();
+        tap(node(0,6));CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::returnKey))&&opened==6);
+        CHECK(!click("undo")&&!p.route().advanced&&click("standard")&&!click("undo"));
+        CHECK(set("A-gain",7.5)&&std::abs(p.read(gain)-7.5)<.001f&&!p.route().advanced);
+        CHECK(click("undo")&&choose("head",2)&&!p.route().advanced&&click("undo"));
+        drag(node(0,0),spot(0,1));
+        CHECK(!p.route().advanced&&!click("undo"));
+        const auto initial=p.route().pack();
+        tap(node(0,6));if(w==990)CHECK(save("standard"));
+        // The first actual routing change is one undo step, including
+        // switching to custom. An in-place undo restores standard mode.
         drag(node(0,0),spot(0,5));
-        CHECK(p.route().order==Route::standard&&!click("bypass"));
+        CHECK(p.route().advanced&&strip(0).index(0)==4);
+        CHECK(click("undo")&&p.route().pack()==initial);
+        CHECK(click("redo")&&p.route().advanced&&click("undo")&&p.route().pack()==initial);
+        tap(node(0,6));
+        CHECK(click("earlier")&&p.route().advanced&&click("undo")&&p.route().pack()==initial);
+        CHECK(click("bypass")&&p.route().advanced&&!p.enabledBlock(6));
+        CHECK(click("undo")&&p.route().pack()==initial&&p.enabledBlock(6));
+        tap(spare(0,10));CHECK(p.route().advanced&&p.enabledBlock(10));
+        CHECK(click("undo")&&!p.enabledBlock(10)&&p.route().pack()==initial);
         CHECK(render()>0&&p.parallel.takePeak(0)>0&&p.parallel.takePeak(1)==0);
         const auto jack=at(32,260);
         drag(jack,at(120,340));
-        CHECK(!click("split")&&!p.route().advanced&&!laneB().on);
+        CHECK(!p.route().advanced&&!laneB().on);
+        CHECK(click("split")&&p.route().advanced&&laneB().on&&click("undo"));
+        CHECK(p.route().pack()==initial&&!laneB().on);
         CHECK(click("advanced")&&p.route().advanced&&!laneB().on);
         tap(jack);CHECK(!laneB().on);
         drag(jack,at(120,340));
@@ -187,10 +224,29 @@ int main(){
         drag(node(0,1),spot(0,12));CHECK(p.route().order[11]==1);
         CHECK(!click("later"));
         drag(node(1,0),spot(1,12));CHECK(laneB().route.order[11]==0);
-        CHECK(click("advanced")&&!p.route().advanced&&!view.isVisible());
-        view.open();
+        // A dormant custom setup must not leak its B lane, order or amp
+        // bypass into the standard display. Preserve it until reselected.
+        tap(node(0,6));CHECK(click("bypass")&&!p.enabledBlock(6));
+        CHECK(click("standard")&&!p.route().advanced&&view.isVisible()&&p.enabledBlock(6));
+        const auto stored=p.route().pack();
+        CHECK(!click("split")&&!click("mixer")&&!click("earlier"));
+        CHECK(view.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))&&!view.isVisible());
+        view.open();tap(node(0,6));
+        CHECK(set("A-gain",4.4)&&std::abs(p.read(gain)-4.4)<.001f&&p.route().pack()==stored);
+        CHECK(click("undo")&&p.route().pack()==stored&&!click("bypass"));
+        drag(node(0,0),spot(0,4));CHECK(p.route().pack()==stored);
+        tap(node(0,10));CHECK(click("bypass")&&!p.enabledBlock(10)&&p.route().pack()==stored);
+        tap(spare(0,10));CHECK(p.enabledBlock(10)&&p.route().pack()==stored);
+        if(w==990){
+            view.editBlock=[](int,int){};view.open();CHECK(save("saved"));
+            view.editBlock={};view.open();
+        }
         CHECK(laneB().on&&click("advanced")&&p.route().advanced&&laneB().on);
         CHECK(p.route().order[11]==1&&laneB().route.order[11]==0);
+        CHECK(!p.enabledBlock(6)&&click("undo")&&p.route().pack()==stored&&p.enabledBlock(6));
+        CHECK(click("redo")&&!p.enabledBlock(6));
+        tap(spare(0,6));CHECK(p.enabledBlock(6));
+        drag(node(0,1),spot(0,12));CHECK(p.route().order[11]==1);
         juce::MemoryBlock bytes;
         p.getStateInformation(bytes);p.parallel.configure(ParallelState{});
         p.changeRoute({});p.setStateInformation(bytes.getData(),int(bytes.getSize()));
@@ -228,8 +284,8 @@ int main(){
             if(id%2)tap(node(0,id),2);else CHECK(click("edit"));
             CHECK(view.isVisible()&&openLane==0&&openId==id);
         }
-        for(int id=12;id<15;id++){
-            view.open();CHECK(click(id==12?"pre":id==13?"post":"master"));
+        for(int id=12;id<=15;id++){
+            view.open();CHECK(click(id==12?"pre":id==13?"post":id==14?"master":"catalog"));
             CHECK(view.isVisible()&&openLane==0&&openId==id);
         }
         const auto oldLanguage=uiChoice().exchange(true);
@@ -239,8 +295,13 @@ int main(){
         p.parallel.takePeak(0);p.parallel.takePeak(1);
         CHECK(render()>0&&p.parallel.takePeak(0)==0&&p.parallel.takePeak(1)==0);
     }
-    // Monitoring the two pre-mix signals cannot change either audio channel.
-    for(bool split:{false,true}){
+    // Monitoring cannot change either channel, even in a legacy project
+    // with dormant settings for a second path and an amp bypass.
+    for(bool custom:{false,true})for(bool split:{false,true}){
+        Route route;
+        route.advanced=custom;
+        if(!custom){route.move(0,5);route.skipped=1<<Route::Amplifier;}
+        p.changeRoute(route);
         auto b=laneB();b.on=split;CHECK(p.parallel.configure(b));
         auto capture=[&](bool visible){
             p.prepareToPlay(48000,512);
@@ -253,7 +314,20 @@ int main(){
             p.processGuitar(data);return data;
         };
         auto closed=capture(false),opened=capture(true);
+        CHECK(p.route().pack()==route.pack()&&laneB().on==split);
         for(int c=0;c<2;c++)for(int i=0;i<512;i++)CHECK(closed.getSample(c,i)==opened.getSample(c,i));
+    }
+    // The host owns Space for transport. The standalone shortcut exercised
+    // above must not remove a block from a VST3 or AU project.
+    for(auto type:{Processor::wrapperType_VST3,Processor::wrapperType_AudioUnit}){
+        Processor::setTypeOfNextNewPlugin(type);
+        auto plugin=std::make_unique<Processor>();
+        Processor::setTypeOfNextNewPlugin(Processor::wrapperType_Undefined);
+        GraphView hosted(*plugin);hosted.open();
+        CHECK(plugin->wrapperType==type);
+        const auto before=plugin->route().pack();
+        CHECK(!hosted.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+        CHECK(plugin->route().pack()==before&&plugin->enabledBlock(Route::Amplifier));
     }
     std::cout<<"Graph: gestures, controls, dual routing, state, meters, bank, navigation and renders OK\n";
 }

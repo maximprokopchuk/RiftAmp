@@ -69,8 +69,8 @@ class PowerView final : public juce::Component,private juce::Timer {
     static constexpr int sharedIDs[]={rift::lowCut,rift::highCut,rift::space};
     Strip sliders[stripCount],shared[3];
     std::array<std::unique_ptr<juce::SliderParameterAttachment>,3> sharedLinks;
-    bool gallery=false,globalOff=false,russian=false;
-    S error,irName,embedded;
+    bool gallery=false,globalOff=false,laneMuted=false,russian=false;
+    S error,irName,embedded,pairNames[2];
     bool singleIR=false;
     Key addIR,forgetIR;
     juce::ComboBox userIR;
@@ -87,10 +87,12 @@ class PowerView final : public juce::Component,private juce::Timer {
         userIR.setSelectedId(singleIR?1:0,juce::dontSendNotification);
         forgetIR.setEnabled(false);
     }
-    void returnToStock(){
+    bool returnToStock(){
         auto s=proc.rig.setup();
         s.singleIR=false;s.dual=false;
-        error=proc.configureRig(s)?S():proc.rig.status().error;
+        const auto ok=proc.configureRig(s);
+        error=ok?S():proc.rig.status().error;
+        return ok;
     }
     std::array<float,3> sharedValues{};
     std::array<std::unique_ptr<juce::SliderParameterAttachment>,stripCount> links;
@@ -100,7 +102,7 @@ class PowerView final : public juce::Component,private juce::Timer {
     int lastHead=-1,lastCab=-1;
     std::array<float,Bank::Count> previous{};
     std::array<float,Studio::Count> extra{};
-    float lastMix=-1;
+    float lastMix=-1,lastBlend=-1;
     float scale()const{return juce::jmax(.01f,juce::jmin((getWidth()-18.f)/width,(getHeight()-14.f)/height));}
     Pt origin()const{return {(getWidth()-width*scale())*.5f,(getHeight()-height*scale())*.5f};}
     Pt local(const juce::MouseEvent& e)const{return (e.position-origin())/scale();}
@@ -115,7 +117,8 @@ class PowerView final : public juce::Component,private juce::Timer {
     }
     void select(int option){
         if(page){
-            if(singleIR)returnToStock();
+            if(singleIR&&!returnToStock()){refresh(true);return;}
+            error.clear();
             if(option<3)put(proc.pars[rift::cabType],float(option));
             put(bank.values[Bank::Voice],float(option<3?0:option-2));
             gallery=false;
@@ -130,7 +133,7 @@ class PowerView final : public juce::Component,private juce::Timer {
             auto* room=proc.pars[rift::space];
             put(room,room->convertFrom0to1(room->getDefaultValue()));
         }else if(page==1){
-            if(singleIR)returnToStock();
+            if(singleIR&&!returnToStock()){refresh(true);return;}
             bank.studio.reset(true,Studio::MicA,Studio::Early);
             bank.reset(true,Bank::Voice,Bank::Voice+1);bank.reset(true,Bank::DynPos);
             for(int id:{rift::mic,rift::cabType,rift::lowCut,rift::highCut,rift::space}){
@@ -152,13 +155,18 @@ class PowerView final : public juce::Component,private juce::Timer {
             auto state=proc.rig.setup();
             nam=state.nam;dual=state.dual;singleIR=state.singleIR;force=true;
             embedded=state.files[0].name;
+            pairNames[0]=CabArt::slotName(state.a,embedded);
+            pairNames[1]=CabArt::slotName(state.b,state.files[1].name);
             irName=singleIR?embedded:S();
             if(singleIR)finishDrag();
             if(dual){gallery=false;finishDrag();}
         }
         bool changed=force||head!=lastHead||cab!=lastCab||mix!=lastMix||disabled!=off;
+        if(dual&&lastBlend!=proc.cabBlend->get()){lastBlend=proc.cabBlend->get();changed=true;}
         const bool bypass=proc.read(rift::power)<.5f;
         if(globalOff!=bypass){globalOff=bypass;changed=true;}
+        const bool muted=CabArt::laneMuted(proc);
+        if(laneMuted!=muted){laneMuted=muted;changed=true;}
         if(russian!=uiRussian()){russian=uiRussian();changed=true;}
         for(int i=0;i<3;i++){
             float v=proc.read(sharedIDs[i]);
@@ -186,17 +194,20 @@ class PowerView final : public juce::Component,private juce::Timer {
     void updateControls(){
         const bool one=page==1&&!dual&&!gallery;
         const bool mics=one&&!singleIR;
-        addIR.setVisible(gallery||one);addIR.setButtonText("+ IR");
+        addIR.setVisible(gallery||one);
+        addIR.setButtonText(gallery?uiText("Import WAV","Импорт WAV"):"+ IR WAV");
         addIR.setTitle(uiText("Import WAV impulse","Добавить импульс WAV"));
+        addIR.setTooltip(uiText("Load a WAV in slot 1 as a single cabinet.","Загрузить WAV в слот 1 как одиночный кабинет."));
         userIR.setVisible(gallery);forgetIR.setVisible(gallery);
-        userIR.setTextWhenNothingSelected(uiText("My impulses  /  Choose WAV","Мои импульсы  /  Выбрать WAV"));
-        forgetIR.setButtonText(uiText("Forget","Из списка"));
-        addIR.setBounds(pixels(gallery?Box(671,517,107,48):Box(838,116,87,46)));
+        userIR.setTextWhenNothingSelected(uiText("My IRs  /  Choose a WAV","Мои IR  /  Выбрать WAV"));
+        userIR.setTextWhenNoChoicesAvailable(uiText("Use Import WAV to add an IR","Добавь IR кнопкой «Импорт WAV»"));
+        forgetIR.setButtonText(uiText("Remove from list","Убрать из списка"));
+        addIR.setBounds(pixels(importBounds()));
         tabs[0].setButtonText(uiText("Power amp","Оконечник"));
-        tabs[1].setButtonText(uiText("Mics","Микрофоны"));
-        tabs[2].setButtonText(uiText("Room","Комната"));
+        tabs[1].setButtonText(CabArt::tab(0));dualPage.setButtonText(CabArt::tab(1));
+        tabs[2].setButtonText(CabArt::tab(2));
         tabs[3].setButtonText(uiText("Iron","Трансформатор"));
-        done.setButtonText(gallery?uiText("Back","Назад"):fromChain&&fromChain()?uiText("< Chain","К цепочке"):uiText("Done","Готово"));
+        done.setButtonText(gallery?uiText("Back","Назад"):CabArt::closeLabel(fromChain&&fromChain()));
         reset.setButtonText(uiText("Reset page","Сбросить"));
         reset.setVisible(!gallery&&!(page==1&&dual));
         for(int i=0;i<pageCount;++i){
@@ -206,13 +217,15 @@ class PowerView final : public juce::Component,private juce::Timer {
         dualPage.setVisible(isCab());
         cabSwitch.setVisible(isCab());
         cabSwitch.setToggleState(!disabled,juce::dontSendNotification);
-        cabSwitch.setButtonText(disabled?uiText("Cab off","Каб. выкл."):uiText("Cab on","Каб. вкл."));
+        cabSwitch.setButtonText(CabArt::powerLabel(!disabled));
         previousCab.setVisible(one);nextCab.setVisible(one);chooseCab.setVisible(one);
         chooseCab.setButtonText(singleIR?irName:CabArt::name(chosenCab()));
+        chooseCab.setTitle(uiText("Choose cabinet or IR","Выбрать кабинет или IR"));
+        chooseCab.setTooltip(chooseCab.getTitle()+"  /  "+chooseCab.getButtonText());
         previousCab.setTitle(uiText("Previous cabinet","Предыдущий кабинет"));
         nextCab.setTitle(uiText("Next cabinet","Следующий кабинет"));
-        singleCab.setVisible(page==1&&dual);
-        singleCab.setButtonText(uiText("Use ","Включить ")+CabArt::name(chosenCab()));
+        singleCab.setVisible(page==1&&!gallery&&(dual||singleIR));
+        singleCab.setButtonText(uiText("Use ","Выбрать ")+CabArt::name(chosenCab()));
         for(int i=0;i<6;++i){
             buttons[i].tile=gallery?i:-1;
             buttons[i].setVisible(gallery||(page==0&&i<4));
@@ -229,6 +242,7 @@ class PowerView final : public juce::Component,private juce::Timer {
             sliders[i].setVisible(i<4?page==0:i<9?mics:i<13?page==2:page==3);
         for(int i=0;i<3;++i)shared[i].setVisible(one||(page==2&&i==2));
     }
+    Box importBounds()const{return gallery?Box(594,517,144,48):Box(817,116,108,46);}
     void timerCallback()override{refresh(false);}
     void finishDrag(){
         if(drag<0)return;
@@ -546,8 +560,18 @@ public:
                 if(proc.configureRig(s)){error.clear();gallery=false;}else error=proc.rig.status().error;
                 refresh(true);
             }else if(juce::isPositiveAndBelow(id-2,paths.size())){
-                // Keep the gallery open so a missing file can also be forgotten.
-                loadIR(juce::File(paths[id-2]));gallery=true;refresh(true);
+                // Keep the gallery open for shortcut management. A successful
+                // load moves this WAV to the front of the local list.
+                const auto path=paths[id-2];
+                if(loadIR(juce::File(path))){
+                    populate();
+                    const int index=paths.indexOf(path);
+                    if(index>=0){
+                        userIR.setSelectedId(index+2,juce::dontSendNotification);
+                        forgetIR.setEnabled(true);
+                    }
+                }
+                gallery=true;refresh(true);
             }
         };
         forgetIR.onClick=[this]{
@@ -556,11 +580,7 @@ public:
                 error.clear();populate();repaint();
             }
         };
-        singleCab.onClick=[this]{
-            auto setup=proc.rig.setup();setup.dual=false;
-            error=proc.configureRig(setup)?S():proc.rig.status().error;
-            refresh(true);
-        };
+        singleCab.onClick=[this]{returnToStock();refresh(true);};
         dualPage.onClick=[this]{if(openDual){setVisible(false);openDual();}};
         cabSwitch.onClick=[this]{proc.toggleBlock(Route::Cabinet);refresh(true);};
         done.primary=singleCab.primary=true;
@@ -607,6 +627,9 @@ public:
         for(int i=4;i<8;i++)models[i].pal.accent=micB;
         repaint();
     }
+    int currentTab()const{return page;}
+    bool showingGallery()const{return gallery;}
+    void showGallery(){chooseCab.onClick();}
     void open(int tab=0){
         finishDrag();page=tab>=0&&tab<pageCount?tab:0;
         gallery=false;error.clear();
@@ -621,10 +644,10 @@ public:
         tabs[1].setBounds(pixels({213,28,139,46}));dualPage.setBounds(pixels({358,28,139,46}));
         tabs[2].setBounds(pixels({503,28,139,46}));cabSwitch.setBounds(pixels({673,28,129,46}));
         done.setBounds(pixels({818,28,108,46}));reset.setBounds(pixels({780,608,146,42}));
-        previousCab.setBounds(pixels({494,116,48,46}));chooseCab.setBounds(pixels({550,116,223,46}));
-        userIR.setBounds(pixels({34,517,625,48}));forgetIR.setBounds(pixels({790,517,135,48}));
-        addIR.setBounds(pixels(gallery?Box(671,517,107,48):Box(838,116,87,46)));
-        nextCab.setBounds(pixels({781,116,48,46}));singleCab.setBounds(pixels({494,345,431,50}));
+        previousCab.setBounds(pixels({494,116,44,46}));chooseCab.setBounds(pixels({546,116,211,46}));
+        userIR.setBounds(pixels({34,517,548,48}));forgetIR.setBounds(pixels({750,517,175,48}));
+        addIR.setBounds(pixels(importBounds()));
+        nextCab.setBounds(pixels({765,116,44,46}));singleCab.setBounds(pixels({494,394,431,50}));
         for(int i=0;i<6;++i)
             buttons[i].setBounds(pixels(page?Box(34+300.f*(i%3),108+199.f*(i/3),291,190):
                                              Box(494+i*109.5f,147,102,46)));
@@ -704,17 +727,24 @@ public:
             hint=uiText("Select Stock and reset both Power amp and Iron for the original circuit.",
                         "Для исходного звука выбери Stock и сбрось настройки оконечника и трансформатора.");
         }else if(gallery){
-            hint=uiText("Choose a cabinet or load a WAV. Forget removes the shortcut only.",
-                        "Выбери кабинет или загрузи WAV. Удаление из списка оставляет файл на диске.");
+            hint=uiText("Select a cabinet or IR to use it now. Removing a shortcut keeps the WAV on disk.",
+                        "Выбор сразу меняет звук. Если убрать IR из списка, WAV останется на диске.");
         }else if(page==1&&dual){
             speaker(g);
-            text(g,{494,196,430,50},uiText("Dual / IR selected","Выбран режим Dual / IR"),28,p.accent);
-            text(g,{494,259,430,30},uiText("Mic placement needs a single cabinet.",
-                                          "Для настройки микрофонов нужен один кабинет."),19,p.text,false);
-            text(g,{494,294,430,30},uiText("Your IR pair will stay saved.",
+            text(g,{34,516,424,40},uiText("Single  /  ","Один кабинет  /  ")+CabArt::name(chosenCab()),20,p.sub,true,J::centred);
+            text(g,{494,133,430,46},uiText("Dual selected","Выбрана пара"),28,p.accent);
+            for(int i=0;i<2;++i){
+                float y=190.f+i*43.f;
+                text(g,{494,y,337,36},S(i+1)+"   "+pairNames[i],21,p.text);
+                text(g,{836,y,89,36},S(i?lastBlend:100-lastBlend,1)+" %",20,p.accent,true,J::centredRight);
+            }
+            line(g,494,288,925,288,p.line);
+            text(g,{494,301,430,36},uiText("One cabinet with movable microphones",
+                                          "Один кабинет с настройкой микрофонов"),20,p.text);
+            text(g,{494,340,430,32},uiText("The pair and its IRs stay saved.",
                                           "Настройки пары и импульсы сохранятся."),19,p.sub,false);
-            hint=error.isEmpty()?uiText("Use Dual / IR to edit the pair or load a WAV.",
-                                       "Во вкладке Dual / IR можно настроить пару и загрузить WAV."):error;
+            hint=uiText("Open Dual to edit the pair or load a WAV.",
+                        "Во вкладке «Пара» можно настроить оба кабинета и загрузить WAV.");
         }else if(page==1){
             if(singleIR){
                 rect(g,{34,116,432,367},p.inset,12);
@@ -723,7 +753,7 @@ public:
                 text(g,{45,327,410,40},uiText("WAV  /  Saved in project","WAV  /  Сохранён в проекте"),18,p.sub,false,J::centred);
                 text(g,{494,226,431,45},uiText("Single impulse","Один импульс"),28,p.accent);
                 text(g,{494,280,431,37},uiText("Mic position is baked into the WAV.","Позиция микрофона уже записана в WAV."),20,p.text,false);
-                text(g,{494,322,431,37},uiText("Open Dual to mix in another cabinet.","В Dual можно подмешать второй кабинет."),19,p.sub,false);
+                text(g,{494,322,431,37},uiText("Open Dual to mix in another cabinet.","Во вкладке «Пара» можно добавить второй кабинет."),19,p.sub,false);
             }else{
                 speaker(g);
                 for(int i=0;i<2;++i){
@@ -752,8 +782,8 @@ public:
                 text(g,{x,514,181,30},label,19,p.sub);
                 text(g,{x+181,514,102,30},value,19,p.text,true,J::centredRight);
             }
-            hint=singleIR?uiText("Choose a stock cab to move microphones.","Выбери встроенный кабинет для настройки микрофонов."):uiText("Drag either mic sideways from centre to rim or down to move it away.",
-                        "Тяни микрофон вбок от центра к краю динамика или вниз, чтобы отдалить его.");
+            hint=singleIR?uiText("Click the IR name to choose another cabinet or WAV.","Нажми на имя IR, чтобы выбрать другой кабинет или WAV."):uiText("Click the cabinet name to change it. Drag mics sideways or down to move them away.",
+                        "Нажми на имя кабинета для выбора. Тяни микрофон вбок к краю или вниз от динамика.");
         }else{
             const bool iron=page==3;
             if(iron)ironPanel(g);else roomPlan(g);
@@ -779,8 +809,8 @@ public:
             else{
                 text(g,{494,483,290,36},uiText("Classic reflections","Отражения Classic"),23,p.text);
                 text(g,{782,483,144,36},S(sharedValues[2]*10,0)+" %",23,p.accent,true,J::centredRight);
-                hint=uiText("Room settings apply to both single cabinets and Dual / IR.",
-                            "Комната применяется к одиночному кабинету и к паре Dual / IR.");
+                hint=uiText("The same room applies to single cabinets, IRs and pairs.",
+                            "Общая комната для одиночного кабинета, импульса IR и пары.");
             }
         }
         if(isCab()&&error.isNotEmpty())hint=error;
@@ -789,10 +819,11 @@ public:
                                                "Кабинет отключён. Включи его вверху, чтобы услышать изменения."):
                                        uiText("Enable the amp in the chain to hear changes.",
                                               "Чтобы услышать изменения, включи усилитель в цепочке.");
+        else if(laneMuted)hint=uiText("Only lane B is audible. Bring lane A into the mix.","Слышна только ветка B. Добавь ветку A в микс.");
         else if(!isCab()&&nam)hint=uiText("NAM is active. Select a native amp to hear these controls.",
                                           "Сейчас работает NAM. Выбери встроенный усилитель для этих настроек.");
         line(g,1,589,959,589,p.line);
-        text(g,{34,605,724,46},hint,19,p.sub,false);
+        text(g,{34,605,reset.isVisible()?724.f:892.f,46},hint,19,error.isNotEmpty()?p.accent:p.sub,false);
     }
 };
 }
