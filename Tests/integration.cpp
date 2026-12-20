@@ -271,7 +271,10 @@ int main(){
     static_cast<Panel&>(view).setStyle(0);view.setSize(990,768);
     legacyMode(true);CHECK(click("Full chain")&&graph->isVisible());
     graph->focusBlock(Route::Amplifier);CHECK(shot("chain-nam"));
-    CHECK(press(*graph,"external")&&rig->isVisible()&&press(*rig,"closeRig")&&graph->isVisible());
+    CHECK(press(*graph,"external")&&rig->isVisible());
+    auto* chainCatalog=rig->findChildWithID("toneView");
+    CHECK(chainCatalog&&chainCatalog->isVisible()&&press(*chainCatalog,"Done")&&!rig->isVisible()&&graph->isVisible());
+    CHECK(!graph->findChildWithID("flowPicker")->isVisible()&&p.rig.setup().nam);
     CHECK(press(*graph,"done"));
     CHECK(press(*deck,"Built-in amp")&&!p.rig.setup().nam&&click("section1")&&!deck->isVisible());
     // Exercise every insertion family, then build, move and undo real nested paths.
@@ -315,7 +318,14 @@ int main(){
         CHECK(press(*ins,"soloB")&&press(*ins,"invertA")&&p.flowSnapshot().mixers[0].invertA);
         CHECK(use("undo")&&!p.flowSnapshot().mixers[0].invertA&&use("redo")&&use("undo"));
         tap(canvas->gapCentre(a+3));
-        CHECK(option("flowAmps")&&option("flowAmp1"));
+        CHECK(option("flowAmps")&&shot("sources-"+tag));
+        auto* online=pick->findChildWithID("flowTONE3000");
+        auto* local=pick->findChildWithID("flowNAM");
+        CHECK(online&&local&&local->isVisible()&&online->isVisible()&&!local->getBounds().intersects(online->getBounds()));
+        CHECK(pick->getComponentAt(online->getBounds().getCentre())==online);
+        CHECK(option("flowTONE3000")&&chainCatalog->isVisible()&&shot("connect-"+tag));
+        CHECK(press(*chainCatalog,"Done")&&pick->isVisible()&&!rig->isVisible()&&p.flowSnapshot().count==f.count);
+        CHECK(option("flowAmp1"));
         CHECK(p.flowSnapshot().banks[1].head==1);
         auto* knob=dynamic_cast<Slider*>(ins->findChildWithID(spec[gain].key));
         CHECK(knob&&knob->isVisible());

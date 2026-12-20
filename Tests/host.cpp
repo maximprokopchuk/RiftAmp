@@ -537,6 +537,78 @@ int main(){
         CHECK(!deck->isVisible()&&!audition.rig.setup().nam);
         CHECK(clickDemo("Sign out"));
         CHECK(waitUntil([&]{return !audition.rig.setup().files[2].online;}));
+        // Drive the real editor, including the shared catalog and an independent path B.
+        auto unit=std::make_unique<rift::Processor>();
+        unit->prepareToPlay(48000,128);
+        unit->applyPreset(0,false);
+        auto f=unit->flowSnapshot();
+        using N=rift::FlowNode;
+        const int pos=f.find(N::Native,0,rift::Route::Amplifier),gap=pos+3;
+        CHECK(pos>=0&&f.split(pos,pos+1)&&unit->applyFlow(f));
+        auto editor=std::make_unique<rift::Panel>(*unit,nullptr,rift::t3k::Client(fake));
+        editor->setSize(990,768);editor->setVisible(true);
+        auto* map=dynamic_cast<rift::FlowView*>(editor->findChildWithID("graphView"));
+        auto* library=editor->findChildWithID("rigView");
+        CHECK(map&&library);
+        auto* picker=map->findChildWithID("flowPicker");
+        auto* catalog=library->findChildWithID("toneView");
+        CHECK(picker&&catalog);
+        auto hit=[](juce::Component* parent,const char* id){
+            auto* b=dynamic_cast<juce::Button*>(parent->findChildWithID(id));
+            if(!b||!b->isVisible()||!b->isEnabled()||!b->onClick)return false;
+            b->onClick();return true;
+        };
+        auto* idField=dynamic_cast<juce::TextEditor*>(catalog->findChildWithID("clientId"));
+        auto* choices=dynamic_cast<juce::ComboBox*>(catalog->findChildWithID("modelChoices"));
+        auto* confirm=catalog->findChildWithID("Load model");
+        CHECK(choices&&confirm&&idField);
+        map->open();map->openPicker(gap);
+        CHECK(hit(picker,"flowAmps")&&hit(picker,"flowTONE3000")&&library->isVisible());
+        idField->setText("test-public");CHECK(hit(catalog,"Connect"));
+        CHECK(waitUntil([&]{return catalog->findChildWithID("pack0")->isVisible();}));
+        auto choosePack=[&]{
+            if(!hit(catalog,"pack0")||!waitUntil([&]{return confirm->isEnabled()&&choices->getNumItems()==2;}))return false;
+            choices->setSelectedId(2,juce::sendNotificationSync);
+            return true;
+        };
+        CHECK(choosePack()&&snapshot(*editor,"flow-tone-confirm"));
+        // A failed download or closing the window before completion cannot insert a node.
+        choices->setSelectedId(1,juce::sendNotificationSync);
+        CHECK(hit(catalog,"Load model")&&waitUntil([&]{return confirm->isEnabled();}));
+        CHECK(unit->flowSnapshot().count==f.count&&!unit->source(1).currentTone().pack);
+        choices->setSelectedId(2,juce::sendNotificationSync);
+        CHECK(hit(catalog,"Load model")&&hit(catalog,"Done"));
+        CHECK(waitUntil([&]{return choices->isEnabled();})&&picker->isVisible()&&!library->isVisible());
+        CHECK(unit->flowSnapshot().count==f.count&&!unit->rig.setup().nam&&!unit->source(1).setup().nam);
+        rift::uiChoice().store(true);
+        CHECK(hit(picker,"flowTONE3000")&&choosePack()&&snapshot(*editor,"flow-tone-confirm-ru"));
+        CHECK(hit(catalog,"Load model")&&waitUntil([&]{return !library->isVisible();}));
+        const auto modified=unit->flowSnapshot();
+        CHECK(modified.count==f.count+1&&modified.nodes[gap].external&&modified.nodes[gap].slot==1);
+        CHECK(!unit->rig.setup().nam&&unit->source(1).currentTone().pack==22&&map->isVisible()&&!picker->isVisible());
+        CHECK(snapshot(*editor,"flow-tone-loaded-ru"));
+        rift::uiChoice().store(false);
+        CHECK(hit(map,"undo")&&unit->flowSnapshot().count==f.count&&!unit->source(1).setup().nam);
+        CHECK(hit(map,"redo")&&unit->source(1).currentTone().pack==22&&snapshot(*editor,"flow-tone-loaded"));
+        CHECK(hit(map,"external")&&catalog->findChildWithID("Go to Amp")->isVisible());
+        CHECK(hit(catalog,"Done")&&!picker->isVisible()&&unit->source(1).currentTone().pack==22);
+        CHECK(hit(map,"replace")&&hit(picker,"flowAmp1")&&!unit->source(1).setup().nam);
+        CHECK(hit(map,"external")&&choosePack()&&hit(catalog,"Load model"));
+        CHECK(waitUntil([&]{return !library->isVisible();})&&unit->source(1).currentTone().pack==22);
+        CHECK(unit->flowSnapshot().count==modified.count&&!unit->rig.setup().nam);
+        juce::MemoryBlock save;unit->getStateInformation(save);
+        const std::string packed(static_cast<const char*>(save.getData()),save.getSize());
+        for(auto* value:{"test-public","demo_creator","Jubilee","BAL CAB","Linear"})
+            CHECK(packed.find(value)==std::string::npos);
+        // No late writes to the original slot after a project change.
+        map->openPicker(pos+1,true,rift::FlowPicker::amps);
+        CHECK(hit(picker,"flowTONE3000")&&choosePack()&&hit(catalog,"Load model"));
+        CHECK(unit->applyFlow(modified));
+        CHECK(waitUntil([&]{return confirm->isEnabled();})&&!unit->rig.setup().nam&&library->isVisible());
+        CHECK(hit(catalog,"Sign out")&&waitUntil([&]{return idField->isVisible();}));
+        CHECK(!unit->source(1).setup().files[2].online&&!unit->flowSnapshot().nodes[gap].external);
+        CHECK(hit(catalog,"Done")&&!map->findChildWithID("undo")->isEnabled());
+        std::cout<<"Independent TONE3000 insertion, cancel, replacement, undo, late response and sign-out OK\n";
         std::cout<<"Embedded catalog sign-in, user selection, model application and sign-out OK\n";
     }
     auto makeWave=[&](int at,const char* name,int value){

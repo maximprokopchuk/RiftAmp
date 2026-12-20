@@ -2,7 +2,7 @@
 
 [Русский](GRAPH.ru.md) · [README](../README.md) · [Cabs and models](RIG.md)
 
-RIFT 0.24.0 Beta 1 uses the same chain editor in the standalone app, AU and VST3.
+RIFT 0.24.1 Beta 1 uses the same chain editor in the standalone app, AU and VST3.
 
 ## Blend two amps
 
@@ -12,6 +12,23 @@ RIFT 0.24.0 Beta 1 uses the same chain editor in the standalone app, AU and VST3
 4. Click **Mix 1**. Use **Solo A** and **Solo B** to compare levels, then click the active solo again. Start with **75% A / 25% B** and keep both pans centered to check the blend in mono.
 
 ![Two amps feeding a common cabinet](screens/flow/mix-en.png)
+
+## TONE3000
+
+- **Add a new amp** with **+ → Amplifier → TONE3000** on the desired cable. The highlighted plus marks the insertion point. **NAM file** opens a local capture without signing in.
+- **Change an amp** by selecting it and clicking **TONE3000** or **Replace → TONE3000**. Position and bypass are preserved. If the amp was off, switch it on to hear the model.
+
+![Five built-in heads and two ways to open a NAM model](screens/flow/sources-en.png)
+
+1. Select **Get public ID**. Copy the **Publishable Key / client_id** from [TONE3000 settings](https://www.tone3000.com/settings) into RIFT. Keep the Secret Key private. Choose **Connect** and confirm the code in your browser. The open editor shares one sign-in across the chain.
+2. Select a pack and check the destination above its name. **Path 1B** is the lower arm of split 1. Turn your monitors down, select a model, then choose **Add to chain** or **Replace block**. Closing the catalog before it finishes cancels the download.
+3. RIFT selects the new block. Check the model, creator and cabinet in the lower panel. If the capture includes a cabinet, try bypassing the next Cab block. A cabinet after the mixer affects both paths.
+
+| Check the destination | See the loaded model |
+|---|---|
+| ![Example pack on path 1B](screens/flow/confirm-en.png) | ![Strike on A and TONE3000 on B](screens/flow/loaded-en.png) |
+
+These screenshots use a test account and a demo capture. **Undo** restores the previous chain. **Sign out** removes online previews across all paths. The project saves the routing. Reload online models when you reopen it. Print the track or load a licensed local file to preserve the sound. [Catalog guide](TONE3000.md)
 
 ## Place an effect
 
@@ -48,6 +65,6 @@ The primary instance of each built-in block follows its existing DAW parameters.
 ![Primary amp and inline controls](screens/flow/flow-en.png)
 
 - A chain supports up to 8 split sections, 4 levels of nesting, 4 instances of each of the 12 built-in blocks and 16 additional pedals. Each split uses 3 of the 64 total positions. Large NAM models can raise CPU usage.
-- For an extra head, select **Amplifier → NAM** and a local file up to 8 MiB. Pick one of six cabinets or **IR** and a WAV up to 4 MiB. TONE3000 browsing is available on the primary amp. Reload online previews after reopening the project.
+- Local **NAM file** models can be up to 8 MiB each. For cabinets, select a built-in model or **IR** and a WAV up to 4 MiB.
 - DAW sessions store the graph, controls and attached local files. Scenes and portable presets store the graph and use the external files available in the session. Save a project to transfer local NAM or IR files with the sound.
 - Older projects keep their previous processing until you edit the chain. The first edit places the input and output pedals in their corresponding positions and turns an existing A/B pair into a parallel section. Save a copy first. Older builds cannot read the new routing.

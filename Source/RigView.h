@@ -11,7 +11,7 @@ class RigView final:public Component {
     Processor& proc;
     NamLibrary shelf{proc};
     CabButton libraryButton{"NAM library"};
-    ToneView catalog{proc};
+    ToneView catalog;
     CabButton browse{"Browse tones"};
 
     bool online=false,directLibrary=false;
@@ -209,8 +209,8 @@ class RigView final:public Component {
     }
 public:
     std::function<bool()> fromChain;
-    std::function<void()> openMics,openRoom,showAmp;
-    explicit RigView(Processor& p):proc(p){
+    std::function<void()> openMics,openRoom,showAmp,signedOut,returnToChain;
+    explicit RigView(Processor& p,t3k::Client api=t3k::Client{}):proc(p),catalog(p,std::move(api)){
         setComponentID("rigView");setWantsKeyboardFocus(true);
         const char* ids[]={"openMics","dualPage","openRoom"};
         for(int i=0;i<3;++i){
@@ -299,7 +299,8 @@ public:
             if(shelf.isVisible())shelf.grabKeyboardFocus();else browse.grabKeyboardFocus();
         };
         catalog.onPreview=[this](const RigFile& f){rememberTone(f);sync();};
-        catalog.onSignOut=[this]{shelf.clearOnline();previews.clear();stamp=-1;};
+        catalog.onSignOut=[this]{shelf.clearOnline();previews.clear();stamp=-1;if(signedOut)signedOut();};
+        catalog.onReturnToChain=[this]{setVisible(false);if(returnToChain)returnToChain();};
         catalog.onReturnToAmp=[this]{
             shelf.setVisible(false);setVisible(false);
             if(showAmp)showAmp();
@@ -381,6 +382,12 @@ public:
         }
         // Imports respect an explicit host bypass.
         return message.isEmpty();
+    }
+    bool toneConnected()const{return catalog.signedIn();}
+    void openChainCatalog(ToneDestination target){
+        open(0);
+        const bool current=target.existing>=0&&proc.source(target.existing).currentTone().pack!=0;
+        catalog.open(accent,current,true,std::move(target));
     }
     void openCatalog(bool current){open(0);catalog.open(accent,current,true);}
     void openLibrary(){open(0);directLibrary=true;shelf.open(accent,true);}

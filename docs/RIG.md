@@ -1,6 +1,6 @@
 # Signal chain and custom rigs
 
-> For 0.24.0, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
+> For 0.24.1, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
 
 [English manual](../README.md) · [На русском](RIG.ru.md)
 

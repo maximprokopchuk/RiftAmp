@@ -31,7 +31,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     MasterEqView eqView{proc.masterEq};
     DiagnosticsView diagnostics{proc};
     FlowView graph{proc};
-    RigView settings{proc};
+    RigView settings;
     ToneDeck toneDeck{proc};
     ParallelState strip;
     NavKey previous{"Previous preset",NavKey::Arrow},presetsMenu{"Presets",NavKey::Choice},next{"Next preset",NavKey::Arrow};
@@ -276,6 +276,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
             else if(page==3)showEq();
             else arrangeNavigation();
         };
+        graph.browseOnline=[this](ToneDestination target){
+            settings.setBounds(getLocalBounds());settings.openChainCatalog(std::move(target));
+        };
+        graph.connected=[this]{return settings.toneConnected();};
+        settings.signedOut=[this]{graph.clearOnlineHistory();};
+        settings.returnToChain=[this]{graph.resumeFromCatalog();};
         graph.editBlock=[this](int,int id){editBlock(id);};
         graph.editExternal=[this](int page){if(page==3)showEq();else {settings.setBounds(getLocalBounds());settings.open(page);}};
         powerView.openDual=[this]{showDual(powerView.getY()>0);};
@@ -609,7 +615,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
     }
 public:
     PracticeBar& rhythmBar(){return bar;}
-    explicit Panel(Processor& p,const std::atomic<bool>* monitor=nullptr):AudioProcessorEditor(p),proc(p),bar(p),calibration(p,monitor){
+    explicit Panel(Processor& p,const std::atomic<bool>* monitor=nullptr,t3k::Client api=t3k::Client{})
+        :AudioProcessorEditor(p),proc(p),bar(p),settings(p,std::move(api)),calibration(p,monitor){
         addAndMakeVisible(bar);
         addChildComponent(restorePower);
         restorePower.setComponentID("Restore power");

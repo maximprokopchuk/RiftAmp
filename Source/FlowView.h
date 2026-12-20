@@ -1,4 +1,5 @@
 #pragma once
+#include "ToneView.h"
 #include "FlowCanvas.h"
 #include "FlowPicker.h"
 #include "FlowInspector.h"
@@ -18,7 +19,7 @@ class FlowView final:public Component,private Timer {
     Flow data;
     int selected=-1,gap=-1;
     unsigned stamp=0,generation=0;
-    bool showingInfo=false,overview=false,replacing=false,gesture=false,recorded=false,legacy=true;
+    bool showingInfo=false,overview=false,replacing=false,directTone=false,gesture=false,recorded=false,legacy=true;
     String title,message;
     struct Step {
         Flow flow;
@@ -98,11 +99,10 @@ class FlowView final:public Component,private Timer {
         int id=n.kind==N::PedalFX?pedalGuide::byType(n.pedal.type):pedalGuide::byBlock(n.block);
         return id<0?-1:pedalGuide::entries[id].group;
     }
-    void insert(int block,int model,Pedal::Type type={},const File& file={}){
-        if(!picker.isVisible()||stale())return;
-        Flow next=data;
+    bool plan(Flow& next,int block,int model,Pedal::Type type={}){
+        next=data;
         if(replacing)next.erase(gap);
-        if(!(block<0?next.addPedal(gap,Pedal::make(type)):next.addBlock(gap,block,model))){warn();return;}
+        if(!(block<0?next.addPedal(gap,Pedal::make(type)):next.addBlock(gap,block,model)))return false;
         auto& n=next.nodes[gap];
         if(replacing){
             auto& old=data.nodes[gap];
@@ -117,6 +117,45 @@ class FlowView final:public Component,private Timer {
             }
             n.enabled=n.pedal.enabled=old.enabled;
         }
+        return next.valid();
+    }
+    void browseTone(){
+        if(!browseOnline||!picker.isVisible()||stale())return;
+        Flow next;
+        if(!plan(next,Route::Amplifier,-1)){warn();return;}
+        const int index=gap,slot=next.nodes[index].slot;
+        ToneDestination target;
+        if(replacing&&data.nodes[index].kind==N::Native&&data.nodes[index].block==Route::Amplifier)
+            target.existing=slot;
+        target.replace=replacing;
+        target.label=replacing?uiText("Replace ","Заменить ")+FlowCanvas::title(data.nodes[index],data)
+                              :uiText("Add amplifier","Добавить усилитель");
+        StringArray path;
+        for(int i=0;i<index;++i){
+            const auto& n=data.nodes[i];
+            if(n.kind==N::Split)path.add(String(n.slot+1)+"A");
+            if(n.kind==N::Divider)path.set(path.size()-1,String(n.slot+1)+"B");
+            if(n.kind==N::Mix)path.remove(path.size()-1);
+        }
+        if(!path.isEmpty())target.label+=uiText("   /   Path ","   /   Ветка ")+path.joinIntoString("  ›  ");
+        Component::SafePointer<FlowView> safe(this);
+        target.apply=[safe,next,index,slot,version=stamp,preset=generation](const RigFile& file)->String{
+            if(!safe||!safe->isVisible()||!safe->picker.isVisible()||safe->gap!=index||
+               version!=safe->proc.matrix.revision.load()||preset!=safe->proc.library.generation.load())
+                return uiText("Chain changed. Return to Chain and select a position again.",
+                              "Цепь изменилась. Вернись к цепи и выбери место ещё раз.");
+            auto setup=safe->proc.source(slot).setup();
+            setup.nam=true;setup.files[2]=file;
+            if(safe->commit(next,index,true,slot,&setup))return {};
+            return safe->message.isNotEmpty()?safe->message:uiText("Could not load this model.","Не удалось загрузить модель.");
+        };
+        browseOnline(std::move(target));
+    }
+    void insert(int block,int model,Pedal::Type type={},const File& file={}){
+        if(!picker.isVisible()||stale())return;
+        Flow next;
+        if(!plan(next,block,model,type)){warn();return;}
+        auto& n=next.nodes[gap];
         if(n.external){
             RigFile asset;
             const bool amp=block==Route::Amplifier;
@@ -220,7 +259,7 @@ class FlowView final:public Component,private Timer {
         label(fit,uiText("Fit chain","Вся цепь"),true,overview);
         label(info,uiText("Guide","Советы"),unit&&guide()>=0,showingInfo);
         label(starter,uiText("Starter","Стартовые"),unit&&guide()>=0);
-        bool rig=full&&(n.block==Route::Amplifier||n.block==Route::Cabinet);
+        bool rig=unit&&n.kind==N::Native&&(n.block==Route::Amplifier||(!n.slot&&n.block==Route::Cabinet));
         label(done,uiText("‹  Main panel","‹  К панели"));
         label(undo,uiText("Undo","Отменить"),!picking);label(redo,uiText("Redo","Повтор"),!picking);
         undo.available(!past.empty()&&!picking);redo.available(!future.empty()&&!picking);
@@ -229,7 +268,7 @@ class FlowView final:public Component,private Timer {
         label(cancel,uiText("Cancel","Отмена"),picking);
         label(on,n.enabled?uiText("On","Вкл."):uiText("Off","Выкл."),unit,n.enabled);
         label(edit,uiText("Open","Открыть"),full);
-        label(files,n.block==Route::Amplifier?"NAM / TONE":"IR / Duo",rig);
+        label(files,n.block==Route::Amplifier?"TONE3000":"IR / Duo",rig);
         label(swap,uiText("Replace","Замена"),unit);
         label(copy,uiText("Copy","Копия"),unit);
         label(split,uiText("+ Parallel","+ Параллель"),unit);
@@ -239,8 +278,20 @@ class FlowView final:public Component,private Timer {
         title=picking?(replacing?uiText("Replace block","Замена блока"):uiText("Insert here","Вставить здесь")):
               !valid?uiText("Empty chain","Пустая цепь"):mix?uiText("Mixer ","Микшер ")+String(n.slot+1):
               FlowCanvas::title(n,data);
-        if(!picking&&unit&&n.external)title+="  "+proc.source(n.slot).setup().files[n.block==Route::Amplifier?2:0].name;
-        inspector.setVisible(!picking&&!showingInfo);inspector.update(data,selected,colours);
+        OnlineTone tone;
+        bool missing=false;
+        for(int slot=0;slot<Flow::maxBanks;++slot){
+            const auto model=proc.source(slot).currentTone();
+            canvas.setOnlineModel(slot,model.model);
+            if(unit&&n.external&&n.block==Route::Amplifier&&n.slot==slot)tone=model;
+        }
+        if(tone.pack)title="TONE3000   /   A"+String(tone.architecture);
+        else if(unit&&n.external){
+            auto s=proc.source(n.slot).setup();
+            missing=n.block==Route::Amplifier&&!s.nam;
+            title+="  "+s.files[n.block==Route::Amplifier?2:0].name;
+        }
+        inspector.setVisible(!picking&&!showingInfo);inspector.update(data,selected,colours,tone,missing);
         canvas.update(data,selected,colours);
         resized();canvas.markGap(picking&&!replacing?gap:-1);repaint();
     }
@@ -256,6 +307,17 @@ public:
     std::function<void()> dismissed;
     std::function<void(int,int)> editBlock;
     std::function<void(int)> editExternal;
+    std::function<void(ToneDestination)> browseOnline;
+    std::function<bool()> connected;
+    void clearOnlineHistory(){resetHistory();}
+    void resumeFromCatalog(){
+        if(stale()){resetHistory();load(-1);}
+        else if(picker.isVisible()){
+            if(directTone)cancel.onClick();
+            else picker.open(colours,replacing,FlowPicker::amps);
+        }
+        if(isShowing())grabKeyboardFocus();
+    }
     explicit FlowView(Processor& p):proc(p){
         setComponentID("graphView");setOpaque(true);setWantsKeyboardFocus(true);
         port.setComponentID("flowPort");addAndMakeVisible(port);port.setViewedComponent(&canvas,false);port.setScrollBarsShown(true,true);
@@ -276,7 +338,10 @@ public:
             Flow next=data;auto& n=next.nodes[selected];n.enabled=n.pedal.enabled=!n.enabled;commit(next,selected);
         });
         key(edit,"edit",[this]{editBlock(0,data.nodes[selected].block);});
-        key(files,"external",[this]{editExternal(data.nodes[selected].block==Route::Cabinet?1:0);});
+        key(files,"external",[this]{
+            if(data.nodes[selected].block==Route::Cabinet){editExternal(1);return;}
+            openPicker(selected,true,FlowPicker::amps);directTone=true;browseTone();
+        });
         key(swap,"replace",[this]{openPicker(selected,true,family());});
         key(copy,"duplicate",[this]{duplicate();});
         key(split,"split",[this]{branch(selected,selected+1);});
@@ -289,6 +354,8 @@ public:
             Flow next=data;int index=next.move(i,to);
             if(index>=0)commit(next,index);
         };
+        picker.connected=[this]{return connected&&connected();};
+        picker.tone=[this]{browseTone();};
         picker.cancel=cancel.onClick;
         picker.split=[this]{branch(gap,gap);};
         picker.native=[this](int block,int model){if(model<0)pickFile(block);else insert(block,model);};
@@ -312,7 +379,7 @@ public:
     }
     void openPicker(int i,bool replace=false,int group=-1){
         if(i<0||i>data.count||(replace&&i==data.count))return;
-        gap=i;replacing=replace;showingInfo=false;message.clear();picker.open(colours,replace,group);refresh();
+        gap=i;replacing=replace;directTone=false;showingInfo=false;message.clear();picker.open(colours,replace,group);refresh();
     }
     void focusBlock(int id){
         const int i=data.find(N::Native,0,id);

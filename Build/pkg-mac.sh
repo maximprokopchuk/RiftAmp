@@ -23,6 +23,6 @@ for item in rows:
 with open(path,'wb') as f: plistlib.dump(rows,f)
 PY
 pkgbuild --root "$root" --install-location / \
-    --identifier audio.rift.RIFT.plugins --version 0.24.0 --ownership recommended \
-    --component-plist "$dest/components.plist" "$dest/RIFT-0.24.0-macOS.pkg"
-pkgutil --payload-files "$dest/RIFT-0.24.0-macOS.pkg"
+    --identifier audio.rift.RIFT.plugins --version 0.24.1 --ownership recommended \
+    --component-plist "$dest/components.plist" "$dest/RIFT-0.24.1-macOS.pkg"
+pkgutil --payload-files "$dest/RIFT-0.24.1-macOS.pkg"
