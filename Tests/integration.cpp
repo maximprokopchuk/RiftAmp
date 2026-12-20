@@ -61,7 +61,7 @@ int main(){
     CHECK(click("section1")&&p.modernLead->get());
     CHECK(click("Modern Lead")&&!p.modernLead->get());
     CHECK(click("Modern Lead")&&p.modernLead->get());
-    auto* strike=view.findChildWithID("Strike");
+    auto* strike=dynamic_cast<Button*>(view.findChildWithID("Strike"));
     CHECK(strike&&!strike->isVisible()&&!p.razorStrike->get());
     p.setCurrentProgram(34);
     CHECK(click("section1")&&click("Strike")&&p.razorStrike->get());
@@ -85,6 +85,13 @@ int main(){
         CHECK(other&&!strike->getBounds().intersects(other->getBounds()));
     }
     CHECK(shot("strike-advanced"));
+    // Host automation can change the head between UI timer ticks.
+    *p.ampModel=0;
+    CHECK(view.createComponentSnapshot(view.getLocalBounds()).isValid());
+    CHECK(!strike->isVisible()&&p.razorStrike->get());
+    *p.ampModel=int(Head::Razor);
+    CHECK(view.createComponentSnapshot(view.getLocalBounds()).isValid());
+    CHECK(strike->isVisible()&&strike->getToggleState());
     CHECK(click("Strike")&&!p.razorStrike->get());
     CHECK(click("Strike")&&click("Simple"));
     p.setCurrentProgram(0);

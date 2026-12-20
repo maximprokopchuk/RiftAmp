@@ -204,6 +204,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         routing.onClick=[this]{if(proc.route().advanced)graph.open();};
         model.onClick=[this]{settings.open(0);};
         strike.onClick=[this]{
+            if(proc.ampModel->getIndex()!=int(Head::Razor))return;
             auto& param=*proc.razorStrike;
             param.beginChangeGesture();param.setValueNotifyingHost(param.get()?0.f:1.f);param.endChangeGesture();
             updateRigBar();
@@ -612,6 +613,9 @@ public:
     void setSkin(int index){proc.chooseSkin(index);refreshTheme();}
     ~Panel()override{stopTimer();if(drag>=0)proc.pars[drag]->endChangeGesture();}
     void paint(Graphics& g)override{
+        // A host can request a snapshot before the next timer tick. Keep the
+        // Razor-only controls, model label and face on the same head.
+        if(shownHead!=proc.ampModel->getIndex())updateRigBar();
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
         g.setImageResamplingQuality(Graphics::mediumResamplingQuality);
         g.setGradientFill(ColourGradient(tinted(0xff302c29),0,0,tinted(0xff141313),0,94,false));
@@ -641,7 +645,6 @@ public:
             g.drawText(toneDeck.modelName(),294,182,617,50,Justification::centredLeft);
         }
         if(tab==3)label(g,{22,180,486,53},uiText("GRAPHIC EQ    /    9 BANDS","ГРАФИЧЕСКИЙ EQ    /    9 ПОЛОС"),24,amber);
-        strip.head=proc.ampModel->getIndex();
         if(tab==1)console.art.select(Head(strip.head),shownSkin);
         // Keep all original control geometry and inverse-map pointer gestures in loc().
         auto rack=[&](int from,int to,int x,int y,int dest){
