@@ -89,6 +89,7 @@ public:
             }
         }
     }
+    void discard() noexcept {silence();}
     bool enabled()const noexcept{return active;}
     float tick(float x) noexcept {
         if(!active)return 0;

@@ -64,7 +64,7 @@ class ParallelRig {
     std::array<std::array<float,history>,2> delayed{};
     int cursor=0,lastDelay=0,nextDelay=0,delayFade=0;
     int ramp=0,rampLength=0,drain=0,flushLength=0;
-    bool first=true,started=false;
+    bool first=true,started=false,wasConnected=false;
     using Gains=std::array<float,4>;
     static constexpr Gains onlyA{1,1,0,0};
     Gains gainNow=onlyA,goal=onlyA;
@@ -101,6 +101,10 @@ class ParallelRig {
         return b+(a-b)*float(delayFade)/rampLength;
     }
 public:
+    void discardTails() noexcept {
+        other.discardTails();
+        if(lastDelay||nextDelay)delayed={};
+    }
     void watchMeters(bool start)noexcept{
         meterReaders.fetch_add(start?1:-1,std::memory_order_relaxed);
     }
@@ -130,7 +134,7 @@ public:
         rampLength=int(std::round(rate*.006));
         flushLength=int(rate*2.5);
         delayed={};cursor=lastDelay=nextDelay=delayFade=0;
-        ramp=drain=0;started=false;first=true;
+        ramp=drain=0;started=wasConnected=false;first=true;
         gainNow=goal=onlyA;
         readAudioState();playing=requested;
     }
@@ -141,6 +145,10 @@ public:
         // Fail closed to lane A for impossible host latency rather than mixing
         // an unaligned B. The ring covers NAM's supported resampler ratios.
         const bool useB=rampLength&&advanced&&requested.on&&a[power]>.5f&&latency>=0&&latency<history;
+        // A lane can be reconnected before the silent drain completes.
+        // Leave Solo and Mix alone. Only a new connection starts fresh.
+        if(useB&&!wasConnected&&!first)discardTails();
+        wasConnected=useB;
         const bool meter=meterReaders.load(std::memory_order_relaxed)>0;
         float peakA=0,peakB=0;
         if(!useB&&!started){

@@ -59,6 +59,9 @@ int main(){
     auto* undo=view.findChildWithID("Undo");auto* redo=view.findChildWithID("Redo");
     CHECK(undo&&redo&&!undo->isEnabled()&&!redo->isEnabled());
     CHECK(click("Simple")&&!p.parallel.enabled());
+    CHECK(click("Power")&&p.read(power)==0);
+    CHECK(shot("bypass")&&click("Restore power")&&p.read(power)==1);
+    CHECK(!view.findChildWithID("Restore power")->isVisible());
     const bool originalLanguage=uiRussian();
     p.setCurrentProgram(0);
     CHECK(click("section1")&&p.modernLead->get());
@@ -74,6 +77,16 @@ int main(){
     CHECK(click("Strike")&&p.razorStrike->get());
     CHECK(click("Undo")&&!p.razorStrike->get()&&click("Redo")&&p.razorStrike->get());
     CHECK(shot("strike"));
+    CHECK(click("Amp / NAM"));
+    p.applyPreset(3,false);
+    const auto cleanGain=p.read(gain);
+    CHECK(press(*rig,"Razor Lead + Strike"));
+    CHECK(p.ampModel->getIndex()==int(Head::Razor)&&p.read(channel)==2&&p.razorStrike->get());
+    CHECK(p.read(gain)==cleanGain&&p.getCurrentProgram()==3&&shot("strike-selector"));
+    CHECK(press(*rig,"Razor Lead + Strike")&&!p.razorStrike->get());
+    rig->setVisible(false);
+    p.applyPreset(34,false);
+    CHECK(click("section1")&&click("Strike")&&p.razorStrike->get());
     auto lab=p.patch("Razor test");
     CHECK(q.recall(lab)&&q.razorStrike->get());
     CHECK(q.recall(old)&&!q.razorStrike->get());

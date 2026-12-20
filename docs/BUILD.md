@@ -1,4 +1,4 @@
-# Сборка и тестирование RIFT 0.22.0
+# Сборка и тестирование RIFT 0.22.1
 
 [Вернуться к руководству музыканта](../README.md) · [Запуски GitHub Actions](https://github.com/maximprokopchuk/RiftAmp/actions)
 
@@ -101,7 +101,7 @@ RIFT_TEST_PLUGIN="$PWD/build-out/linux-release/RIFT.vst3" python Tests/host_vst3
 
 ## Подготовка бета-релиза
 
-После смены версии в `Build/Config.h` запусти [suite-core.yml](../.github/workflows/suite-core.yml) из `main`. Передай ID успешного запуска как `core` сборкам macOS, Windows и Linux из `main`. Запусти проверку Fedora с ID успешной Linux-сборки в `linux_run`. Проверь результаты тестов в Actions. Создай черновик релиза с тегом `v0.22.0-beta.1`. В [release.yml](../.github/workflows/release.yml) передай ID трёх успешных запусков из URL вида `actions/runs/123456`. Используй только доверенные сборки из своего репозитория.
+После смены версии в `Build/Config.h` запусти [suite-core.yml](../.github/workflows/suite-core.yml) из `main`. Передай ID успешного запуска как `core` сборкам macOS, Windows и Linux из `main`. Запусти проверку Fedora с ID успешной Linux-сборки в `linux_run`. Проверь результаты тестов в Actions. Создай черновик релиза с тегом `v0.22.1-beta.1`. В [release.yml](../.github/workflows/release.yml) передай ID трёх успешных запусков из URL вида `actions/runs/123456`. Используй только доверенные сборки из своего репозитория.
 
 Сценарий проверяет ветку, исходный код плагина и результат тестов, переносит пакеты в черновик, добавляет инструкцию, полные исходники и файл SHA-256. Перед публикацией сверь список файлов и убедись, что целевой коммит релиза совпадает с коммитом упаковки. Для следующего релиза обнови версию, тег и имена файлов в конфигурации, сценариях и документации.
 

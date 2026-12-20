@@ -215,8 +215,7 @@ class Unit {
         if(kind>=Pedal::Whammy&&kind<=Pedal::Shimmer){
             const int voices=kind==Pedal::Whammy||kind==Pedal::Shimmer?1:2;
             for(int i=0;i<voices;i++)for(auto& v:voice[i]){
-                v.phase=0;v.lowTune=kind!=Pedal::Shimmer;
-                std::fill(v.ring.data.begin(),v.ring.data.end(),0.f);
+                v.discard();v.lowTune=kind!=Pedal::Shimmer;
                 v.tick(0,1);
             }
         }
@@ -616,6 +615,7 @@ public:
         prepared=true;active=false;seen=-1;
     }
     // Audio thread only, call pre() and post() around the complete existing rig.
+    void discardTails() noexcept {for(auto& u:effects)u.reset();}
     unsigned topology()const noexcept{return layout;}
     int activeCount()const noexcept{return active?enabled:0;}
     void setExpression(float amount) noexcept{

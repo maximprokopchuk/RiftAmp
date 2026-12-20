@@ -22,6 +22,8 @@ using Pt=juce::Point<float>;
 class Panel final: public AudioProcessorEditor,private Timer {
     Processor& proc;
     PracticeBar bar;
+    TextButton restorePower;
+    bool lastPower=false,lastPowerRU=false;
     LibraryView library{proc};
     SceneView sceneView{proc};
     PedalView pedalView{proc.pedals};
@@ -119,7 +121,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
         language.setTooltip(uiText("Switch to Russian","Переключить на английский"));
         skinButton.setTitle(uiText("Settings and appearance","Настройки и оформление")+"  /  "+proc.palette().name);
         skinButton.setTooltip(skinButton.getTitle());
-        bypass.setTitle(uiText("Plug-in power","Включить обработку"));
+        restorePower.setButtonText(uiText("RIFT OFF    ·    Clean guitar, drums muted    ·    Turn RIFT on",
+                                          "RIFT ВЫКЛ    ·    Чистый вход, барабаны выключены    ·    Включить RIFT"));
         voice.setTooltip(uiText("Native Lead channels. Modern adds weight to the attack and shortens low string resonance. Classic restores the 0.18 sound.",
                                "Канал Lead встроенных усилителей. Modern подчёркивает атаку и укорачивает гул струн. Classic возвращает звук 0.18."));
         strike.setTooltip(uiText("Razor Lead on the main path. Keep more body after the pick. Switch off to return to Modern or Classic.",
@@ -144,7 +147,15 @@ class Panel final: public AudioProcessorEditor,private Timer {
         if(russian!=uiRussian())translate();
         const auto r=proc.route();
         toneDeck.refresh();
-        bypass.setToggleState(on(power),dontSendNotification);
+        const bool powered=on(power);
+        bypass.setToggleState(powered,dontSendNotification);
+        if(restorePower.isVisible()==powered||bypass.getTitle().isEmpty()||powered!=lastPower||lastPowerRU!=russian){
+            lastPower=powered;lastPowerRU=russian;
+            bypass.setTitle(powered?uiText("Bypass RIFT and mute drums","Выключить обработку и барабаны"):
+                                    uiText("Turn RIFT on","Включить RIFT"));
+            bypass.setTooltip(bypass.getTitle());
+            bar.setVisible(powered);restorePower.setVisible(!powered);
+        }
         const bool modern=proc.modernLead->get();
         voice.setButtonText(modern?"Modern":"Classic");
         int mask=0;
@@ -555,7 +566,13 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void menu(){library.open();}
 public:
     explicit Panel(Processor& p,const std::atomic<bool>* monitor=nullptr):AudioProcessorEditor(p),proc(p),bar(p),calibration(p,monitor){
-        addAndMakeVisible(bar);installRig();
+        addAndMakeVisible(bar);
+        addChildComponent(restorePower);
+        restorePower.setComponentID("Restore power");
+        restorePower.setColour(TextButton::buttonColourId,Colour(0xffffb16a));
+        restorePower.setColour(TextButton::textColourOffId,Colour(0xff22170f));
+        restorePower.onClick=[this]{change(power,1.f);updateRigBar();};
+        installRig();
         calibrate.setComponentID("cal");
         calibrate.setTitle("Calibrate guitar input");
         calibrate.onClick=[this]{calibration.open();};
@@ -634,6 +651,7 @@ public:
         place(board,1288,183,218,48,effects);
         place(drums,14,1117,154,56);place(scenes,1356,1117,163,56);
         bar.setBounds((Rect(176,1099,1168,92)*scale()).toNearestInt());
+        restorePower.setBounds(bar.getBounds().reduced(2,5));
     }
     void resized()override{
         arrangeNavigation();
@@ -649,7 +667,7 @@ public:
     void paint(Graphics& g)override{
         // A host can request a snapshot before the next timer tick. Keep the
         // Razor-only controls, model label and face on the same head.
-        if(shownHead!=proc.ampModel->getIndex())updateRigBar();
+        if(shownHead!=proc.ampModel->getIndex()||lastPower!=on(power))updateRigBar();
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
         g.setImageResamplingQuality(Graphics::mediumResamplingQuality);
         g.setGradientFill(ColourGradient(tinted(0xff302c29),0,0,tinted(0xff141313),0,94,false));
