@@ -12,14 +12,19 @@ namespace rift {
 struct Line {
     std::vector<float> data;
     int pos=0;
-    void size(int n){data.assign(n+4,0);pos=0;}
+    bool priming=false;
+    void size(int n){data.assign(n+4,0);pos=0;priming=false;}
+    // Discard a tail on the audio thread without clearing up to 1.2 s of RAM.
+    // Until the first wrap, only [0,pos) belongs to this activation.
+    void discard() noexcept {pos=0;priming=true;}
     float tap(float samples) const {
         float p=pos-samples;
         if(p<0)p+=float(data.size());
         const int a=int(p)%int(data.size()),b=(a+1)%int(data.size());
+        if(priming)return mix(a<pos?data[a]:0.f,b<pos?data[b]:0.f,p-int(p));
         return mix(data[a],data[b],p-int(p));
     }
-    void push(float x){data[pos]=x;if(++pos==(int)data.size())pos=0;}
+    void push(float x){data[pos]=x;if(++pos==(int)data.size()){pos=0;priming=false;}}
 };
 struct Pitch {
     Line ring;
@@ -101,6 +106,9 @@ private:
         return mix(legacy,shifted,blend);
     }
 public:
+    void discard() noexcept {
+        ring.discard();phase=blend=0;tracking=false;
+    }
     void prepare(float sr){
         *this=Pitch{};
         window=sr*.044f;ring.size(int(window)+8);rate=sr;
@@ -152,6 +160,10 @@ struct Verb {
     void prepare(float sr){
         const float ms[]={.0297f,.0371f,.0411f,.0437f};
         for(int i=0;i<4;i++){times[i]=float(1|int(ms[i]*sr));path[i].size(int(times[i]));}
+    }
+    void discard() noexcept {
+        for(auto& line:path)line.discard();
+        for(auto& filter:dull)filter={};
     }
     void update(float sr,float t,float damping){
         for(int i=0;i<4;i++)g[i]=lin(-60*times[i]/(sr*t));
@@ -291,6 +303,24 @@ class Engine {
     int requestedRate=2,fadeLength=0,fadeLeft=0;
     Values v{};
     bool cold=true,open=false;
+    bool echoOn=false,verbOn=false,chorusOn=false,roomOn=false;
+    void discardEcho() noexcept {
+        for(auto& a:amp){a.echo.discard();a.delHP=a.delLP={};}
+    }
+    void updateReturns(const Values& p) noexcept {
+        // Use the switch, not the smoothed mix. A bypass can be shorter than
+        // one delay period. Keep the outgoing fade, start the next send empty.
+        const bool on=p[power]>.5f;
+        const bool echo=on&&p[delay]>.5f,verb=on&&p[reverb]>.5f;
+        const bool mod=on&&p[chorus]>.5f,room=on&&p[cabinet]>.5f&&p[space]>0;
+        if(!cold){
+            if(echo&&!echoOn)discardEcho();
+            if(verb&&!verbOn)hall.discard();
+            if(mod&&!chorusOn)for(auto& a:amp)a.mod.discard();
+            if(room&&!roomOn)for(auto& a:amp)a.room.discard();
+        }
+        echoOn=echo;verbOn=verb;chorusOn=mod;roomOn=room;
+    }
     Route route;
     bool bundle=true,custom=false;
     ExternalPath* external=nullptr;
@@ -362,6 +392,7 @@ class Engine {
             const float target=std::isfinite(p[i])?std::clamp(p[i],spec[i].lo,spec[i].hi):spec[i].def;
             v[i]=(i==channel || i==cabType || i==transpose || std::abs(target-v[i])<.0001f)? target:mix(v[i],target,k);
         }
+        updateReturns(p);
         if(cold)modernMix=modernEnabled?1.f:0.f;
         if(cold)echoSamples=sr*v[timeMs]*.001f;
         cold=false;
@@ -490,6 +521,7 @@ class Engine {
     }
     void echoPair(float& y,float& z){
         echoSamples+=slow*(sr*.001f*v[timeMs]-echoSamples);
+        if(v[delay]==0)return;
         float d[2];
         for(int c=0;c<2;c++){
             auto& a=amp[c];d[c]=a.delLP.lp(a.delHP.hp(a.echo.tap(echoSamples),kHP),kLP);
@@ -499,6 +531,9 @@ class Engine {
         amp[1].echo.push(v[delay]*sat(.56f*z+fb*d[0]));
         y+=d[0]*v[delay]*v[delayMix]*.1f;
         z+=d[1]*v[delay]*v[delayMix]*.1f;
+    }
+    void reverbPair(float& y,float& z){
+        if(v[reverb]!=0)hall.tick(y,z,v[reverb]*v[verbMix]*.1f);
     }
     void runGate(float peak){
         env=std::max(peak,env*rel);
@@ -545,6 +580,13 @@ class Engine {
 public:
     // Call at the block boundary on the audio thread. The octave pedal retains
     // the original two-head shifter regardless of the transpose mode.
+    void discardTails() noexcept {
+        discardEcho();hall.discard();
+        for(auto& a:amp){
+            a.shift.discard();a.octaver.discard();a.mod.discard();a.room.discard();
+            a.studio.discard();
+        }
+    }
     void setLowTune(bool enabled) noexcept {
         for(auto& a:amp)a.shift.lowTune=enabled;
     }
@@ -597,7 +639,10 @@ public:
         requestedRate=multiplier==1||multiplier==4?multiplier:2;
     }
     void setRoute(Route r,ExternalPath* pathPtr,float amount) noexcept{
-        route=r.advanced&&r.valid()?r:Route{};
+        const auto next=r.advanced&&r.valid()?r:Route{};
+        if((next.skipped^route.skipped)&(1<<Route::Shift))
+            for(auto& a:amp)a.shift.discard();
+        route=next;
         external=pathPtr;
         balance=amount;
         const bool model=external&&external->hasModel;
@@ -631,14 +676,14 @@ public:
                 if(!custom){
                     y=path(amp[0],l,0,ph,modWave);z=path(amp[1],r,1,ph,-modWave);
                     echoPair(y,z);
-                    hall.tick(y,z,v[reverb]*v[verbMix]*.1f);
+                    reverbPair(y,z);
                 }else{
                     y=amp[0].inputBlock.tick(l*preGain);
                     z=amp[1].inputBlock.tick(r*preGain);
                     for(int id:route.order){
                         if(route.skipped&(1<<id))continue;
                         if(id==Route::Delay){echoPair(y,z);continue;}
-                        if(id==Route::Reverb){hall.tick(y,z,v[reverb]*v[verbMix]*.1f);continue;}
+                        if(id==Route::Reverb){reverbPair(y,z);continue;}
                         if(id==Route::Gate)runGate(route.order[0]==id?peak:std::max(std::abs(y),std::abs(z)));
                         y=insert(id,amp[0],y,0,ph,modWave);
                         z=insert(id,amp[1],z,1,ph,-modWave);
