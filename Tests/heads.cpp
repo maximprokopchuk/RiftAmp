@@ -67,6 +67,53 @@ void articulation(int rate,int block){
     }
 }
 
+void strikeControls(int rate){
+    using Clip=std::vector<float>;
+    auto render=[&](int size,bool change){
+        Engine engine;engine.prepare(rate);engine.setHead(int(Head::Strike));
+        auto v=factory::tone(0);
+        v[presence]=0;v[treble]=2;
+        Clip silence(256);
+        engine.process(silence.data(),nullptr,int(silence.size()),v);
+        for(float x:silence)assert(x==0);
+        // Same MIDI/automation events at non-aligned sample offsets.
+        Clip audio(13003);
+        for(int i=0;i<int(audio.size());i++)audio[i]=.06f*std::sin(2*pi*997*i/rate);
+        int start=0;
+        for(int end:{4001,7813,13003}){
+            if(change&&start==4001)v[presence]=10;
+            if(change&&start==7813)v[treble]=10;
+            for(int i=start;i<end;i+=size)
+                engine.process(audio.data()+i,nullptr,std::min(size,end-i),v);
+            start=end;
+        }
+        for(float x:audio)assert(std::isfinite(x)&&std::abs(x)<.98f);
+        return audio;
+    };
+    const auto fixed=render(128,false),sweep=render(128,true);
+    assert(sweep==render(23,true));
+    assert(std::equal(sweep.begin(),sweep.begin()+4001,fixed.begin()));
+    double diff=0,base=0;
+    for(int i=4001;i<4017;i++)assert(std::abs(sweep[i]-fixed[i])<.003f);
+    for(int i=7000;i<7800;i++){diff+=std::abs(sweep[i]-fixed[i]);base+=std::abs(fixed[i]);}
+    assert(base>.001 && diff>.08*base);
+
+    // Repeated low-string attacks get extra definition. A sustained note
+    // with the same input level returns to the static contour.
+    StrikeTiming k;k.prepare(rate);
+    auto level=[&](float low,bool attack){
+        StrikeContour c;c.prepare(rate);c.set(factory::tone(0));
+        double energy=0;
+        for(int i=0;i<rate/16;i++){
+            const float out=c.tick(std::sin(2*pi*1860*i/rate),k,low,.04f-low,attack?1.f:0.f);
+            if(i>rate/32)energy+=out*out;
+        }
+        return energy;
+    };
+    assert(level(.018f,true)>2*level(.018f,false));
+    assert(level(.006f,true)==level(.006f,false));
+}
+
 void switches(int rate){
     Engine e;e.prepare(rate);
     auto v=preset(8);
@@ -100,7 +147,7 @@ void switches(int rate){
 }
 int main(){
     for(int sr:{32000,44100,48000,96000,192000}){
-        switches(sr);
+        switches(sr);strikeControls(sr);
         for(int block:{64,251})articulation(sr,block);
         for(int q:{1,2,4})for(int ch=0;ch<3;ch++){
             std::array<Block,headCount> result;

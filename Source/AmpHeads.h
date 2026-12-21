@@ -58,7 +58,29 @@ struct HeadSettings {
     }
 };
 
+// Average the first, hardest driven valve over the input excursion.
+// This primitive integrates sat() including its flat regions beyond ±3.
+struct StrikeValve {
+    static constexpr float bias=.17f;
+    float last=bias;
+    double area=primitive(bias);
+    static double primitive(double x){
+        constexpr double atRail=.5+(4./3.)*1.3862943611198906; // integral from 0 to 3
+        if(std::abs(x)>=3.)return atRail+(std::abs(x)-3.);
+        return x*x/18.+(4./3.)*std::log1p(x*x/3.);
+    }
+    float tick(float x){
+        x+=bias;
+        const double next=primitive(x);
+        const double delta=double(x)-last;
+        const float y=std::abs(delta)<.0001f?sat(.5f*(x+last)):float((next-area)/delta);
+        last=x;area=next;
+        return y-sat(bias);
+    }
+};
+
 struct HeadStages {
+    StrikeValve strikeValve;
     One input,bright,low,link,roll,dc1,dc2,dc3,dc4,top;
     float supply=0;
     PowerEnvelope response;
@@ -128,7 +150,10 @@ struct HeadStages {
                 // then restored at the stack after the stiff output stage.
                 const float bite=bright.hp(x,k.bright);
                 const float pre=x+.72f*bite;
-                float y=dc1.hp(tube(pre*g*.57f,.17f),k.dc);
+                const float inputDrive=pre*g*.57f;
+                const float first=k.id==Head::Strike?strikeValve.tick(inputDrive)
+                                                   :tube(inputDrive,.17f);
+                float y=dc1.hp(first,k.dc);
                 if(ch){
                     const float cut=link.hp(y,k.coupling);
                     const float body=roll.lp(cut,k.pole);
@@ -177,8 +202,11 @@ inline void voiceStack(Filter (&f)[5],Head id,float sr,const Values& v,int ch){
         case Head::Razor:
             f[0].design(sr,154,.91f,1.46f*b+.55f);
             f[1].design(sr,420,.82f,1.85f*m-3.85f);
-            f[2].design(sr,1780,.86f,1.38f*t+3.4f);
-            f[3].design(sr,3120,1.04f,1.56f*p+1.15f);
+            // Strike handles these two controls in its transient contour.
+            if(id==Head::Razor){
+                f[2].design(sr,1780,.86f,1.38f*t+3.4f);
+                f[3].design(sr,3120,1.04f,1.56f*p+1.15f);
+            }
             f[4].design(sr,103,1.06f,1.46f*d+2.35f);break;
         default:
             f[0].design(sr,135,.67f,1.7f*b);

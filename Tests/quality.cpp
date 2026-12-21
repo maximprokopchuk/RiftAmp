@@ -1,4 +1,5 @@
 #include "../Source/Engine.h"
+#include "../Source/Factory.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -27,13 +28,18 @@ void resamplerDelay(int quality,double expected){
     assert(std::abs(sum-1)<1e-5 && std::abs(moment/sum-expected)<1e-4);
 }
 
-double residual(int quality,int bin){
+double residual(int quality,int bin,bool strike=false){
     // Periodic input, integer bin. Subtract DC and each in-band harmonic
     // using orthogonal projections. No FFT window or swept-sine leakage.
     constexpr int n=4096;
-    auto v=preset(0);
-    v[gain]=8;v[gate]=-90;v[cabinet]=0;v[output]=-20;
     Engine engine;engine.prepare(rate);engine.setQuality(quality);
+    auto v=preset(0);
+    if(strike){
+        engine.setHead(int(Head::Strike));
+        v=factory::tone(0);v[presence]=10;
+    }else{
+        v[gain]=8;v[gate]=-90;v[cabinet]=0;v[output]=-20;
+    }
     float samples[n];
     for(int repeat=0;repeat<7;repeat++){
         for(int i=0;i<n;++i)samples[i]=.15f*std::sin(tau*((i*bin)%n)/n);
@@ -161,6 +167,13 @@ int main(int argc,char** argv){
         const double a=residual(1,bin),b=residual(2,bin),c=residual(4,bin);
         std::printf("%7.1f Hz residual 1x/2x/4x  %.2f / %.2f / %.2f dB\n",bin*rate/4096.,a,b,c);
         assert(b<a-7 && c<b-7);
+    }
+    // High fretted notes at full Presence. Check the inharmonic energy
+    // relative to the output, so a simple volume cut cannot pass.
+    for(int bin:{75,85,111}){
+        const double a=residual(2,bin,true),b=residual(4,bin,true);
+        std::printf("Strike %.1f Hz residual 2x/4x %.2f / %.2f dB\n",bin*rate/4096.,a,b);
+        assert(a<-34 && b<-46);
     }
     if(argc>1 && std::strcmp(argv[1],"--bench")==0)benchmark();
 }

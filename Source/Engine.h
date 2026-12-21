@@ -291,7 +291,7 @@ class Engine {
     StrikeResponse emptyStrike;
     LeadInput emptyLead;
     bool strikeEnabled=false,focused=false;
-    StrikeResponse emptyFocused;
+    StrikeResponse emptyFocused,emptyNativeStrike;
     bool modernEnabled=false,modernWasActive=false;
     float modernMix=0,modernStep=0;
     Head requestedHead=Head::Rift;
@@ -397,7 +397,9 @@ class Engine {
                 fadeLeft=fadeLength;
             }
             configureRate(requestedRate,useStrike);
-            if(switchingHead)for(auto& a:amp)a.active.strike=updated?emptyFocused:emptyStrike;
+            if(switchingHead)for(auto& a:amp){
+                a.active.strike=requestedHead==Head::Strike?emptyNativeStrike:updated?emptyFocused:emptyStrike;
+            }
         }
         const float k=cold?1:1-std::exp(-float(n)/(.009f*sr));
         for(int i=0;i<count;i++){
@@ -441,6 +443,7 @@ class Engine {
         for(auto& a:amp){
             a.active.outputVoice.configure(powerCurve,sr,int(rateNow.head.id));
             if(fadeLeft)a.previous.outputVoice.configure(powerCurve,sr,int(rateBefore.head.id));
+            if(rateNow.head.id==Head::Strike)a.active.strike.contour.set(p);
             voiceStack(a.active.stack,rateNow.head.id,sr,v,model);
             if(fadeLeft)voiceStack(a.previous.stack,rateBefore.head.id,sr,v,model);
             a.lo.design(sr,v[lowCut],.705f,0,-1);a.hi.design(sr,v[highCut],.705f,0,1);
@@ -488,7 +491,12 @@ class Engine {
                 x*=push;
             }
             x=path.strike.recover(runValves(path,x,k),v,k.focused);
-            for(auto& b:path.stack)x=b.tick(x);
+            if(k.head.id==Head::Strike){
+                auto& s=path.strike;
+                x=path.stack[1].tick(path.stack[0].tick(x));
+                x=s.contour.tick(x,strikeTiming,s.bass,s.body,s.hit);
+                x=path.stack[4].tick(x);
+            }else for(auto& b:path.stack)x=b.tick(x);
             return path.outputVoice.tick(x);
         }
         const float transient=lead&&k.head.id==Head::Razor?
@@ -632,6 +640,7 @@ public:
         emptyModern.prepare(sr);
         razorTiming.prepare(sr);
         strikeTiming.prepare(sr);emptyStrike.prepare(sr);emptyFocused.prepare(sr,true);emptyLead.prepare(sr);
+        emptyNativeStrike.prepareStrike(sr);
         for(auto& a:amp){
             a.shift.prepare(sr);a.octaver.prepare(sr);a.room.size(int(sr*.04f));a.mod.size(int(sr*.03f));a.echo.size(int(sr*1.21f));
             a.active.strike=emptyStrike;
