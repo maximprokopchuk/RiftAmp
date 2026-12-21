@@ -60,6 +60,30 @@ int main(){
     auto legacyMode=[&](bool enabled){auto route=p.route();route.advanced=enabled;p.changeRoute(route);};
     auto standard=[&]{legacyMode(false);return click("Full chain")&&press(*graph,"done")&&!p.matrix.active();};
     CHECK(standard()&&!p.parallel.enabled());
+    // An edited legacy rack is visible and switchable on the main FX page.
+    PedalBoard wet;
+    CHECK(wet.add(Pedal::Digital,true)&&wet.add(Pedal::Flanger,true)&&p.pedals.set(wet));
+    auto* extra=view.findChildWithID("chainExtras");
+    CHECK(extra&&click("section4")&&extra->isVisible());
+    CHECK(press(*extra,"power0")&&!p.pedals.board().slots[0].enabled&&!p.matrix.active());
+    CHECK(press(*extra,"power0")&&p.pedals.board().slots[0].enabled);
+    auto f=p.flowSnapshot();
+    CHECK(f.addPedal(f.count,Pedal::make(Pedal::Ducking))&&f.addBlock(f.count,Route::Delay)&&f.duplicate(f.count-1));
+    CHECK(f.addPedal(f.count,Pedal::make(Pedal::PingPong))&&p.applyFlow(f));
+    for(int style=0;style<3;style++){
+        static_cast<Panel&>(view).setStyle(style);
+        view.setSize(720,559);
+        CHECK(click("section4")&&shot("extra-"+String(style))&&extra->isVisible());
+        CHECK(press(*extra,"next")&&press(*extra,"power0"));
+        auto applied=p.matrix.snapshot();
+        CHECK(applied.nodes[f.count-1].enabled==(style==1));
+        CHECK(press(*extra,"previous")&&press(*extra,"name1")&&graph->isVisible());
+        CHECK(press(*graph,"bypass")&&press(*graph,"done"));
+        CHECK(p.matrix.snapshot().nodes[f.find(FlowNode::PedalFX,1)].enabled==(style==1));
+    }
+    static_cast<Panel&>(view).setStyle(0);
+    p.applyPreset(0,true);
+    CHECK(click("section0")&&!extra->isVisible()&&click("section1"));
     CHECK(!view.findChildWithID("Simple")&&!view.findChildWithID("Advanced"));
     CHECK(click("Power")&&p.read(power)==0);
     CHECK(shot("bypass")&&click("Restore power")&&p.read(power)==1);

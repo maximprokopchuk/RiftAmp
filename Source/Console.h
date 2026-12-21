@@ -153,7 +153,7 @@ private:
             g.setColour(Colour(0xff070705));g.drawRoundedRectangle(b.reduced(1),5,4);
             line(g,479,82,1057,82,white,2);
         }
-        text(g,Box(550,15,434,66),(proc.library.custom?String("U"):proc.legacyTone()?String("–"):String(p+1).paddedLeft('0',2))+"    "+proc.patchName().toUpperCase(),
+        text(g,Box(550,15,434,66),(proc.library.custom?String("U"):proc.archivedProgram()?String::fromUTF8("–"):String(p+1).paddedLeft('0',2))+"    "+proc.patchName().toUpperCase(),
              28,digital?white:accent,digital,.055f);
         for(int i:{-1,1}){
             float x=768+i*257.f;

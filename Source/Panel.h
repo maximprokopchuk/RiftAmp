@@ -15,6 +15,7 @@
 #include "DiagnosticsView.h"
 #include "FlowView.h"
 #include "Navigation.h"
+#include "ChainExtras.h"
 namespace rift {
 using Rect=juce::Rectangle<float>;
 using Pt=juce::Point<float>;
@@ -31,6 +32,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
     MasterEqView eqView{proc.masterEq};
     DiagnosticsView diagnostics{proc};
     FlowView graph{proc};
+    ChainExtras extras{proc};
     RigView settings;
     ToneDeck toneDeck{proc};
     ParallelState strip;
@@ -204,7 +206,12 @@ class Panel final: public AudioProcessorEditor,private Timer {
     void updateRigBar(){
         if(russian!=uiRussian())translate();
         const auto r=proc.route();
-        const auto program=proc.library.custom.load()?String("U"):proc.legacyTone()?String("–"):String(proc.getCurrentProgram()+1).paddedLeft('0',2);
+        const auto program=proc.library.custom.load()?String("U"):proc.archivedProgram()?String::fromUTF8("–"):String(proc.getCurrentProgram()+1).paddedLeft('0',2);
+        const bool changedExtras=extras.sync();
+        const bool customPath=proc.matrix.active()||!extras.empty()||r.advanced;
+        const auto kicker=customPath?uiText("CUSTOM CHAIN","СВОЯ ЦЕПЬ"):
+            proc.archivedProgram()&&!proc.library.custom?uiText("EARLIER BANK","ПРЕЖНИЙ БАНК"):uiText("PRESET","ПРЕСЕТ");
+        if(presetsMenu.kicker!=kicker){presetsMenu.kicker=kicker;presetsMenu.repaint();}
         presetsMenu.setButtonText(program+"   "+proc.patchName());
         const bool powered=on(power);
         bypass.setToggleState(powered,dontSendNotification);
@@ -220,7 +227,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         const auto side=r.advanced?proc.parallel.settings():ParallelState{};
         const int paths=proc.matrix.active()||!side.on?0:side.solo?1+side.solo:side.blend>=100?4:side.blend<=0?5:1;
 
-        if(graphActive!=proc.matrix.active()||highlight!=docked()||strip.route.pack()!=r.pack()||mask!=litBlocks||secondLane!=paths||
+        if(changedExtras||graphActive!=proc.matrix.active()||highlight!=docked()||strip.route.pack()!=r.pack()||mask!=litBlocks||secondLane!=paths||
            statusRevision!=proc.rig.revision.load()||shownHead!=proc.currentHead()){
             graphActive=proc.matrix.active();strip.route=r;litBlocks=mask;secondLane=paths;
             shownHead=strip.head=proc.currentHead();
@@ -237,6 +244,9 @@ class Panel final: public AudioProcessorEditor,private Timer {
             ampSwitch.setToggleState(proc.enabledBlock(6),dontSendNotification);
             for(int i=0;i<rift::count;i++)strip.values[i]=val(i);
             for(int i=0;i<7;i++)pedal[i].setToggleState(proc.enabledBlock(effectIds[i]),dontSendNotification);
+            int fxCount=extras.active();
+            for(int id:{9,10,11})if(mask&(1<<id))++fxCount;
+            section[4].setButtonText(uiText("FX","ЭФФЕКТЫ")+(fxCount?String::fromUTF8(" · ")+String(fxCount):String()));
             arrangeNavigation();repaint();
         }
         toneDeck.refresh();
@@ -256,6 +266,8 @@ class Panel final: public AudioProcessorEditor,private Timer {
             key.face=NavKey::Effect;key.setComponentID("effect"+String(id));key.setButtonText(GraphBlocks::names[id]);
             key.onClick=[this,id]{backToChain();graph.focusBlock(id);};add(key);
         }
+        addChildComponent(extras);
+        extras.edit=[this](int i){backToChain();graph.focusNode(i);};
         addChildComponent(toneDeck);
         toneDeck.browse=[this]{settings.setBounds(getLocalBounds());if(toneDeck.hasTone())settings.openCatalog(true);else showPicker();};
         settings.showAmp=[this]{openFullTab(1);};
@@ -360,7 +372,7 @@ class Panel final: public AudioProcessorEditor,private Timer {
         const auto& t=Theme::get(index);
         face=t.artwork(originalFace);
         textCol=t.text;amber=t.accent;ink=t.background;dim=t.tint(0xffb7ab9b);
-        bar.applyTheme(t);graph.applyTheme(t);diagnostics.applyTheme(t);
+        bar.applyTheme(t);graph.applyTheme(t);extras.applyTheme(t);diagnostics.applyTheme(t);
         settings.applyTheme(t);powerView.applyTheme(t);
         for(auto* key:keys)key->applyTheme(t);
         translate();updateRigBar();
@@ -385,9 +397,14 @@ class Panel final: public AudioProcessorEditor,private Timer {
     static constexpr float fx[]={105,471,833,1234};
     static constexpr float fa[]={0.f,-1.06f,0.f,.485f};
     float scale()const{return float(getWidth())/1536.f;}
+    static constexpr int extraHeight=76;
     Pt loc(const MouseEvent& e)const{
         auto p=e.position/scale();
         if(p.y<244||p.y>=1100)return {-1,-1};
+        if(extras.isVisible()){
+            if(p.y<244+extraHeight)return {-1,-1};
+            p.y=1100-(1100-p.y)*856.f/(856-extraHeight);
+        }
         if(style==1)p.y=p.y<549?105+(p.y-244)*295/305:507+(p.y-549)*517/551;
         else if(style==2){
             if(p.y<939){p.x=246+p.x*1290/1536;p.y=99+(p.y-244)*750/695;}
@@ -608,6 +625,14 @@ class Panel final: public AudioProcessorEditor,private Timer {
         return -1;
     }
     void change(int id,float value){
+        // A removed native switch has no node to receive automation. Add it
+        // back on an explicit stomp instead of lighting an inaudible control.
+        if(proc.matrix.active()&&value>.5f){
+            for(int block:effectIds)if(Processor::switchFor(block)==id&&
+                proc.matrix.snapshot().find(FlowNode::Native,0,block)<0){
+                proc.toggleBlock(block);updateRigBar();repaint();return;
+            }
+        }
         auto* par=proc.pars[id];const float before=par->getValue();
         par->beginChangeGesture();proc.write(id,value,true);par->endChangeGesture();
         if(id!=power)remember(*par,before);
@@ -684,6 +709,8 @@ public:
         place(ampSwitch,1307,180,210,52,amp&&(proc.matrix.active()||strip.route.advanced));
         place(masterButton,1035,180,472,53,tab==3);
         for(int i=0;i<7;i++)place(pedal[i],20+(i%4)*226,180,216,52,effects&&((i>=4)==(tab==4)));
+        extras.setVisible(effects&&!extras.empty());
+        extras.setBounds((Rect(16,252,1504,60)*scale()).toNearestInt());
         place(board,984,180,245,52,effects);
         place(catalog,1240,180,273,52,effects);
         place(drums,14,1117,154,56);place(scenes,1356,1117,163,56);
@@ -705,7 +732,7 @@ public:
     void paint(Graphics& g)override{
         // A host can request a snapshot before the next timer tick. Keep the
         // model label, channel controls and face on the same head.
-        if(shownHead!=proc.currentHead()||lastPower!=on(power)||highlight!=docked())updateRigBar();
+        updateRigBar();
         g.fillAll(ink);g.addTransform(AffineTransform::scale(scale()));
         g.setImageResamplingQuality(Graphics::mediumResamplingQuality);
         g.setGradientFill(ColourGradient(tinted(0xff302c29),0,0,tinted(0xff141313),0,94,false));
@@ -738,6 +765,10 @@ public:
         if(tab==3)label(g,{22,180,486,53},uiText("GRAPHIC EQ    /    9 BANDS","ГРАФИЧЕСКИЙ EQ    /    9 ПОЛОС"),24,amber);
         if(tab==1)console.art.select(Head(strip.head),shownSkin);
         // Keep all original control geometry and inverse-map pointer gestures in loc().
+        if(extras.isVisible()){
+            g.setColour(tinted(0xff1d1b1a));g.fillRect(0,244,1536,extraHeight);
+            g.addTransform(AffineTransform::translation(0,-1100).scaled(1.f,(856-extraHeight)/856.f).translated(0,1100));
+        }
         auto rack=[&](int from,int to,int x,int y,int dest){
             Graphics::ScopedSaveState save(g);
             if(!g.reduceClipRegion(Rectangle<int>(0,y,1536,dest-y)))return;

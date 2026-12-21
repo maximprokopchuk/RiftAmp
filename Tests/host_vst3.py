@@ -58,7 +58,7 @@ x.tight=8
 x.sensitivity=7.5
 x.string_noise=3
 y=load_plugin(os.path.abspath(os.getenv('RIFT_TEST_PLUGIN','build-out/linux/RIFT.vst3')))
-assert (y.tight, y.sensitivity, y.string_noise, y.input_calibration_db)==(6.5,5.7,1.5,0)
+np.testing.assert_allclose([y.tight, y.sensitivity, y.string_noise, y.input_calibration_db],[8.2,5.6,1.5,0],atol=.01)
 y.raw_state=x.raw_state
 np.testing.assert_allclose([y.tight, y.sensitivity, y.string_noise, y.input_calibration_db],
                            [8,7.5,3,6], atol=.011)
@@ -76,7 +76,7 @@ y.raw_state=x.raw_state
 assert y.live_quality=='Eco 1x' and y.offline_quality=='High 4x' and y.low_tune
 assert abs(y.cab_b_blend-37.5)<.06
 print('Playback and bounce quality, Low Tune and cabinet blend restored')
-assert x.impact==0
+assert abs(x.impact-4.2)<.01
 x.impact=6.5
 y.raw_state=x.raw_state
 assert abs(y.impact-6.5)<.055
@@ -113,14 +113,14 @@ print('Power stage, virtual mics and pedal expression restored')
 
 assert not {'modern_lead','razor_strike'}.intersection(x.parameters)
 programs=x.parameters['program'].valid_values
-assert len(programs)==10 and programs[0]=='Pressure'
+assert len(programs)==10 and programs[0]=='Tight Chugs'
 for name in programs:
     x.program=name
     x.raw_state=x.raw_state
     y.raw_state=x.raw_state
     assert y.program==name and x.amp_model in models
     np.testing.assert_allclose(x(inputs,48000,buffer_size=64),y(inputs,48000,buffer_size=64),atol=2.e-6)
-x.program='Pressure'
+x.program='Tight Chugs'
 x.raw_state=x.raw_state
 assert x.amp_model=='Strike'
 x.channel='Lead'
@@ -128,3 +128,18 @@ lead=x(inputs,48000,buffer_size=64)
 x.channel='Clean'
 np.testing.assert_allclose(lead,x(inputs,48000,buffer_size=64),atol=2.e-6)
 print('Strike is a single-channel amp, all 10 programs recalled')
+
+# Select wet -> dry on the same host instance. A delayed repeat from the
+# new input or the previous patch would land inside this silent interval.
+for i in (0, 5, 6, 7, 9):
+    x.program=programs[2]
+    x.raw_state=x.raw_state
+    x(inputs,48000,buffer_size=64)
+    x.program=programs[i]
+    x.raw_state=x.raw_state
+    assert not x.delay and not x.reverb and not x.chorus and not x.phaser and x.room==0
+    burst=np.zeros((2,36000),dtype='float32')
+    burst[:,:3200]=inputs[:,:3200]
+    out=x(burst,48000,buffer_size=64,reset=False)
+    assert np.max(abs(out[:,:3200]))>.001 and np.max(abs(out[:,14400:]))<1e-5, programs[i]
+print('Dry rhythm and tapping presets remain free of repeats after a wet program')

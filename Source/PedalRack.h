@@ -580,6 +580,9 @@ class PedalRack {
     static constexpr int magic=0x46583130;
     std::array<std::atomic<int>,2+7*Board::capacity> wire{};
     std::atomic<int> serial{0},session{0};
+    // Host program changes can run on the audio thread. Publish an empty
+    // board without taking the editor lock or reserving any delay buffers.
+    std::atomic<bool> emptyOverride{false};
     mutable std::mutex guard;
     Board saved,live;
     int seen=-1,previousSession=-1;
@@ -619,6 +622,14 @@ class PedalRack {
         return b.valid();
     }
     void readBoard(){
+        if(emptyOverride.load()){
+            if(live.count){
+                for(auto& unit:effects)unit.reset();
+                live={};enabled=0;postGuard=false;++layout;
+            }
+            seen=-1;
+            return;
+        }
         const int version=serial.load();
         if(version==seen||(version&1))return;
         Words words{};
@@ -656,8 +667,9 @@ class PedalRack {
 public:
     PedalRack(){set({});}
     // Off-callback API. IDs preserve the state of unaffected units on reorder.
-    int revision()const{return serial.load();}
-    Board board()const{std::lock_guard<std::mutex> lock(guard);return saved;}
+    void clearForProgram() noexcept {emptyOverride.store(true);}
+    int revision()const{return serial.load()+int(emptyOverride.load());}
+    Board board()const{std::lock_guard<std::mutex> lock(guard);return emptyOverride.load()?Board{}:saved;}
     bool set(const Board& b,bool fresh=false){
         if(!b.valid())return false;
         const auto w=encode(b);
@@ -666,7 +678,7 @@ public:
         serial.fetch_add(1);saved=b;
         if(fresh)session.fetch_add(1);
         for(size_t i=0;i<w.size();++i)wire[i]=w[i];
-        serial.fetch_add(1);return true;
+        serial.fetch_add(1);emptyOverride.store(false);return true;
     }
     template<class Stream>void write(Stream& stream)const{
         auto w=encode(board());
