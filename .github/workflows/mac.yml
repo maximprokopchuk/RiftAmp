@@ -48,7 +48,7 @@ jobs:
         run: |
           bash Build/app-unix.sh suite
           bash Build/pkg-mac.sh
-          xar -tf build-out/app/RIFT-0.25.0-macOS.pkg > "$RUNNER_TEMP/package-files"
+          xar -tf build-out/app/RIFT-0.25.1-macOS.pkg > "$RUNNER_TEMP/package-files"
           for lang in en ru; do
             for page in Welcome Conclusion; do
               grep -F "Resources/$lang.lproj/$page.html" "$RUNNER_TEMP/package-files"
@@ -56,12 +56,12 @@ jobs:
           done
       - name: Install PKG and run the installed application, AU and VST3
         run: |
-          sudo installer -pkg "$PWD/build-out/app/RIFT-0.25.0-macOS.pkg" -target /
+          sudo installer -pkg "$PWD/build-out/app/RIFT-0.25.1-macOS.pkg" -target /
           codesign --verify --strict /Applications/RIFT.app
           test -s /Applications/RIFT.app/Contents/Resources/RIFT.icns
           test "$(plutil -extract CFBundleIconFile raw /Applications/RIFT.app/Contents/Info.plist)" = RIFT.icns
           for bundle in /Applications/RIFT.app /Library/Audio/Plug-Ins/Components/RIFT.component /Library/Audio/Plug-Ins/VST3/RIFT.vst3; do
-            test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = 0.25.0
+            test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = 0.25.1
             cmp Licences/TONE3000.txt "$bundle/Contents/Resources/TONE3000.txt"
             cmp Licences/MuldjordKit.txt "$bundle/Contents/Resources/MuldjordKit.txt"
           done
@@ -80,9 +80,9 @@ jobs:
       - name: Bundle signed executable inputs for optional local Developer ID signing
         run: |
           mkdir -p dist
-          cp build-out/app/RIFT-0.25.0-macOS.pkg build-native/auval.txt dist/
+          cp build-out/app/RIFT-0.25.1-macOS.pkg build-native/auval.txt dist/
           cd build-out/app
-          zip -qr ../../dist/RIFT-0.25.0-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
+          zip -qr ../../dist/RIFT-0.25.1-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
       - uses: actions/upload-artifact@v4
         with:
           name: RIFT-mac

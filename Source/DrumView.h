@@ -133,6 +133,8 @@ class DrumView final : public Component {
         static constexpr float left=158,top=185,cell=25.25f,row=29;
         static constexpr const char* names[]={"Kick","Snare","Rack tom","Floor tom","Closed hat","Open hat",
                                                 "Ride","Bell","Crash","China","Click"};
+        static constexpr const char* laneRu[]={"Бочка","Малый","Верх. том","Нап. том","Закр. хэт","Откр. хэт",
+                                               "Райд","Купол","Крэш","Чайна","Клик"};
         static constexpr const char* tools[]={"Variation","Breakdown","Double kick","Fill"};
         void setTheme(){
             c.apply(p.palette());
@@ -169,7 +171,7 @@ class DrumView final : public Component {
             const bool playing=p.drumPlay->get();
             const auto song=p.drums.song();
             const auto hostTempo=p.drums.hostTempo();
-            const String value=song.follow?(hostTempo>0?String(hostTempo*.001,2):"No DAW"):String();
+            const String value=song.follow?(hostTempo>0?String(hostTempo*.001,2):uiText("No DAW","Нет DAW")):String();
             if(value!=bpm.hostValue){
                 bpm.setEnabled(!song.follow);bpm.hostValue=value;bpm.repaint();
             }
@@ -320,7 +322,7 @@ class DrumView final : public Component {
                 const auto tint=c.voice(r);
                 if(hoverLane==r)box(g,{23,y,942,row},tint.withAlpha(.07f));
                 icon(g,r,36,y+row*.5f,muted?c.muted:tint);
-                text(g,{54,y,81,row},names[r],15.5f,muted?c.muted:c.ink,Justification::centredLeft);
+                text(g,{54,y,81,row},uiText(names[r],laneRu[r]),15.5f,muted?c.muted:c.ink,Justification::centredLeft);
                 box(g,{134,y+5,18,19},muted?tint:c.button,4);
                 text(g,{134,y+5,18,19},"M",12,muted?c.bg:c.muted);
                 for(int i=0;i<32;++i){
@@ -372,7 +374,10 @@ class DrumView final : public Component {
                 const char* tip=i==DrumMix::Human?"Humanize varies timing, pitch and strength within each step.":
                   i==DrumMix::Punch?"Punch brings out the attack of the kick, snare and toms.":
                   i==DrumMix::Room?"Room adds damped stereo reflections to the kit.":"Adjust the level of this drum group.";
-                help=String(tip)+"  Double-click to reset.";
+                const char* tipRu=i==DrumMix::Human?"Небольшие различия во времени, высоте и силе ударов.":
+                  i==DrumMix::Punch?"Подчёркивает атаку бочки, малого и томов.":
+                  i==DrumMix::Room?"Добавляет короткие стереоотражения комнаты.":"Громкость этой группы барабанов.";
+                help=uiText(tip,tipRu)+uiText("  Double-click to reset.","  Двойной щелчок для сброса.");
             }
             text(g,{25,720,940,38},help,15.5f,c.muted,Justification::centredLeft,false);
         }
@@ -429,6 +434,11 @@ class DrumView final : public Component {
         }
         std::function<void()> showSong;
         void start(){
+            constexpr const char* mixRu[]={"Бочка","Малый","Томы","Тарелки","Атака","Комната","Живость"};
+            for(int i=0;i<DrumMix::size;++i)
+                controls[i].setTitle(uiText(controls[i].getComponentID().toRawUTF8(),mixRu[i]));
+            volume.setTitle(uiText("Level","Уров."));
+            selector.setTitle(uiText("Pattern","Ритм"));
             constexpr const char* ru[]={"Копия 1 > 2","Очистить","Назад","Сброс","Тихо","Обычно","Акцент","Стереть","Живые","Исходные","Песня / MIDI"};
             for(int i=Copy;i<numButtons;i++)buttons[i].setButtonText(uiText(buttons[i].getTitle().toRawUTF8(),ru[i-Copy]));
             updateTools();refresh();startTimerHz(30);if(isShowing())grabKeyboardFocus();}

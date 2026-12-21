@@ -1,11 +1,13 @@
 # RIFT · Guitar amp and drum machine
 
-**Download 0.25.0 Beta 2**<br>
-**[macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-macOS.pkg)** · **[Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Windows-x64.exe)** · **[Linux DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Linux-amd64.deb)** · **[Linux RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Linux-x86_64.rpm)** · **[Linux TAR.GZ](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Linux-x86_64.tar.gz)** · [SHA-256](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/SHA256SUMS.txt)
+**Download 0.25.1 Beta 1**<br>
+**[macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-macOS.pkg)** · **[Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Windows-x64.exe)** · **[Linux DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Linux-amd64.deb)** · **[Linux RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Linux-x86_64.rpm)** · **[Linux TAR.GZ](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Linux-x86_64.tar.gz)** · [SHA-256](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/SHA256SUMS.txt)
 
-**English** · [Русский](README.ru.md) · [Quick start](#start) · [Installation](#installation) · [Help](#help) · [All files](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.25.0-beta.2)
+**English** · [Русский](README.ru.md) · [Quick start](#start) · [Installation](#installation) · [Help](#help) · [All files](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.25.1-beta.1)
 
 Plug a guitar into your interface and play through **five amps, six cabinets and a programmable drum machine**. Use RIFT on its own or record through the AU or VST3 effect. Built-in rigs work offline.
+
+English is the default. Click **EN** in the top bar to switch to Russian. Click **RU** to return to English. RIFT remembers your choice.
 
 ![Strike with the dry Tight Chugs preset and the drum transport](docs/screens/amp.png)
 
@@ -82,9 +84,9 @@ Download the SHA-256 list above. Run the command in your download folder and com
 
 | System | Command |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.25.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.25.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.25.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.25.1-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.25.1-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.25.1-Linux-*` |
 
 </details>
 
