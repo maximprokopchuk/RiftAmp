@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      TAG: v0.25.0-beta.1
+      TAG: v0.25.0-beta.2
     steps:
       - uses: actions/checkout@v4
         with:

@@ -6,6 +6,10 @@ if [ "$(uname -m)" != x86_64 ] || [ "$(uname -s)" != Linux ]; then
   echo 'RIFT requires Linux on x86_64.' >&2
   exit 1
 fi
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}" in
+  ru*) russian=yes; echo 'Установка RIFT и эффекта VST3 для текущего пользователя. Закройте RIFT и DAW.' ;;
+  *) russian=no; echo 'Installing the RIFT app and VST3 effect for this user. Close RIFT and your DAW.' ;;
+esac
 lib=Contents/x86_64-linux/RIFT.so
 path="${HOME:?}/.vst3/RIFT.vst3"
 if [ -e "$path" ]; then
@@ -30,4 +34,8 @@ awk -v path="$HOME/.local/bin/rift" '/^Exec=/ {print "Exec=\"" path "\"";next} {
 mkdir -p "$HOME/.vst3"
 mkdir "$path"
 install -D -m 755 "RIFT.vst3/$lib" "$path/$lib"
-echo "Installed $path. Restart your DAW and scan VST3 plug-ins."
+if [ "$russian" = yes ]; then
+  echo "Установлен $path. Откройте RIFT из меню приложений или обновите список VST3 в DAW. Попробуйте 01 Tight Chugs."
+else
+  echo "Installed $path. Open RIFT from Applications or rescan VST3 effects in your DAW. Try 01 Tight Chugs."
+fi

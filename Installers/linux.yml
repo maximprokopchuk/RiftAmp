@@ -2,9 +2,13 @@ name: rift-vst3
 arch: amd64
 platform: linux
 version: 0.25.0
-release: 1
+release: 2
 maintainer: "Rift Audio"
-description: "RIFT guitar amplifier, speaker cabinets and stereo effects for VST3 hosts"
+description: |-
+  RIFT guitar amps, cabinets and effects
+  Includes the standalone app and VST3 effect. Close RIFT and your DAW
+  before installing. Open RIFT from Applications or rescan your VST3
+  effects and insert RIFT on a guitar track. Try 01 Tight Chugs.
 homepage: "https://github.com/maximprokopchuk/RiftAmp"
 license: AGPL-3.0-only
 section: sound

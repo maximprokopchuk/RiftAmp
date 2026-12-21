@@ -13,7 +13,7 @@ jobs:
       - name: Check README download links and verify release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v0.25.0-beta.1
+          TAG: v0.25.0-beta.2
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
