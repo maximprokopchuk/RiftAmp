@@ -2,7 +2,7 @@
 
 [Русский](GRAPH.ru.md) · [README](../README.md) · [Cabs and models](RIG.md)
 
-RIFT 0.24.2 Beta 1 uses the same chain editor in the standalone app, AU and VST3.
+RIFT 0.25.0 Beta 1 uses the same chain editor in the standalone app, AU and VST3.
 
 ## Blend two amps
 
