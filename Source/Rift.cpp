@@ -165,7 +165,8 @@ public:
     // Read-only compatibility data, never selectable as modes.
     std::atomic<bool> modernLead{false},razorStrike{false};
     int currentHead()const noexcept{return ampModel->head();}
-    bool legacyTone()const noexcept{return program.load()<factory::first;}
+    bool legacyTone()const noexcept{return program.load()<numPresets;}
+    bool archivedProgram()const noexcept{return program.load()<factory::first;}
     void selectHead(int head){
         SwitchFade::Edit edit(transitions);
         if(legacyTone()&&catalogueIndex(head)>=0)program=factory::first;
@@ -241,11 +242,11 @@ public:
     bool enabledBlock(int id)const{
         if(!isPositiveAndBelow(id,12))return false;
         const int i=switchFor(id);
-        if(i>=0)return read(i)>.5f;
         if(matrix.active()){
             const auto f=matrix.snapshot();int index=f.find(FlowNode::Native,0,id);
-            return index>=0&&f.nodes[index].enabled;
+            return index>=0&&(i>=0?read(i)>.5f:f.nodes[index].enabled);
         }
+        if(i>=0)return read(i)>.5f;
         const auto r=route();
         return !r.advanced||!(r.skipped&(1<<id));
     }
@@ -254,7 +255,18 @@ public:
         if(matrix.active()){
             auto f=flowSnapshot();int index=f.find(FlowNode::Native,0,id);
             if(index>=0)f.nodes[index].enabled=!f.nodes[index].enabled;
-            else if(!f.addBlock(f.count,id,id==Route::Amplifier?currentHead():id==Route::Cabinet?int(read(cabType)):0))return;
+            else{
+                // Stomps on the main panel follow the standard order around
+                // the first amp. Append time effects after a complete split.
+                int gap=f.count;
+                if(id<Route::Amplifier){
+                    for(int i=0;i<f.count;++i){
+                        const auto& n=f.nodes[i];
+                        if(n.kind==FlowNode::Split||(n.kind==FlowNode::Native&&!n.slot&&n.block>id)){gap=i;break;}
+                    }
+                }
+                if(!f.addBlock(gap,id,id==Route::Amplifier?currentHead():id==Route::Cabinet?int(read(cabType)):0))return;
+            }
             applyFlow(f);return;
         }
         const int i=switchFor(id);
@@ -305,10 +317,15 @@ private:
     } playing;
     std::array<AudioParameterFloat*,rift::count> continuous{};
     Values previous{},mapped{};
+    // A program change can arrive between audio callbacks. Flush feedback
+    // on the audio thread even if both programs have their delay switched on.
+    std::atomic<unsigned> factoryChange{0};
+    unsigned renderedFactory=0;
     bool cold=true;
     void readControls()noexcept{
         const unsigned epoch=transitions.epoch();
         if(!cold&&transitions.editing())return;
+        const auto selected=factoryChange.load();
         Controls next;
         for(int i=0;i<rift::count;++i){
             if(auto* f=continuous[i]){
@@ -330,6 +347,10 @@ private:
         next.expression=pedalExpression->get()*.01f;next.blend=cabBlend->get()*.01f;
         next.routing=flow.load();
         if(!cold&&(transitions.editing()||epoch!=transitions.epoch()))return;
+        if(!cold&&renderedFactory!=selected){
+            engine.discardTails();parallel.discardTails();
+        }
+        renderedFactory=selected;
         playing=next;cold=false;
     }
 public:
@@ -379,7 +400,10 @@ public:
     bool isMidiEffect()const override{return false;}
     double getTailLengthSeconds()const override{return 15;}
     int getNumPrograms()override{return factory::size;}
-    int getCurrentProgram()override{return jmax(0,program.load()-factory::first);}
+    int getCurrentProgram()override{
+        const int id=program.load();
+        return id>=factory::first?id-factory::first:jmax(0,id-numPresets);
+    }
     const String getProgramName(int i)override{return isPositiveAndBelow(i,factory::size)?factory::bank[i].name:"";}
     void changeProgramName(int,const String&)override{}
     float read(int i)const{return i==channel&&singleChannel(currentHead())?2.f:pars[i]->convertFrom0to1(pars[i]->getValue());}
@@ -395,10 +419,19 @@ public:
         if(!isPositiveAndBelow(id,factory::end))return;
         SwitchFade::Edit edit(transitions);
         library.custom=false;program=id;scenes.select(-1);++library.generation;
-        if(matrix.active()){matrix.clear();syncLatency();}
-        powerStage.reset(send);
-        modernLead=id<factory::first;razorStrike=false;
-        const auto settings=id<factory::first?preset(id):factory::tone(id-factory::first);
+        ++factoryChange;
+        // A factory choice replaces the entire pedal path, including any
+        // legacy board under an edited graph. Session and scene recall instead
+        // restore their own board and graph above.
+        matrix.clear();
+        pedals.clearForProgram();
+        parallel.clearForProgram();
+        flow=Route{}.pack();
+        syncLatency();
+        if(id>=factory::first)powerStage.loadStage(factory::bank[id-factory::first].stage,send);
+        else powerStage.reset(send);
+        modernLead=id<numPresets;razorStrike=false;
+        const auto settings=factory::storedTone(id);
         ampModel->select(factory::storedHead(id),send);
         for(int i=0;i<rift::count;i++){
             if(i==power)continue;

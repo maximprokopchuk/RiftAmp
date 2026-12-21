@@ -114,8 +114,8 @@ int main(){
     for(int id=0;id<factory::end;++id){
         CHECK(migrated.playSong(id));
         CHECK(p.legacyTone()==(id<numPresets));
-        CHECK(p.patchName()==(id<numPresets?presets[id]:factory::bank[id-numPresets].name));
-        CHECK(p.currentHead()==(id<numPresets?presetHead(id):factory::head(id-numPresets)));
+        CHECK(p.patchName()==(id<numPresets?presets[id]:id<factory::first?factory::v024::bank[id-numPresets].name:factory::bank[id-factory::first].name));
+        CHECK(p.currentHead()==(id<numPresets?presetHead(id):id<factory::first?factory::v024::head(id-numPresets):factory::head(id-factory::first)));
     }
     std::cout<<"Set list editing, recall, scene bank, conflict and corruption checks passed\n";
 }

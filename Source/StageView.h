@@ -200,7 +200,7 @@ class StageView final:public Component,private LiveStyle,private ListBoxModel,pr
         String caption=row.sound();
         if(row.program>=0){
             String model=headNames[factory::storedHead(row.program)];
-            caption=model+"   /   "+(row.title==caption?String(row.program<factory::first?genres[row.program]:factory::bank[row.program-factory::first].genre):caption);
+            caption=model+"   /   "+(row.title==caption?String::fromUTF8(factory::genre(row.program,uiRussian())):caption);
         }else if(row.title==caption){
             int stored=0;
             if(auto* slots=row.tone["scenes"].getArray())for(auto& tone:*slots)stored+=tone.isObject()?1:0;

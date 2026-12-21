@@ -108,6 +108,17 @@ public:
         return {int(read(Tube)),int(read(Voice)),read(Sag),read(Bias),read(Resonance),read(Response),
                 read(DynPos),read(RibPos),read(DynDist),read(RibDist),studio.snapshot()};
     }
+    void loadStage(const PowerSettings& stage,bool notify){
+        const float settings[Count]={float(stage.tube),float(stage.voice),stage.sag,stage.bias,stage.resonance,
+            stage.response,stage.dynamicPosition,stage.ribbonPosition,stage.dynamicDistance,stage.ribbonDistance};
+        for(int i=0;i<Count;++i){
+            auto* p=values[i];
+            const float norm=p->convertTo0to1(settings[i]);
+            if(notify){p->beginChangeGesture();p->setValueNotifyingHost(norm);p->endChangeGesture();}
+            else p->setValue(norm);
+        }
+        studio.reset(notify);
+    }
     void reset(bool notify){reset(notify,0,Count);studio.reset(notify);}
     void reset(bool notify,int first,int last=Count){
         for(int i=first;i<last;i++){

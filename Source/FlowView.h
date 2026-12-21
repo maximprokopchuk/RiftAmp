@@ -381,6 +381,7 @@ public:
         if(i<0||i>data.count||(replace&&i==data.count))return;
         gap=i;replacing=replace;directTone=false;showingInfo=false;message.clear();picker.open(colours,replace,group);refresh();
     }
+    void focusNode(int index){choose(index);}
     void focusBlock(int id){
         const int i=data.find(N::Native,0,id);
         if(i>=0)choose(i);

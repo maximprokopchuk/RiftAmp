@@ -46,6 +46,35 @@ int main(){
         proc.processGuitar(data);return data;
     };
     auto peak=[&](Processor& proc){auto data=render(proc);return data.getMagnitude(0,data.getNumSamples());};
+    // A previous version left the legacy rack and B path underneath the
+    // graph. Re-selecting a factory tone brought back its delay and flanger.
+    PedalBoard wet;
+    CHECK(wet.add(Pedal::Flanger,false)&&wet.add(Pedal::Digital,true));
+    ParallelState other;
+    other.on=true;other.solo=2;other.values[delay]=1;
+    auto custom=Route{};custom.advanced=true;custom.skipped=1<<Route::Amplifier;
+    for(int id:{0,5,6,7,9}){
+        p.applyPreset(8,true);p.changeRoute(custom);
+        CHECK(p.parallel.configure(other)&&p.pedals.set(wet,true));
+        auto routed=p.flowSnapshot();
+        CHECK(routed.hasSplit()&&routed.find(N::PedalFX,1)>=0);
+        for(int i=0;i<30;i++)render(p);
+        if(id!=0)CHECK(p.applyFlow(routed));
+        p.setCurrentProgram(id);
+        CHECK(!p.matrix.active()&&!p.parallel.enabled()&&!p.parallel.settings().on);
+        CHECK(!p.pedals.board().count&&p.route().pack()==Route{}.pack());
+        auto direct=p.flowSnapshot();
+        CHECK(!direct.hasSplit()&&direct.find(N::Native,0,Route::Amplifier)>=0);
+        for(int b:{Route::Chorus,Route::Phaser,Route::Delay,Route::Reverb})
+            CHECK(direct.find(N::Native,0,b)<0);
+        CHECK(p.read(space)==0&&p.powerStage.snapshot().studio.ambience==0);
+        CHECK(p.read(gate)==-90&&peak(p)>.001f);
+        for(int i=0;i<140;i++){
+            AudioBuffer<float> silence(2,256);silence.clear();p.processGuitar(silence);
+            if(i>=50)CHECK(silence.getMagnitude(0,256)<.00001f);
+        }
+    }
+    p.applyPreset(0,true);
     auto start=original;
     start.count=0;CHECK(start.split(0,0)&&start.split(1,1)&&start.split(6,6));
     start.mixers[0].invertB=true;

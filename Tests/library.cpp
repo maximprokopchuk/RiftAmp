@@ -106,6 +106,18 @@ int main(){
     auto* cancel=dynamic_cast<TextButton*>(lib.findChildWithID("Cancel"));
     auto* savePage=dynamic_cast<TextButton*>(lib.findChildWithID("Save preset"));
     REQUIRE(audition&&cancel&&savePage);
+    rift::PedalBoard rack;
+    REQUIRE(rack.add(rift::Pedal::Digital,true)&&rack.add(rift::Pedal::Flanger,true)&&p.pedals.set(rack));
+    rift::ParallelState secondPath;secondPath.on=true;
+    REQUIRE(p.parallel.configure(secondPath));
+    rift::Route advanced;advanced.advanced=true;p.changeRoute(advanced);
+    auto graph=p.flowSnapshot();
+    REQUIRE(graph.hasSplit()&&p.applyFlow(graph));
+    lib.auditionFactory(0);
+    REQUIRE(!p.matrix.active()&&p.pedals.board().count==0&&!p.parallel.enabled());
+    cancel->onClick();
+    REQUIRE(p.matrix.active()&&p.parallel.enabled()&&p.route().advanced&&p.pedals.board().count==2);
+    REQUIRE(p.flowSnapshot().find(rift::FlowNode::PedalFX,1)>=0);
     lib.auditionFactory(-1);
     REQUIRE(p.getCurrentProgram()==9&&done->isEnabled()&&list->getSelectedRow()==9);
     cancel->onClick();REQUIRE(!lib.isVisible()&&p.getCurrentProgram()==6);

@@ -143,7 +143,11 @@ class LibraryView final:public Component,private ListBoxModel {
             if(group==1&&e.id>=0)continue;
             if(group==2&&!stars.contains(e.key))continue;
             if(amp.getSelectedId()>1&&amp.getSelectedId()!=e.head+2)continue;
-            if(find.isNotEmpty()&&!(e.name+" "+e.genre+" "+headNames[e.head]).containsIgnoreCase(find))continue;
+            if(find.isNotEmpty()){
+                auto terms=e.name+" "+e.genre+" "+headNames[e.head];
+                if(e.id>=0)terms+=" "+String(factory::bank[e.id].genre)+" "+String::fromUTF8(factory::bank[e.id].genreRu);
+                if(!terms.containsIgnoreCase(find))continue;
+            }
             shown.push_back(e);
         }
         factory.setToggleState(group==0,dontSendNotification);
@@ -152,7 +156,7 @@ class LibraryView final:public Component,private ListBoxModel {
         list.deselectAllRows();list.updateContent();list.scrollToEnsureRowIsOnscreen(0);
         for(int i=0;i<getNumRows();i++){
             auto& e=shown[size_t(i)];
-            if(proc.library.custom?(hasSource()&&e.file==proc.library.source.file):!proc.legacyTone()&&e.id==proc.getCurrentProgram()){
+            if(proc.library.custom?(hasSource()&&e.file==proc.library.source.file):!proc.archivedProgram()&&e.id==proc.getCurrentProgram()){
                 list.selectRow(i);break;
             }
         }
@@ -164,7 +168,7 @@ class LibraryView final:public Component,private ListBoxModel {
         if(f.getSize()<131072)f.readLines(stars);
         for(int i=0;i<factory::size;++i){
             const auto& item=factory::bank[i];
-            all.push_back({i,"F"+String(factory::first+i),item.name,item.genre,factory::head(i),{}});
+            all.push_back({i,"F"+String(factory::first+i),item.name,uiText(item.genre,item.genreRu),factory::head(i),{}});
         }
         auto files=root.findChildFiles(File::findFiles,false,"*.rift");
         for(auto& file:files){

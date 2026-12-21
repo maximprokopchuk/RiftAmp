@@ -42,7 +42,10 @@ class ParallelRig {
     // One writer at a time, one audio reader. The callback never waits for a
     // writer and retains its previous snapshot if the publication raced it.
     mutable std::mutex writers;
-    std::array<ParallelState,3> slots{};
+    // Only slots 0..2 are writable. Slot 3 is the permanent empty preset
+    // path, so a host program change needs neither a lock nor a new bank.
+    static constexpr int offSlot=3;
+    std::array<ParallelState,offSlot+1> slots{};
     std::atomic<int> current{0},reading{-1};
     std::atomic<bool> engaged{false};
     ParallelState requested,playing;
@@ -112,6 +115,7 @@ public:
     float takePeak(int lane)noexcept{
         return peaks[lane==1].exchange(0,std::memory_order_relaxed);
     }
+    void clearForProgram() noexcept {current.store(offSlot);engaged.store(false);}
     bool enabled()const noexcept{return engaged.load();}
     ParallelState settings()const{
         const std::lock_guard<std::mutex> guard(writers);
