@@ -48,6 +48,12 @@ jobs:
         run: |
           bash Build/app-unix.sh suite
           bash Build/pkg-mac.sh
+          xar -tf build-out/app/RIFT-0.25.0-macOS.pkg > "$RUNNER_TEMP/package-files"
+          for lang in en ru; do
+            for page in Welcome Conclusion; do
+              grep -F "Resources/$lang.lproj/$page.html" "$RUNNER_TEMP/package-files"
+            done
+          done
       - name: Install PKG and run the installed application, AU and VST3
         run: |
           sudo installer -pkg "$PWD/build-out/app/RIFT-0.25.0-macOS.pkg" -target /
@@ -74,7 +80,7 @@ jobs:
       - name: Bundle signed executable inputs for optional local Developer ID signing
         run: |
           mkdir -p dist
-          cp build-out/app/*.pkg build-native/auval.txt dist/
+          cp build-out/app/RIFT-0.25.0-macOS.pkg build-native/auval.txt dist/
           cd build-out/app
           zip -qr ../../dist/RIFT-0.25.0-macOS-bundles.zip RIFT.app RIFT.component RIFT.vst3
       - uses: actions/upload-artifact@v4

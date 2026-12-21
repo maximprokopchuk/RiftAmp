@@ -29,13 +29,13 @@ From the repository root, use Python 3.9+ and [GitHub CLI](https://cli.github.co
 ```sh
 gh auth status --hostname github.com
 python3 Tools/update.py
-python3 Tools/update.py --beta --current v0.25.0-beta.1
+python3 Tools/update.py --beta --current v0.25.0-beta.2
 ```
 
 To download a newer release after reviewing the check, run this optional command with your installed version.
 
 ```sh
-python3 Tools/update.py --beta --current v0.25.0-beta.1 --download
+python3 Tools/update.py --beta --current v0.25.0-beta.2 --download
 ```
 
 - Replace the example tag with the exact installed release tag. The script does not inspect installed binaries. The first check lists the latest stable release. Add `--beta` to include published betas. The comparison treats beta.10 as newer than beta.2 and a final release as newer than its own betas.
@@ -68,17 +68,17 @@ python3 Tools/update.py --beta --current v0.25.0-beta.1 --download
 Проверка с учётом бета-версий, без загрузки установщика
 
 ```sh
-python3 Tools/update.py --beta --current v0.25.0-beta.1
+python3 Tools/update.py --beta --current v0.25.0-beta.2
 ```
 
 Для загрузки более новой версии укажи свой установленный тег и добавь флаг загрузки.
 
 ```sh
-python3 Tools/update.py --beta --current v0.25.0-beta.1 --download
+python3 Tools/update.py --beta --current v0.25.0-beta.2 --download
 ```
 
 - `python3 Tools/update.py` ищет последний стабильный релиз. Флаг `--beta` включает опубликованные бета-версии. Скрипт учитывает порядок номеров, например beta.10 новее beta.2, а финальная версия новее своих бет.
-- После `--current` укажи точный тег установленной версии вместо примера `v0.25.0-beta.1`. Скрипт не сканирует установленные программы.
+- После `--current` укажи точный тег установленной версии вместо примера `v0.25.0-beta.2`. Скрипт не сканирует установленные программы.
 - Флаг `--download` сохраняет установщик только при наличии более новой версии и требует `--current`. По умолчанию используется текущая папка. Можно указать другую существующую локальную папку, например `--download "/путь/к/папке"`. Выбери свою папку без символьных ссылок, точек соединения и компонентов `..`. Существующие файлы сохраняются без изменений.
 - Платформа определяется автоматически. Для Linux x86_64 по умолчанию выбран `tar`. Чтобы сменить формат, добавь `--platform deb` или другое значение из таблицы.
 - Скрипт запрашивает файлы по их идентификаторам в этом репозитории. Он сверяет имена, размеры, суммы из SHA256SUMS.txt и доступные SHA-256 от GitHub. Распаковку, запуск и установку выполняет пользователь. При ошибке проверки скрипт завершается с кодом 1. Проверь сообщение, доступ к репозиторию, сеть и папку загрузки.
