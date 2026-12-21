@@ -3,7 +3,7 @@ Target amd64-unicode
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "WinVer.nsh"
-!define VERSION "0.24.1"
+!define VERSION "0.24.2"
 !define REGROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall\RiftAudio.RIFT"
 !define BUNDLE "$COMMONFILES64\VST3\RIFT.vst3"
 !define BIN "$COMMONFILES64\VST3"
@@ -14,14 +14,14 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 SetCompressorDictSize 16
 ManifestDPIAware true
-VIProductVersion "0.24.1.0"
+VIProductVersion "0.24.2.0"
 VIAddVersionKey "ProductName" "RIFT + VST3"
 VIAddVersionKey "CompanyName" "Rift Audio"
 VIAddVersionKey "FileDescription" "RIFT + VST3 installer (64-bit)"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Rift Audio / AGPL-3.0"
-BrandingText "RIFT  /  0.24.1 beta"
+BrandingText "RIFT  /  0.24.2 beta"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 !define MUI_ICON "..\Assets\Icon\RIFT.ico"
