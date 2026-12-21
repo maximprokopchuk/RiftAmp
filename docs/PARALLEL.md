@@ -1,6 +1,6 @@
 # Parallel rig
 
-> For 0.24.1, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
+> For 0.24.2, see [the new chain editor](GRAPH.md). The routing instructions below cover 0.23.0 Beta 1.
 
 [Signal chain](RIG.md) · [На русском](PARALLEL.ru.md)
 
