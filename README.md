@@ -8,11 +8,15 @@
 
 **[Download the installers](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.24.2-beta.1)** · [Standalone](#standalone) · [Drums](#drums) · [Recording](#start) · [Presets and audio](#presets) · [Controls](#controls) · [Troubleshooting](#help)
 
-## Strike in 0.24.2
+## Ten new factory rigs · development branch
 
-Try **01 Pressure** with Treble at **4.3** and Presence at **4.4**. Play a muted riff, then hold a high note. Strike now adds a brief accent to low-string attacks. The upper mids settle as the note rings out. Treble and Presence respond smoothly as you turn them.
+The installer above still contains the 0.24.2 bank. In this branch select **Factory → 01 Tight Chugs → Apply** to start with a dry rhythm rig. If a previous session reopens, it keeps its original sound. Look for extra pedals in **FX** or **Pedals**. Use **On / Off** to bypass one or click its name to edit that exact block in Chain.
 
-Existing Strike sessions use this updated sound. If you need the exact sound of an earlier version, bounce those tracks before updating. The other four amps and the gate are unchanged.
+### Strike
+
+Try **01 Tight Chugs** with Treble at **4.7** and Presence at **4.1**. Play a muted riff, then hold a high note. Strike now adds a brief accent to low-string attacks. The upper mids settle as the note rings out. Treble and Presence respond smoothly as you turn them.
+
+Choosing a factory rig replaces the previous pedalboard, block order and parallel paths. Save a copy first to keep your edits. Cancel a preview with **Esc**.
 
 ## TONE3000 in the chain
 
@@ -22,7 +26,7 @@ Select **Chain → + → Amplifier → TONE3000** on any path. Use **NAM file** 
 
 ### Parallel branches
 
-**RIFT 0.24.2 Beta 1** lets you insert an effect anywhere, repeat parallel sections and nest one split inside another. Try **01 Pressure → Chain → Strike → + Parallel**. Click **+** on the lower cable and add **Crown 80**. [Screenshots and examples](docs/GRAPH.md).
+RIFT lets you insert an effect anywhere, repeat parallel sections and nest one split inside another. Try **01 Tight Chugs → Chain → Strike → + Parallel**. Click **+** on the lower cable and add **Crown 80**. [Screenshots and examples](docs/GRAPH.md).
 
 ### Editing a rig
 
@@ -40,9 +44,9 @@ Select **Chain → + → Amplifier → TONE3000** on any path. Use **NAM file** 
 
 - In the standalone app, turn down your listening volume and enable **MONITOR**. The app starts with RIFT processing on, input monitoring off and drums stopped. A DAW still restores its own bypass setting.
 - **IN** shows the selected input even when monitoring is off. **GTR** measures the processed guitar before playback, loops and drums. **DI** replaces GTR when RIFT is bypassed. Use the orange **Turn RIFT on** button to restore processing and the drum controls.
-- If the electric guitar is audible through headphones with MONITOR off, check your interface's direct monitor mix and other apps monitoring the same input. If IN is active and GTR stays dark, check the selected channel, gate and output level. For a dry test, use **01 Pressure** in Standard with external models and extra pedals off.
+- If the electric guitar is audible through headphones with MONITOR off, check your interface's direct monitor mix and other apps monitoring the same input. If IN is active and GTR stays dark, check the selected channel, gate and output level. For a dry test, use **01 Tight Chugs** in Standard with external models and extra pedals off.
 - Switching on delay or reverb and returning from a bypassed Transpose no longer bring back an earlier note. Monitor off fades the guitar return. Backing tracks, loops and drums keep playing independently.
-- Select **Amp → model name → Strike** for the single-channel high-gain head. Choose **01 Pressure** to load its matching boost, cabinet and EQ as well.
+- Select **Amp → model name → Strike** for the single-channel high-gain head. Choose **01 Tight Chugs** to load its matching boost, cabinet and EQ as well.
 
 ![Five native amps, including Strike](docs/screens/rig/strike-selector.png)
 ![Restore processing and drums after bypass](docs/screens/rig/restore-power.png)
@@ -55,7 +59,7 @@ Select **Chain → + → Amplifier → TONE3000** on any path. Use **NAM file** 
 
 ### Strike
 
-Load **01 Pressure**. If an external capture is active, pick **Strike** in the amp gallery. Play muted low notes, then open a chord. Listen for the separation between attacks and the body that remains after the pick.
+Load **01 Tight Chugs**. If an external capture is active, pick **Strike** in the amp gallery. Play muted low notes, then open a chord. Listen for the separation between attacks and the body that remains after the pick.
 
 **Amp → Response** lets you adjust the feel. Raise Tight to reduce lows entering distortion. For quiet hammer-ons, try more Sensitivity before raising the gain. The gate starts off.
 
@@ -141,11 +145,11 @@ One installer includes the standalone app and plug-ins. Close RIFT and your DAW 
 
 ### Edit and save a tone
 
-1. Choose **01 Pressure**. Adjust Gain. Use the curved arrows beside the preset name to undo or redo edits on the main panel.
+1. Choose **01 Tight Chugs**. Adjust Gain. Use the curved arrows beside the preset name to undo or redo edits on the main panel.
 2. Click **Save → Save copy** to create a file under **My tones**. **Update preset** updates the current user file. Factory presets are protected.
 3. Click a row in the [library](docs/TONES.md) to listen. Press **Esc** to restore the previous tone and scenes or **Apply** to keep your choice.
 
-Search the **10 factory tones** by name, style or amp. Try **08 Fast Lane** for fast riffs or **09 Liquid Lead** for tapping.
+Search by name, style or amp. Try **08 Thrash Cut** for fast riffs or **10 Tap Lead** for dry tapping.
 
 ![Preset browser with search, amp filter, favourites and local tones](docs/screens/next/library.png)
 
@@ -189,11 +193,11 @@ Open **Amp → model name** to change the head while keeping the pedals and cabi
 
 | Amp | What to try |
 |---|---|
-| RIFT | Alternate between dry picking and spacious chorus with Clear Water and Slow Tide. |
-| Crown 80 | Use Open Road for light breakup or Hot Wire for a sharper boosted crunch. |
-| Caldera | Start on Wide Awake and reduce Bass if open chords overlap. |
-| Forge 51 | Compare fast downstrokes on Fast Lane with quieter legato on Liquid Lead. |
-| Strike | Try Pressure with short stops between muted chords. Adjust Tight and Sensitivity by ear. |
+| RIFT | Alternate between dry picking and spacious chorus with Studio Clean and Slow Bloom. |
+| Crown 80 | Use Touch Blues for light breakup or Brit Crunch for a sharper unboosted crunch. |
+| Caldera | Start on Drop Wall and reduce Bass if open chords overlap. |
+| Forge 51 | Compare fast downstrokes on Thrash Cut with sustained bends on Singing Lead. |
+| Strike | Try Tight Chugs with short stops between muted chords. Adjust Tight and Sensitivity by ear. |
 
 ### TONE3000 connection
 
@@ -250,7 +254,7 @@ Choose **Amp → Response** on Strike or on the Lead channel of another amp. Eac
 - **String Noise** — Reduce string rub. Set to 0 to turn suppression off.
 - **Impact** shapes attack and bass sustain after clipping. It leaves the gate threshold unchanged.
 
-Start with **01 Pressure**. Try **08 Fast Lane** for more separation between fast notes and **09 Liquid Lead** for sustained notes with repeats.
+Start with **01 Tight Chugs**. Try **08 Thrash Cut** for more separation between fast notes and **09 Singing Lead** for sustained notes with repeats.
 
 ## Installation
 
@@ -286,7 +290,7 @@ Check all 64 characters against the line for your download. Letter case does not
 1. Open the PKG and choose **Continue → Install**. Confirm in the system dialog.
 2. Start Logic Pro and create a guitar audio track.
 3. In an **Audio FX** slot, select **Audio Units → Rift Audio → RIFT**. Choose **Mono → Stereo** for one guitar input and stereo effects when available.
-4. Play a few notes using **01 Pressure** and check the L/R meters.
+4. Play a few notes using **01 Tight Chugs** and check the L/R meters.
 
 The app goes to `/Applications/RIFT.app`. The two plug-ins go to the following locations.
 
@@ -381,7 +385,7 @@ Choose **Tuner** at the top and play one string, muting the rest. Enable Monitor
 - Set your DAW to use the interface. On Windows, try its ASIO driver in the DAW if available.
 - Select the correct mono input. Enable **I** in Logic or arm the track and enable **Record Monitoring** in REAPER.
 - Play the loudest part and adjust the interface gain for dry peaks around −12 to −6 dBFS.
-- Insert RIFT, select **01 Pressure** and balance **Output** against the rest of the session.
+- Insert RIFT, select **01 Tight Chugs** and balance **Output** against the rest of the session.
 
 To keep a clean DI for reamping, record the track input with RIFT in an insert slot. In REAPER, choose *Record: input*. In Logic, record the input to an audio track and keep the plug-in on the channel strip. To print the amp sound, bounce or render with RIFT enabled.
 
@@ -390,16 +394,16 @@ To keep a clean DI for reamping, record the track input with RIFT in an insert s
 
 | # | Preset | Amp | Sound |
 |---|---|---|---|
-| 01 | Pressure | Strike | Heavy palm-muted riffs, dry and forward |
-| 02 | Clear Water | RIFT | Dry clean for chords and picking |
-| 03 | Dotted Lights | Crown 80 | Clean repeats at 375 ms, a dotted eighth at 120 BPM |
-| 04 | Slow Tide | RIFT | Ambient clean with chorus and a long reverb |
-| 05 | Open Road | Crown 80 | Light breakup and a short room sound |
-| 06 | Hot Wire | Crown 80 | Boosted rock crunch |
-| 07 | Wide Awake | Caldera | Heavy open chords and a broad low end |
-| 08 | Fast Lane | Forge 51 | Fast thrash rhythm with tight stops |
-| 09 | Liquid Lead | Forge 51 | Singing lead, tapping and legato with delay |
-| 10 | Orbit | RIFT | Octave fuzz for single-note lines |
+| 01 | Tight Chugs | Strike | Dry low-string attacks, palm mutes and stops |
+| 02 | Studio Clean | RIFT | Dry clean for picked chords, funk and muted strumming |
+| 03 | Dotted Eighth | Crown 80 | Clean arpeggios with a 375 ms dotted eighth at 120 BPM |
+| 04 | Slow Bloom | RIFT | Slow chorus and a dark reverb for sustained clean chords |
+| 05 | Touch Blues | Crown 80 | Light picking stays clean. Dig in for crunch with a hint of room |
+| 06 | Brit Crunch | Crown 80 | Dry British crunch for rock riffs, no boost |
+| 07 | Drop Wall | Caldera | Dry low-tuned chords with a fuller low midrange |
+| 08 | Thrash Cut | Forge 51 | Dry, fast downstrokes with a tight low end |
+| 09 | Singing Lead | Forge 51 | Melodic bends with 347 ms delay and a short reverb |
+| 10 | Tap Lead | Strike | Dry tapping, hammer-ons and legato with a softer top end |
 
 Use the arrows to audition sounds. **Apply** keeps the selection and **Esc** restores the starting tone. [Save a copy](docs/TONES.md) before switching to keep your edits.
 

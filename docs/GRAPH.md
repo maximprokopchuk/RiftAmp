@@ -6,7 +6,7 @@ RIFT 0.24.2 Beta 1 uses the same chain editor in the standalone app, AU and VST3
 
 ## Blend two amps
 
-1. Lower your monitor volume. Select **01 Pressure** and open **Chain**. Follow the signal from **IN** on the left to **OUT** on the right. Opening the map preserves project playback.
+1. Lower your monitor volume. Select **01 Tight Chugs** and open **Chain**. Follow the signal from **IN** on the left to **OUT** on the right. Opening the map preserves project playback.
 2. Click **Strike → + Parallel**. Strike stays in A. The empty B branch passes the signal at the split point. If you hear dry guitar, click **Solo A** while you set up B.
 3. Click **+** in B and choose **Amplifier → Crown 80**. Both heads feed the Modern cabinet after the mixer.
 4. Click **Mix 1**. Use **Solo A** and **Solo B** to compare levels, then click the active solo again. Start with **75% A / 25% B** and keep both pans centered to check the blend in mono.
