@@ -6,6 +6,7 @@ int main(){
     using namespace juce;
     using namespace rift;
     ScopedJuceInitialiser_GUI gui;
+    uiChoice().store(false);
     Processor p;
     p.prepareToPlay(48000,512);
     DrumView view(p);
@@ -30,6 +31,12 @@ int main(){
     p.drumStep=15;
     view.open();
     CHECK(capture("drums"));
+    auto* kick=surface->findChildWithID("Kick");
+    CHECK(kick&&kick->getTitle()=="Kick");
+    uiChoice().store(true);view.open();
+    CHECK(kick->getTitle()==String::fromUTF8("Бочка")&&capture("drums-ru"));
+    uiChoice().store(false);view.open();
+    CHECK(kick->getTitle()=="Kick");
     auto before=p.drums.phrase(0);
     CHECK(press("drumBreakdown")&&press("drumUndo")&&before==p.drums.phrase(0));
     CHECK(press("drumVariation")&&press("drumClear"));

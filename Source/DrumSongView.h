@@ -6,6 +6,15 @@ namespace rift {
 class DrumSongView final : public Component,private Timer {
     using Box=Rectangle<float>;
     using Song=DrumSong;
+    static String roleText(int i){
+        constexpr const char* ru[]={"Интро","Куплет","Припев","Бридж","Брейкдаун","Соло","Кода","Пауза"};
+        static_assert(std::size(ru)==Song::roles);
+        return uiText(Song::names[i],ru[i]);
+    }
+    static String fillText(int i){
+        constexpr const char* ru[]={"Нет","Малый","Томы","Руки и ноги"};
+        return uiText(Song::fills[i],ru[i]);
+    }
     Processor& p;
     Song song;
     struct History{Song value;int index;};
@@ -119,7 +128,7 @@ class DrumSongView final : public Component,private Timer {
     }
     void choose(){
         const auto home=File::getSpecialLocation(File::userMusicDirectory);
-        chooser=std::make_unique<FileChooser>("Export General MIDI drums",home.getChildFile("RIFT drums.mid"),"*.mid");
+        chooser=std::make_unique<FileChooser>(uiText("Export General MIDI drums","Экспорт ударных в General MIDI"),home.getChildFile("RIFT drums.mid"),"*.mid");
         chooser->launchAsync(FileBrowserComponent::saveMode|FileBrowserComponent::canSelectFiles|
                              FileBrowserComponent::warnAboutOverwriting,
             [self=Component::SafePointer<DrumSongView>(this)](const FileChooser& fc){
@@ -128,11 +137,11 @@ class DrumSongView final : public Component,private Timer {
                 if(dest==File{})return;
                 if(!dest.hasFileExtension("mid")){
                     dest=dest.withFileExtension("mid");
-                    if(dest.exists()){self->result="Choose an unused .mid name.";self->repaint();return;}
+                    if(dest.exists()){self->result=uiText("Choose an unused .mid name.","Выбери другое имя файла .mid.");self->repaint();return;}
                 }
                 const auto bpm=self->song.follow&&self->tempoStatus>0?self->tempoStatus*.001:double(self->p.bpm->get());
                 self->result=DrumMidi::save(dest,self->p.drums,self->p.beat->getIndex(),bpm)
-                    ?"Saved  /  "+dest.getFileName():"Export failed. Try another location.";
+                    ?uiText("Saved  /  ","Сохранено  /  ")+dest.getFileName():uiText("Export failed. Try another location.","Ошибка экспорта. Выбери другую папку.");
                 self->repaint();
             });
     }
@@ -224,7 +233,7 @@ class DrumSongView final : public Component,private Timer {
             const auto w=942.f*song.parts[i].steps()/song.steps();
             Box track{x,184,w,36};
             panel(track.reduced(1,0),colour(i).withAlpha(i==selected?.96f:.31f),4);
-            if(w>30)label(g,track.reduced(3),w>61?String(Song::names[song.parts[i].role]):String(i+1),15,
+            if(w>30)label(g,track.reduced(3),w>61?roleText(song.parts[i].role):String(i+1),15,
                           i==selected?base:ink,centre);
         }
         if(song.enabled&&bar>=0){
@@ -244,8 +253,8 @@ class DrumSongView final : public Component,private Timer {
             if(i==selected){g.setColour(tint);g.drawRoundedRectangle({24,y,610,42},6,1);}
             String range=String(song.steps(i)/16+1);
             if(part.steps()>16)range+=" - "+String(song.steps(i+1)/16);
-            const String fields[]={range,Song::names[part.role],part.role==Song::Rest?"-":grooves[part.pattern].name,
-                String(part.bars)+"  x  "+String(part.repeats),part.role==Song::Rest?"-":Song::fills[part.fill]};
+            const String fields[]={range,roleText(part.role),part.role==Song::Rest?"-":grooves[part.pattern].name,
+                String(part.bars)+"  x  "+String(part.repeats),part.role==Song::Rest?"-":fillText(part.fill)};
             for(int j=0;j<5;++j)label(g,{float(xs[j]),y,float(xs[j+1]-xs[j]-4),42},fields[j],16.5f,
                 j==1?tint:j==0?muted:ink);
             if(lit==i)panel({618,y+17,8,8},ink,4);
@@ -307,6 +316,10 @@ public:
         buttons[Follow].setVisible(!local);startBar.setVisible(!local);
     }
     void start(){
+        for(int i=0;i<Song::roles;++i)role.changeItemText(i+1,roleText(i));
+        for(int i=0;i<4;++i)fill.changeItemText(i+1,fillText(i));
+        span.changeItemText(1,uiText("1 bar","1 такт"));
+        span.changeItemText(2,uiText("2 bars","2 такта"));
         constexpr const char* ru[]={"Сетка","Пуск","Экспорт MIDI","Закрыть","Ритм","Песня","По кругу","Темп DAW",
                                    "Вверх","Вниз","Изменить рисунок","Добавить","Копия","Удалить","Отменить"};
         for(int i=0;i<actions;i++)buttons[i].setButtonText(uiText(buttons[i].getTitle().toRawUTF8(),ru[i]));

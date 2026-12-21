@@ -1,13 +1,15 @@
 # RIFT · Гитарный усилитель и драм-машина
 
-**Скачать 0.25.0 Бета 2**<br>
-**[macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-macOS.pkg)** · **[Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Windows-x64.exe)** · **[Linux DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Linux-amd64.deb)** · **[Linux RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Linux-x86_64.rpm)** · **[Linux TAR.GZ](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/RIFT-0.25.0-Linux-x86_64.tar.gz)** · [SHA-256](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.0-beta.2/SHA256SUMS.txt)
+**Скачать 0.25.1 Бета 1**<br>
+**[macOS PKG](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-macOS.pkg)** · **[Windows EXE](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Windows-x64.exe)** · **[Linux DEB](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Linux-amd64.deb)** · **[Linux RPM](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Linux-x86_64.rpm)** · **[Linux TAR.GZ](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/RIFT-0.25.1-Linux-x86_64.tar.gz)** · [SHA-256](https://github.com/maximprokopchuk/RiftAmp/releases/download/v0.25.1-beta.1/SHA256SUMS.txt)
 
-[English](README.md) · **Русский** · [Быстрый старт](#start) · [Установка](#installation) · [Помощь](#help) · [Все файлы](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.25.0-beta.2)
+[English](README.md) · **Русский** · [Быстрый старт](#start) · [Установка](#installation) · [Помощь](#help) · [Все файлы](https://github.com/maximprokopchuk/RiftAmp/releases/tag/v0.25.1-beta.1)
 
 Подключи гитару к звуковой карте, выбери один из **пяти усилителей и шести кабинетов** и сыграй под встроенную драм-машину. RIFT работает отдельно и как эффект AU или VST3. Заводские пресеты работают без интернета.
 
-![Усилитель Strike с сухим пресетом Tight Chugs и панелью ударных](docs/screens/amp.png)
+Для русского интерфейса нажми **EN** на верхней панели. Кнопка **RU** вернёт английский. RIFT запоминает выбор.
+
+![Усилитель Strike с сухим пресетом Tight Chugs и панелью ударных](docs/screens/amp-ru.png)
 
 <a id="start"></a>
 
@@ -15,7 +17,7 @@
 
 <a id="standalone"></a>
 
-1. **В приложении** убавь громкость. В настройках звука выбери карту, монофонический вход гитары и проводной выход. Включи питание RIFT и **MONITOR**. Попробуй буфер 64 или 128 сэмплов.
+1. **В приложении** убавь громкость. В настройках звука выбери карту, монофонический вход гитары и проводной выход. Включи питание RIFT и **Вкл. мониторинг**. Попробуй буфер 64 или 128 сэмплов.
 2. **В Logic Pro** на аудиодорожке выбери **Audio FX → Audio Units → Rift Audio → RIFT**. В **REAPER** открой **FX** дорожки и найди **VST3 → RIFT**. Включи мониторинг в одном месте.
 3. **Выбери звук** через **Заводские → 01 Tight Chugs → Применить**. Сыграй рифф с приглушением и протяни высокую ноту. Для настройки входа под гитару запусти калибровку на 10 секунд и сравни результат с исходным уровнем.
 
@@ -35,27 +37,27 @@
 
 ## Собери свой звук
 
-В разделе усилителей есть RIFT, Crown 80, Caldera, Forge 51 и Strike. У Strike ручка **Response → Tight** убирает лишний низ до перегруза, а **Sensitivity** помогает вытянуть тихое легато. В **Cab → Dual** можно смешать два кабинета или свои импульсы WAV.
+В разделе усилителей есть RIFT, Crown 80, Caldera, Forge 51 и Strike. У Strike ручка **Отклик → Tight** убирает лишний низ до перегруза, а **Sensitivity** помогает вытянуть тихое легато. В **Кабинет → Пара** можно смешать два кабинета или свои импульсы WAV.
 
-![Параллельная цепочка с усилителями, загрузкой NAM и TONE3000](docs/screens/flow/sources-en.png)
+![Параллельная цепочка с усилителями, загрузкой NAM и TONE3000](docs/screens/flow/sources-ru.png)
 
-В цепочке нажми **+** на кабеле, чтобы вставить блок. Для двух усилителей выбери **+ Parallel** на первом усилителе, добавь второй на нижнюю ветку и настрой баланс в **Mix**. Нажми на блок для редактирования. Из полного редактора можно вернуться в цепочку. [Схемы и примеры](docs/GRAPH.ru.md)
+В цепочке нажми **+** на кабеле, чтобы вставить блок. Для двух усилителей выбери **+ Параллель** на первом усилителе, добавь второй на нижнюю ветку и настрой баланс в **Микс**. Нажми на блок для редактирования. Из полного редактора можно вернуться в цепочку. [Схемы и примеры](docs/GRAPH.ru.md)
 
-В разделе усилителей **NAM file** загружает локальную модель, **TONE3000** открывает онлайн-каталог. Убавь громкость перед загрузкой. Онлайн-модель действует до конца сеанса. Чтобы сохранить звук, запиши обработанную дорожку или используй локальный файл с подходящей лицензией. [Подключение TONE3000](docs/TONE3000.md)
+В разделе усилителей **Файл NAM** загружает локальную модель, **TONE3000** открывает онлайн-каталог. Убавь громкость перед загрузкой. Онлайн-модель действует до конца сеанса. Чтобы сохранить звук, запиши обработанную дорожку или используй локальный файл с подходящей лицензией. [Подключение TONE3000](docs/TONE3000.md)
 
 | Педали перед усилителем | Мастер-эквалайзер после микшера |
 |---|---|
-| ![Перегруз и модуляция](docs/screens/pedals.png) | ![Параметрический эквалайзер и спектр](docs/screens/eq-draw-ru.png) |
+| ![Перегруз и модуляция](docs/screens/pedals-ru.png) | ![Параметрический эквалайзер и спектр](docs/screens/eq-draw-ru.png) |
 
-В **FX** дополнительные педали идут в порядке обработки. Нажми на название, чтобы открыть нужную педаль. В [Master EQ](docs/MASTER_EQ.ru.md) есть графический, параметрический, динамический и многополосный режимы. На барабаны эта обработка не влияет.
+В разделе **Эффекты** дополнительные педали идут в порядке обработки. Нажми на название, чтобы открыть нужную педаль. В [Master EQ](docs/MASTER_EQ.ru.md) есть графический, параметрический, динамический и многополосный режимы. На барабаны эта обработка не влияет.
 
 <a id="drums"></a>
 
 ## Играй и записывай
 
-Выбери рисунок, задай темп **40–300 BPM**, выставь громкость **VOL** и нажми **Play**. В [Drum Studio](docs/DRUMS.md#редактор-барабанов) можно менять удары, акценты и сбивки в двух тактах. [Послушать шесть грувов](docs/audio/drums.mp3)
+Выбери рисунок, задай темп **40–300 BPM**, выставь громкость **Громк.** и нажми **Пуск**. В [Барабаны](docs/DRUMS.md#редактор-барабанов) можно менять удары, акценты и сбивки в двух тактах. [Послушать шесть грувов](docs/audio/drums.mp3)
 
-![Дорожки бочки, малого барабана и тарелок в Drum Studio](docs/screens/drums.png)
+![Дорожки бочки, малого барабана и тарелок в редакторе барабанов](docs/screens/drums-ru.png)
 
 В [разделе для занятий](docs/PRACTICE.ru.md) отдельного приложения можно замедлить минусовку, записать луп до 60 секунд с наложениями или сразу два файла — чистый моно DI и обработанную стереогитару. Барабаны и минусовка в эти файлы не попадут.
 
@@ -82,9 +84,9 @@
 
 | Система | Команда |
 |---|---|
-| macOS | `shasum -a 256 RIFT-0.25.0-macOS.pkg` |
-| Windows PowerShell | `Get-FileHash .\RIFT-0.25.0-Windows-x64.exe -Algorithm SHA256` |
-| Linux | `sha256sum RIFT-0.25.0-Linux-*` |
+| macOS | `shasum -a 256 RIFT-0.25.1-macOS.pkg` |
+| Windows PowerShell | `Get-FileHash .\RIFT-0.25.1-Windows-x64.exe -Algorithm SHA256` |
+| Linux | `sha256sum RIFT-0.25.1-Linux-*` |
 
 </details>
 
