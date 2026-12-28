@@ -55,7 +55,7 @@ In **Chain**, click **+** on a cable to insert a block. Choose **+ Parallel** on
 
 ## Practise and record
 
-Choose a pattern, set **40–300 BPM**, adjust **VOL** and press **Play**. Open [Drum Studio](docs/DRUMS.md) to edit the two-bar beat, accents and fills. [Listen to six grooves](docs/audio/drums.mp3)
+Choose a pattern, set **40–300 BPM**, adjust **VOL** and press **Play**. Open [Drum Studio](docs/DRUMS.md) to edit the two-bar beat, accents and fills.
 
 ![Drum Studio with separate kick, snare and cymbal lanes](docs/screens/drums.png)
 
